@@ -166,9 +166,13 @@ describe('one work order', () => {
     expect(server.calls.map(([method, path]) => `${method} ${path}`)).toEqual([
       'POST /v1/agent/work/7/status',
       'POST /v1/agent/work/7/notes',
+      'POST /v1/agent/work/7/check',
       'POST /v1/agent/work/7/status',
     ])
-    expect(server.calls[0]![2]).toEqual({ status: 'in_progress' })
+    expect(server.calls[0]![2]).toMatchObject({
+      status: 'in_progress',
+      due_at: expect.any(String),
+    })
     expect(Object.keys(hand).sort()).toEqual(['handin', 'result', 'status'])
     expect(Object.keys(h).sort()).toEqual([
       'base',
@@ -526,7 +530,7 @@ describe('the agent asks the owner', () => {
       const listed = (await rpc(tools, 'tools/list')).body.result.tools.map(
         (t: Json) => t.name,
       )
-      expect(listed).toEqual(['ask_owner', 'approve'])
+      expect(listed).toEqual(['ask_owner', 'hand_off', 'approve'])
       const note = await fetch(tools.url, {
         method: 'POST',
         headers: {
@@ -1027,9 +1031,10 @@ describe('work that comes from a partner', () => {
     try {
       expect(
         (await call(tools, 'tools/list', {})).tools.map((t: Json) => t.name),
-      ).toEqual(['ask_partner', 'ask_owner', 'approve'])
+      ).toEqual(['ask_partner', 'ask_owner', 'hand_off', 'approve'])
       expect(tools.allow).toEqual([
         'mcp__zanii__ask_owner',
+        'mcp__zanii__hand_off',
         'mcp__zanii__ask_partner',
       ])
       server.answers = [{ status: 'answered', approved: true }]
@@ -1062,11 +1067,14 @@ describe('work that comes from a partner', () => {
     try {
       expect(
         (await call(plain, 'tools/list', {})).tools.map((t: Json) => t.name),
-      ).toEqual(['ask_owner', 'approve'])
+      ).toEqual(['ask_owner', 'hand_off', 'approve'])
       expect(
         (await call(plain, 'ask_partner', { question: 'x' })).isError,
       ).toBe(true)
-      expect(plain.allow).toEqual(['mcp__zanii__ask_owner'])
+      expect(plain.allow).toEqual([
+        'mcp__zanii__ask_owner',
+        'mcp__zanii__hand_off',
+      ])
     } finally {
       await plain.close()
     }

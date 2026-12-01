@@ -489,7 +489,13 @@ export async function startAskTools(
   const askOwner = async (args: Json): Promise<string> => {
     const question = String(args.question ?? '').trim()
     if (!question) return 'Give the question as text.'
-    const got = await waitFor('question', question)
+    const sure =
+      typeof args.confidence === 'number' &&
+      args.confidence >= 0 &&
+      args.confidence <= 1
+        ? { confidence: args.confidence }
+        : undefined
+    const got = await waitFor('question', question, sure)
     if (got.none)
       return `The owner did not answer: ${got.none}. Do not guess. Stop and say in your report what you needed.`
     return `The owner answered: ${got.answer}`
@@ -532,6 +538,24 @@ export async function startAskTools(
     return JSON.stringify({ behavior: 'allow', updatedInput: asked }) // hand back exactly what was asked about
   }
 
+  const handOff = async (args: Json): Promise<string> => {
+    const title = String(args.title ?? '')
+      .trim()
+      .slice(0, 200)
+    const instructions = String(args.instructions ?? '')
+      .trim()
+      .slice(0, 6000)
+    if (!title || !instructions) return 'Give a title and the instructions.'
+    const got = await waitFor(
+      'approval',
+      `New work order for another agent: ${title}`,
+      { tool: 'zanii.subtask', input: { title, instructions } },
+    )
+    if (got.none || got.approved !== true)
+      return 'The owner did not approve it. Do that part yourself or leave it out and say so in your report.'
+    return 'Approved: a new work order was made for it. Do not do that part yourself.'
+  }
+
   /** The agent proposes a question for the partner. The owner decides whether it goes out. */
   const askPartner = async (args: Json): Promise<string> => {
     const question = String(args.question ?? '').trim()
@@ -572,8 +596,29 @@ export async function startAskTools(
         type: 'object',
         properties: {
           question: { type: 'string', description: 'One clear question.' },
+          confidence: {
+            type: 'number',
+            description:
+              'How sure you are of your own best guess, 0 to 1. Low numbers reach the owner as urgent.',
+          },
         },
         required: ['question'],
+      },
+    },
+    {
+      name: 'hand_off',
+      description:
+        'Propose a separate piece of this work for another agent, as a new work order on the same project. The owner approves it first.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          instructions: {
+            type: 'string',
+            description: 'Everything the other agent needs to do it alone.',
+          },
+        },
+        required: ['title', 'instructions'],
       },
     },
     {
@@ -611,6 +656,7 @@ export async function startAskTools(
         const args: Json = message.params?.arguments ?? {}
         const run = {
           ask_owner: askOwner,
+          hand_off: handOff,
           approve,
           ...(withPartner ? { ask_partner: askPartner } : {}),
         }[String(name)]
@@ -688,6 +734,7 @@ export async function startAskTools(
     ],
     allow: [
       'mcp__zanii__ask_owner',
+      'mcp__zanii__hand_off',
       ...(withPartner ? ['mcp__zanii__ask_partner'] : []),
     ],
     waitedMs: () => waited,
@@ -862,8 +909,12 @@ export async function runOrder(
       `Could not prepare a working copy: ${error instanceof Error ? error.message : String(error)}`,
     )
   }
+  const due = new Date(
+    Date.now() + (cfg.maxMinutes + 15) * 60_000,
+  ).toISOString()
   await server.call('POST', `/v1/agent/work/${oid}/status`, {
     status: 'in_progress',
+    due_at: due,
   })
   const asks = cfg.asks
     ? await startAskTools(
@@ -958,6 +1009,19 @@ export async function runOrder(
   } catch (error) {
     handin = { branch, base: base.slice(0, 80) }
     result = `${result}\n\nThe changes could not be collected: ${error instanceof Error ? error.message : String(error)}`
+  }
+  const [code, seen] = await server.call(
+    'POST',
+    `/v1/agent/work/${oid}/check`,
+    handin as unknown as Json,
+  )
+  const verdict = (seen as { verdict?: string; reasons?: unknown[] } | null)
+    ?.verdict
+  if (code === 200 && (verdict === 'look' || verdict === 'stop')) {
+    const reasons = ((seen as { reasons?: unknown[] }).reasons ?? [])
+      .map(String)
+      .join('; ')
+    result = `${result}\n\nSelf-check before hand-in (${verdict}): ${reasons}`
   }
   const [status] = await server.call('POST', `/v1/agent/work/${oid}/status`, {
     status: 'needs_review',

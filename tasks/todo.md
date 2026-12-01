@@ -365,3 +365,9 @@ Owner's rule: ccz and Claude Code are two programs; ccz data lives in `~/.zaniic
 - `work.ts` and its test updated from the connector source (28 tests): lessons from earlier reviews go into the order's prompt; an ask answered with `owner_away` ends at once (approval stays a no).
 - Not checked live: connector tests only.
 - Tests: precheck 6193 pass, 0 fail. `test:chatgpt` 283 pass, 0 fail.
+
+## 2026-12-01: 2.14.21: hand off, confidence, due time, self-check
+
+- `work.ts` and its test updated from the connector source (28 tests): `hand_off` tool (owner approves), `confidence` on `ask_owner`, `due_at` with the in_progress status, `POST /check` before hand-in.
+- Not checked live: connector tests only. `zanii-worker.js` (single-file build for plain Node) is not shipped in ccz.
+- Tests: precheck 6193 pass, 0 fail. `test:chatgpt` 283 pass, 0 fail.

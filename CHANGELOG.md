@@ -2,6 +2,12 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.21 - 2026-12-01
+
+- `ccz work`: new `hand_off` tool. The agent can propose a separate piece of the work as a new order for another agent; the owner approves it first.
+- `ccz work`: a question to the owner can carry how sure the agent is of its own guess, so unsure ones reach the owner as urgent.
+- `ccz work`: the worker tells the server when an order is due, and asks the server to check the work before hand-in. A "look" or "stop" verdict is added to the report.
+
 ## 2.14.20 - 2026-11-28
 
 - `ccz work`: an order now carries what the owner said when sending earlier work on the same project back, and the agent reads those lessons before it starts.
