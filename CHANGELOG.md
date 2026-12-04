@@ -2,6 +2,11 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.22 - 2026-12-05
+
+- `ccz work`: the hand-in now carries what the order cost, as reported by the agent run.
+- `ccz work`: the connector gained a self-update for its single-file build (`zanii-worker.js`). It does not apply to `ccz work`, which is updated through npm as before.
+
 ## 2.14.21 - 2026-12-01
 
 - `ccz work`: new `hand_off` tool. The agent can propose a separate piece of the work as a new order for another agent; the owner approves it first.

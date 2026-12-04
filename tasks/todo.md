@@ -371,3 +371,9 @@ Owner's rule: ccz and Claude Code are two programs; ccz data lives in `~/.zaniic
 - `work.ts` and its test updated from the connector source (28 tests): `hand_off` tool (owner approves), `confidence` on `ask_owner`, `due_at` with the in_progress status, `POST /check` before hand-in.
 - Not checked live: connector tests only. `zanii-worker.js` (single-file build for plain Node) is not shipped in ccz.
 - Tests: precheck 6193 pass, 0 fail. `test:chatgpt` 283 pass, 0 fail.
+
+## 2026-12-05: 2.14.22: order cost in the hand-in
+
+- `work.ts` and its test updated from the connector source (29 tests): `spend_micro_usd` in the hand-in from the agent's `total_cost_usd`; self-update of the single-file worker (`self_update`, on by default there). In ccz the self-update never runs: it only acts when the running file is named `zanii-worker.js`.
+- Not checked live: connector tests only.
+- Tests: precheck 6194 pass, 0 fail. `test:chatgpt` 283 pass, 0 fail.

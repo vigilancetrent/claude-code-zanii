@@ -20,11 +20,12 @@
  * ponytail: one order at a time. Run a second copy with its own key for a second lane.
  */
 import { spawn, spawnSync } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import {
   existsSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
@@ -113,6 +114,7 @@ export interface Config {
   askPollMs: number
   /** Where a project new to this PC gets its own git folder. Unset: such orders are skipped. */
   newProjectsIn?: string
+  selfUpdate?: boolean
 }
 export interface HandIn {
   branch?: string
@@ -122,6 +124,7 @@ export interface HandIn {
   diff?: string
   diff_cut?: boolean
   tests?: string
+  spend_micro_usd?: number
 }
 /** Set `stopped` and the running agent is ended at the next check, within a second. */
 export interface Stop {
@@ -234,6 +237,7 @@ export function loadConfig(
     asks: raw.asks !== false,
     askMinutes: Number(raw.ask_minutes ?? 30),
     askPollMs: 3000,
+    selfUpdate: raw.self_update !== false,
     ...(newProjectsIn ? { newProjectsIn } : {}),
   }
 }
@@ -929,6 +933,7 @@ export async function runOrder(
   const overTime = () => Date.now() > deadline + (asks?.waitedMs() ?? 0) // waiting for the owner is not working time
 
   let final = ''
+  let spend: number | undefined
   let lastText = ''
   let told = 0
   let exitCode: number | null = null
@@ -942,7 +947,11 @@ export async function runOrder(
     } catch {
       return // not an event line
     }
-    if (event?.type === 'result') final = String(event.result ?? '')
+    if (event?.type === 'result') {
+      final = String(event.result ?? '')
+      if (typeof event.total_cost_usd === 'number' && event.total_cost_usd >= 0)
+        spend = Math.round(event.total_cost_usd * 1_000_000)
+    }
     const note = progressLine(event)
     if (!note) return
     lastText = note
@@ -1010,6 +1019,7 @@ export async function runOrder(
     handin = { branch, base: base.slice(0, 80) }
     result = `${result}\n\nThe changes could not be collected: ${error instanceof Error ? error.message : String(error)}`
   }
+  if (spend !== undefined) handin.spend_micro_usd = spend
   const [code, seen] = await server.call(
     'POST',
     `/v1/agent/work/${oid}/check`,
@@ -1039,6 +1049,9 @@ export async function work(
     once?: boolean
     pauseMs?: number
     log?: (line: string) => void
+    config?: string
+    self?: string | null
+    restart?: (config?: string) => void
   } = {},
 ): Promise<void> {
   const log = options.log ?? ((line: string) => console.log(line))
@@ -1062,6 +1075,7 @@ export async function work(
       }
     })
 
+  let newest = ''
   const heartbeat = (async () => {
     while (!finished) {
       const [status, answer] = await server.call(
@@ -1069,6 +1083,8 @@ export async function work(
         '/v1/agent/heartbeat',
         said,
       )
+      if (status === 200)
+        newest = typeof answer.worker?.js === 'string' ? answer.worker.js : ''
       // An order we work on that the server no longer lists as ours was cancelled or taken
       // back: stop. A server that cannot be reached is not a reason to stop.
       const holding: string[] = Array.isArray(answer.holding)
@@ -1123,6 +1139,20 @@ export async function work(
         current.id = null
       }
       if (options.once) return
+      const self = options.self ?? bundlePath()
+      if (!took && cfg.selfUpdate !== false && newest && self) {
+        const fresh = await newerWorker(server, newest, readFileSync(self))
+        newest = ''
+        if (fresh) {
+          writeFileSync(`${self}.new`, fresh)
+          renameSync(`${self}.new`, self)
+          log(
+            'a newer worker came from the server: stopping so the new one starts',
+          )
+          ;(options.restart ?? restart)(options.config)
+          return
+        }
+      }
       if (!took)
         await new Promise(resolve =>
           setTimeout(resolve, options.pauseMs ?? 15_000),
@@ -1133,6 +1163,37 @@ export async function work(
     ;(wake as (() => void) | null)?.()
     await heartbeat
   }
+}
+
+const BUNDLE_HEAD = '// Generated from run.ts and work.ts.'
+
+function bundlePath(): string | null {
+  const self = process.argv[1] ?? ''
+  return self.endsWith('zanii-worker.js') && existsSync(self) ? self : null
+}
+
+export async function newerWorker(
+  server: ServerLike,
+  wanted: string,
+  own: Uint8Array,
+): Promise<Uint8Array | null> {
+  const digest = (bytes: Uint8Array) =>
+    createHash('sha256').update(bytes).digest('hex')
+  if (!wanted || !server.download || digest(own) === wanted) return null
+  const fresh = await server.download('/v1/agent/worker/js')
+  if (!fresh || digest(fresh) !== wanted) return null
+  return Buffer.from(fresh.subarray(0, BUNDLE_HEAD.length)).toString('utf8') ===
+    BUNDLE_HEAD
+    ? fresh
+    : null
+}
+
+function restart(config?: string): void {
+  if (config && existsSync(autostart(config).path)) return
+  spawn(process.execPath, process.argv.slice(1), {
+    detached: true,
+    stdio: 'ignore',
+  }).unref()
 }
 
 export interface Autostart {
@@ -1250,5 +1311,8 @@ export async function workHandler(options: {
   console.log(
     `zanii-worker ${VERSION}: ${Object.keys(cfg.projects).sort().join(', ')} -> ${cfg.server}`,
   )
-  await work(cfg, new Server(cfg.server, cfg.key), { once: options.once })
+  await work(cfg, new Server(cfg.server, cfg.key), {
+    once: options.once,
+    config: options.config,
+  })
 }

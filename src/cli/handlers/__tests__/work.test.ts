@@ -1080,3 +1080,34 @@ describe('work that comes from a partner', () => {
     }
   })
 })
+
+test('a newer worker is taken only when it is exactly what the server named and is a worker bundle', async () => {
+  const { createHash } = await import('node:crypto')
+  const { newerWorker } = await import('../work.js')
+  const sha = (text: string) => createHash('sha256').update(text).digest('hex')
+  const own = new TextEncoder().encode(
+    '// Generated from run.ts and work.ts. old',
+  )
+  const good = '// Generated from run.ts and work.ts. new'
+  const files = (text: string | null) => ({
+    call: async () => [200, {}] as [number, Record<string, unknown>],
+    download: async () =>
+      text === null ? null : new TextEncoder().encode(text),
+  })
+  expect(await newerWorker(files(good), '', own)).toBeNull()
+  expect(
+    await newerWorker(
+      files(good),
+      sha('// Generated from run.ts and work.ts. old'),
+      own,
+    ),
+  ).toBeNull()
+  expect(await newerWorker(files('tampered'), sha(good), own)).toBeNull()
+  expect(await newerWorker(files(null), sha(good), own)).toBeNull()
+  expect(
+    await newerWorker(files('console.log(1)'), sha('console.log(1)'), own),
+  ).toBeNull()
+  expect(
+    new TextDecoder().decode((await newerWorker(files(good), sha(good), own))!),
+  ).toBe(good)
+})
