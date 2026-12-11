@@ -493,6 +493,25 @@ export const SettingsSchema = lazySchema(() =>
         .describe(
           'Model to use while in plan mode (architect/editor split); the session model handles execution. Any provider.',
         ),
+      providerProfiles: z
+        .record(
+          z.string(),
+          z.object({
+            baseUrl: z.string(),
+            apiKey: z.string().optional(),
+            model: z.string().optional(),
+          }),
+        )
+        .optional()
+        .describe(
+          'Saved OpenAI-compatible servers (vLLM, Ollama, LM Studio and others) by name. Switch with /provider <name>.',
+        ),
+      providerFallback: z
+        .array(z.string())
+        .optional()
+        .describe(
+          'Connections to try in order when the active one hits its usage limit, for example ["claude", "chatgpt", "vllm"]. The first one is tried again after 30 minutes.',
+        ),
       workAutoStart: z
         .string()
         .optional()

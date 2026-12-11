@@ -17,6 +17,7 @@ import type {
   BetaUsage,
   BetaMessageParam as MessageParam,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
+import { withProviderFallback } from '../../utils/model/connections.js'
 import { getGatewayHintHeaders } from './gatewayHints.js'
 import type { TextBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import type { Stream } from '@anthropic-ai/sdk/streaming.mjs'
@@ -754,13 +755,15 @@ export async function queryModelWithoutStreaming({
   // logAPISuccessAndDuration gets called (which happens after all yields)
   let assistantMessage: AssistantMessage | undefined
   for await (const message of withStreamingVCR(messages, async function* () {
-    yield* queryModel(
-      messages,
-      systemPrompt,
-      thinkingConfig,
-      tools,
-      signal,
-      options,
+    yield* withProviderFallback(() =>
+      queryModel(
+        messages,
+        systemPrompt,
+        thinkingConfig,
+        tools,
+        signal,
+        options,
+      ),
     )
   })) {
     if (message.type === 'assistant') {
@@ -797,13 +800,15 @@ export async function* queryModelWithStreaming({
   void
 > {
   return yield* withStreamingVCR(messages, async function* () {
-    yield* queryModel(
-      messages,
-      systemPrompt,
-      thinkingConfig,
-      tools,
-      signal,
-      options,
+    yield* withProviderFallback(() =>
+      queryModel(
+        messages,
+        systemPrompt,
+        thinkingConfig,
+        tools,
+        signal,
+        options,
+      ),
     )
   })
 }

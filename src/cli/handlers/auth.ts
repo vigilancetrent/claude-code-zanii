@@ -75,7 +75,7 @@ export async function installOAuthTokens(
 ): Promise<string | undefined> {
   const leftover = PROVIDER_SWITCH_ENV.filter(key => process.env[key])
   // Clear old state before saving new credentials
-  await performLogout({ clearOnboarding: false })
+  await performLogout({ clearOnboarding: false, keepOtherProviders: true })
 
   // A ChatGPT or Kimi login leaves modelType 'openai' and the auth mode in
   // user settings. Without this reset the CLI reports a successful Anthropic

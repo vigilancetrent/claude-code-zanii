@@ -352,6 +352,7 @@ export type GlobalConfig = {
 
   // Last ChatGPT account model catalog, so model limits are known at startup
   chatgptModelCatalog?: ChatGPTCodexModelOption[]
+  providerFallbackState?: { from: string; until: number }
 
   // Opus 1M merge notice tracking
   opus1mMergeNoticeSeenCount?: number // Number of times the opus-1m-merge notice has been shown

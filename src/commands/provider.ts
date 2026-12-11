@@ -1,9 +1,18 @@
 import type { Command } from '../commands.js'
 import type { LocalCommandCall } from '../types/command.js'
-import { getAPIProvider } from '../utils/model/providers.js'
 import { updateSettingsForSource } from '../utils/settings/settings.js'
 import { getSettings_DEPRECATED } from '../utils/settings/settings.js'
 import { applyConfigEnvironmentVariables } from '../utils/managedEnv.js'
+import {
+  activateConnection,
+  currentConnectionName,
+  getFallbackOrder,
+  getFallbackState,
+  listConnections,
+  removeProfile,
+  saveProfile,
+  setFallbackOrder,
+} from '../utils/model/connections.js'
 
 function getEnvVarForProvider(provider: string): string {
   switch (provider) {
@@ -36,14 +45,114 @@ function getMergedEnv(): Record<string, string> {
   return merged
 }
 
-const call: LocalCommandCall = async (args, _context) => {
-  const arg = args.trim().toLowerCase()
+const USAGE = `Usage:
+  /provider                       list connections
+  /provider <name>                switch: claude, chatgpt, kimi or a saved server
+  /provider add <name> <url> [model] [key=<key>]
+  /provider remove <name>         forget a saved server
+  /provider logout <name>         sign out of one: claude, chatgpt or kimi
+  /provider fallback <a,b,c>|off  order to try when one hits its usage limit`
 
-  // No argument: show current provider
-  if (!arg) {
-    const current = getAPIProvider()
-    return { type: 'text', value: `Current API provider: ${current}` }
+async function listText(): Promise<string> {
+  const rows = await listConnections()
+  const order = getFallbackOrder()
+  const state = getFallbackState()
+  const lines = rows.map(
+    r =>
+      `${r.active ? '*' : ' '} ${r.name.padEnd(12)} ${r.signedIn ? (r.kind === 'profile' ? 'saved' : 'signed in') : 'not signed in'}`,
+  )
+  if (!rows.some(r => r.active)) lines.push(`* ${currentConnectionName()}`)
+  lines.push('', `Fallback: ${order.length ? order.join(' > ') : 'off'}`)
+  if (state)
+    lines.push(
+      `${state.from} hit its limit; trying it again after ${new Date(state.until).toLocaleTimeString()}.`,
+    )
+  return `${lines.join('\n')}\n\n${USAGE}`
+}
+
+async function connectionCommand(raw: string): Promise<string | undefined> {
+  const [verb = '', ...rest] = raw.split(/\s+/)
+  const word = verb.toLowerCase()
+  if (!word) return listText()
+  if (word === 'help') return USAGE
+  if (word === 'add') {
+    const [name, baseUrl, ...more] = rest
+    if (!name || !baseUrl) return USAGE
+    const key = more.find(m => m.startsWith('key='))?.slice(4)
+    const model = more.find(m => !m.startsWith('key='))
+    saveProfile(name, {
+      baseUrl,
+      ...(key ? { apiKey: key } : {}),
+      ...(model ? { model } : {}),
+    })
+    return `Saved ${name.toLowerCase()} (${baseUrl}). Switch with /provider ${name.toLowerCase()}.`
   }
+  if (word === 'remove') {
+    const name = rest[0] ?? ''
+    return removeProfile(name)
+      ? `Removed ${name.toLowerCase()}.`
+      : `No saved server named ${name}.`
+  }
+  if (word === 'logout') {
+    const name = (rest[0] ?? '').toLowerCase()
+    if (name === 'chatgpt') {
+      const { removeChatGPTAuth } = await import(
+        '../services/api/openai/chatgptAuth.js'
+      )
+      const { clearChatGPTModelCatalog } = await import(
+        '../services/api/openai/chatgptModels.js'
+      )
+      const { warning } = await removeChatGPTAuth()
+      clearChatGPTModelCatalog()
+      return `Signed out of ChatGPT.${warning ? ` ${warning}` : ''}`
+    }
+    if (name === 'kimi') {
+      const { removeKimiAuth } = await import(
+        '../services/api/openai/kimiAuth.js'
+      )
+      const { warning } = await removeKimiAuth()
+      return `Signed out of Kimi.${warning ? ` ${warning}` : ''}`
+    }
+    if (name === 'claude') {
+      const { performLogout } = await import('./logout/logout.js')
+      const { warning } = await performLogout({
+        clearOnboarding: false,
+        keepOtherProviders: true,
+      })
+      return `Signed out of Claude.${warning ? ` ${warning}` : ''}`
+    }
+    return USAGE
+  }
+  if (word === 'fallback') {
+    const list = rest.join(',').toLowerCase()
+    if (!list || list === 'off') {
+      setFallbackOrder([])
+      return 'Fallback is off.'
+    }
+    const names = [...new Set(list.split(/[,\s>]+/).filter(Boolean))]
+    const known = new Set((await listConnections()).map(c => c.name))
+    const unknown = names.filter(n => !known.has(n))
+    if (unknown.length) return `Unknown: ${unknown.join(', ')}.\n\n${USAGE}`
+    setFallbackOrder(names)
+    return `Fallback order: ${names.join(' > ')}. When one hits its usage limit the next signed-in one is used.`
+  }
+  const known = (await listConnections()).find(c => c.name === word)
+  if (!known) return undefined
+  await activateConnection(word)
+  return `Now using ${word}.`
+}
+
+const call: LocalCommandCall = async (args, _context) => {
+  try {
+    const handled = await connectionCommand(args.trim())
+    if (handled !== undefined) return { type: 'text', value: handled }
+  } catch (error) {
+    return {
+      type: 'text',
+      value: error instanceof Error ? error.message : String(error),
+    }
+  }
+  const arg = args.trim().toLowerCase()
 
   // unset - clear settings, fallback to env vars
   if (arg === 'unset') {
@@ -165,9 +274,10 @@ const provider = {
   type: 'local',
   name: 'provider',
   description:
-    'Switch API provider (anthropic/openai/gemini/grok/bedrock/vertex/foundry)',
+    'List and switch connections (claude, chatgpt, kimi, saved servers) and set the usage-limit fallback',
   aliases: ['api'],
-  argumentHint: '[anthropic|openai|gemini|grok|bedrock|vertex|foundry|unset]',
+  argumentHint:
+    '[name|add|remove|logout|fallback|anthropic|openai|gemini|grok|bedrock|vertex|foundry|unset]',
   supportsNonInteractive: true,
   load: () => Promise.resolve({ call }),
 } satisfies Command

@@ -377,3 +377,12 @@ Owner's rule: ccz and Claude Code are two programs; ccz data lives in `~/.zaniic
 - `work.ts` and its test updated from the connector source (29 tests): `spend_micro_usd` in the hand-in from the agent's `total_cost_usd`; self-update of the single-file worker (`self_update`, on by default there). In ccz the self-update never runs: it only acts when the running file is named `zanii-worker.js`.
 - Not checked live: connector tests only.
 - Tests: precheck 6194 pass, 0 fail. `test:chatgpt` 283 pass, 0 fail.
+
+## 2026-12-12: several sign-ins side by side, switch any time, fallback on usage limit (not released)
+
+- A Claude login no longer signs out of ChatGPT and Kimi (`performLogout({ keepOtherProviders: true })` in `installOAuthTokens`). `/logout` still removes all.
+- `src/utils/model/connections.ts`: connections are claude, chatgpt, kimi and saved OpenAI-compatible servers (`providerProfiles` in user settings: vLLM, Ollama and others).
+- `/provider`: lists them, switches by name, `add`/`remove` saved servers, `logout <name>` for one, `fallback <a,b,c>|off`.
+- Fallback (`providerFallback` in user settings, off unless set): a `rate_limit` reply from the active connection switches to the next signed-in one and the same request runs again (`withProviderFallback` around `queryModel` in `claude.ts`). The first connection is tried again after 30 minutes (`providerFallbackState` in global config). The worker gets this too, since it runs ccz.
+- Checked live with the Claude sign-in: list, switch to claude, refusal for chatgpt when not signed in, add and remove a saved server. Not checked live: ChatGPT, Kimi or vLLM switching, and a real limit fallback (no second sign-in on this PC). Tests: 6 new in `connections.isolated.ts`; precheck 6194 pass, `test:chatgpt` 289 pass.
+- Known limit: falling back from a non-Claude model name to Claude fails, since the request keeps its model; Claude first in the order avoids it.

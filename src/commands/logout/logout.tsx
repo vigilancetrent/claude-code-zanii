@@ -18,7 +18,10 @@ import { getSecureStorage } from '../../utils/secureStorage/index.js';
 import { clearToolSchemaCache } from '../../utils/toolSchemaCache.js';
 import { resetUserCache } from '../../utils/user.js';
 
-export async function performLogout({ clearOnboarding = false }): Promise<{ warning?: string }> {
+export async function performLogout({
+  clearOnboarding = false,
+  keepOtherProviders = false,
+}): Promise<{ warning?: string }> {
   // Flush telemetry BEFORE clearing credentials to prevent org data leakage
   const { flushTelemetry } = await import('../../utils/telemetry/instrumentation.js');
   await flushTelemetry();
@@ -33,9 +36,9 @@ export async function performLogout({ clearOnboarding = false }): Promise<{ warn
       return { warning: `Could not remove ${name} credentials: ${errorMessage(error)}` };
     }
   };
-  const chatgptLogout = await cleanup(removeChatGPTAuth, 'ChatGPT');
-  clearChatGPTModelCatalog();
-  const kimiLogout = await cleanup(removeKimiAuth, 'Kimi');
+  const chatgptLogout = keepOtherProviders ? {} : await cleanup(removeChatGPTAuth, 'ChatGPT');
+  if (!keepOtherProviders) clearChatGPTModelCatalog();
+  const kimiLogout = keepOtherProviders ? {} : await cleanup(removeKimiAuth, 'Kimi');
 
   // Wipe all secure storage data on logout
   const secureStorage = getSecureStorage();
