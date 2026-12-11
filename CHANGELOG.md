@@ -2,6 +2,12 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.23 - 2026-12-12
+
+- Several sign-ins side by side: a Claude login no longer signs you out of ChatGPT or Kimi.
+- `/provider` lists your connections and switches between them with no new login: claude, chatgpt, kimi, and saved OpenAI-compatible servers such as vLLM or Ollama (`/provider add <name> <url> [model]`). `/provider logout <name>` signs out of one.
+- Fallback on a usage limit, off unless set: `/provider fallback claude,chatgpt,vllm`. When the active connection hits its limit, the next signed-in one is used and the request runs again. The first is tried again after 30 minutes.
+
 ## 2.14.22 - 2026-12-05
 
 - `ccz work`: the hand-in now carries what the order cost, as reported by the agent run.

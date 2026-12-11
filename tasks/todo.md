@@ -386,3 +386,4 @@ Owner's rule: ccz and Claude Code are two programs; ccz data lives in `~/.zaniic
 - Fallback (`providerFallback` in user settings, off unless set): a `rate_limit` reply from the active connection switches to the next signed-in one and the same request runs again (`withProviderFallback` around `queryModel` in `claude.ts`). The first connection is tried again after 30 minutes (`providerFallbackState` in global config). The worker gets this too, since it runs ccz.
 - Checked live with the Claude sign-in: list, switch to claude, refusal for chatgpt when not signed in, add and remove a saved server. Not checked live: ChatGPT, Kimi or vLLM switching, and a real limit fallback (no second sign-in on this PC). Tests: 6 new in `connections.isolated.ts`; precheck 6194 pass, `test:chatgpt` 289 pass.
 - Known limit: falling back from a non-Claude model name to Claude fails, since the request keeps its model; Claude first in the order avoids it.
+- Released as 2.14.23.
