@@ -464,6 +464,18 @@ algorithm accountable. TS + Python parity.
   dilithium-py; locked by `tests/pq_vector.json`). Hybrid encryption: `hybridSeal`/`hybrid_seal` (X25519 +
   ML-KEM-768, both directions interoperable; Python needs `zanii[pq]`). SLH-DSA is TypeScript-only. Limit: pre-migration receipts are **not re-signed**
   — their post-quantum protection is the anchored timestamp, not the signature.
+  **Co-signatures (`@zanii/pq` 0.6.0 and later, Python 0.41.0 and later; 0.8.0 and 0.43.0 for interactions and certificates):** a record keeps its Ed25519 signature and gets an
+  ML-DSA-65 signature stored beside it, so old verifiers and receipt chains are unchanged.
+  `pqCosignReceipt` / `verifyReceiptHybrid` (policy `off`, `accept`, `require`) for receipts;
+  `pqCosignObject` / `verifyCosignedObject` for any signed record; `pqCosignParty` / `verifyPartiesHybrid` when
+  several parties sign one body. `enablePq(agent, ...)` binds a PQ key, records it and publishes it in one call.
+  With `@zanii/sdk` 0.7.0 and later pass `pqCosign: pqCosigner(key)` so every upload carries a co-signature, and
+  from 0.8.0 `pqCosignBody: pqBodyCosigner(did, key)` for interactions. An owner co-signs a delegation
+  certificate once with `publishCertCosignature`. Python names are the snake_case forms in `zanii.pq`.
+  Thirteen packages have their own pair, for example `pqCosignConstitution` / `verifyConstitutionHybrid`:
+  constitution, credentials, cv, federation, identity-bridge, kyb, provenance, subject, escrow, insurance, sla,
+  succession and swarm. A log decides per deployment whether co-signatures are ignored, accepted or required;
+  a request without one behaves as before unless the log requires them.
 
 ## Custody, interop, legal identity (published — npm · zanii Python)
 
@@ -641,7 +653,7 @@ nothing changes for them until each repo bumps deliberately and reruns its own t
 
 | Product | Pins today | Gains after moving to `@zanii/sdk` ^0.6.0 / `zanii>=0.27` |
 |---|---|---|
-| **Zanii Certify**: `@zanii/certify` 0.7.1, Python `zanii-certify` | library: `@zanii/core` ^0.5.6, `@zanii/credentials` ^0.1.2, `@zanii/redact` 0.1.3, `@zanii/blackbox` 0.23.0 (no direct SDK); its server pins `@zanii/sdk` 0.5.4, `@zanii/signerd` 0.1.3; Python `zanii[pq]>=0.26.2,<0.27` | typed error codes on SDK calls, proof checks that also confirm the payload, revocation submit/check from code; `credentials` 0.2.0, `redact` 0.2.0 and `signerd` 0.2.0 each need their own bump |
+| **Zanii Certify**: `@zanii/certify` 0.8.1, Python `zanii-certify` 0.7.2 | library (0.8.0 and later): `@zanii/core` 0.5.7, `@zanii/credentials` 0.2.0, `@zanii/redact` 0.2.0, `@zanii/pq` 0.5.0, `@zanii/witness` 0.2.1, `@zanii/blackbox` 0.23.3; its server pins `@zanii/sdk` 0.6.0, `@zanii/signerd` 0.2.0 | done in 0.8.0; full Certify usage lives in the `certify` skill in the Zanii Certify repo |
 | **Zanii Blackbox**: `@zanii/blackbox` 0.23.1, Python `zanii-blackbox` 0.23.1 | `@zanii/sdk` ^0.5.4, `@zanii/core` ^0.5.6; Python `zanii>=0.26.1,<0.27` | the same codes (`HTTP_ERROR`, `QUEUE_FULL`, `JOURNAL_*`) and payload check, plus SQL journals and paged verification of large exports |
 | **Zanii Underwrite**: `@zanii/underwrite` (repo 0.2.0), Python `zanii-underwrite` | `@zanii/core` 0.5.6 (exact), `@zanii/certify` 0.6.1, `@zanii/blackbox` 0.23.0; its hub app pins `@zanii/sdk` 0.5.4; Python `zanii[pq]==0.26.2` | the same, once its Certify and Blackbox dependencies move too |
 
