@@ -219,12 +219,33 @@ describe('one work order', () => {
   }, 30_000)
 
   test('a failed run is still handed in for a person to judge', async () => {
-    cfg.command = agent('process.exit(3)')
+    cfg.command = agent(
+      "require('fs').writeFileSync('half.txt', 'x'); process.exit(3)",
+    )
     const server = new FakeServer()
     expect(await runOrder(cfg, server, ORDER, { stopped: false })).toBe(
       'handed_in',
     )
     expect(server.sent('/status').at(-1)!.result).toContain('exit code 3')
+  })
+
+  test('a run that fails before changing anything gives the order back', async () => {
+    cfg.command = agent(
+      "console.log('You have hit your limit'); process.exit(1)",
+    )
+    const server = new FakeServer()
+    expect(await runOrder(cfg, server, ORDER, { stopped: false })).toBe(
+      'gave_back',
+    )
+    expect(server.sent('/notes').at(-1)!.body).toContain(
+      'before changing anything (exit code 1)',
+    )
+    expect(server.calls.some(([, path]) => path.endsWith('/release'))).toBe(
+      true,
+    )
+    expect(
+      server.sent('/status').filter(b => b.status === 'needs_review'),
+    ).toEqual([])
   })
 
   test('a program that cannot be started gives the order back with the reason', async () => {

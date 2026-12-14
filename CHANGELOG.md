@@ -2,6 +2,10 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.24 - 2026-12-14
+
+- `ccz work`: when the agent program fails before changing anything (for example on a usage limit), the order goes back to the queue with a note instead of being handed in as a failure, and the worker waits 15 minutes before taking the next one.
+
 ## 2.14.23 - 2026-12-12
 
 - Several sign-ins side by side: a Claude login no longer signs you out of ChatGPT or Kimi.

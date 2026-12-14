@@ -130,7 +130,7 @@ export interface HandIn {
 export interface Stop {
   stopped: boolean
 }
-export type Outcome = 'handed_in' | 'stopped' | 'failed'
+export type Outcome = 'handed_in' | 'stopped' | 'failed' | 'gave_back'
 
 export class Server implements ServerLike {
   private readonly base: string
@@ -1019,6 +1019,17 @@ export async function runOrder(
     handin = { branch, base: base.slice(0, 80) }
     result = `${result}\n\nThe changes could not be collected: ${error instanceof Error ? error.message : String(error)}`
   }
+  if (
+    !overTime() &&
+    exitCode !== 0 &&
+    !handin.files?.length &&
+    !handin.commits?.length
+  ) {
+    await giveBack(
+      `The agent program ended with an error before changing anything (exit code ${exitCode}), so this order is back in the queue. Last thing it said: ${final || lastText || 'nothing'}`,
+    )
+    return 'gave_back'
+  }
   if (spend !== undefined) handin.spend_micro_usd = spend
   const [code, seen] = await server.call(
     'POST',
@@ -1048,6 +1059,7 @@ export async function work(
   options: {
     once?: boolean
     pauseMs?: number
+    retryMs?: number
     log?: (line: string) => void
     config?: string
     self?: string | null
@@ -1135,8 +1147,17 @@ export async function work(
         current.id = String(took.id)
         current.stop = { stopped: false }
         log(`work order #${took.id} (${took.project}): ${took.title}`)
-        log(`  -> ${await runOrder(cfg, server, took, current.stop)}`)
+        const outcome = await runOrder(cfg, server, took, current.stop)
+        log(`  -> ${outcome}`)
         current.id = null
+        if (outcome === 'gave_back' && !options.once) {
+          log(
+            'the agent program is failing before it does anything: waiting before the next try',
+          )
+          await new Promise(resolve =>
+            setTimeout(resolve, options.retryMs ?? 15 * 60_000),
+          )
+        }
       }
       if (options.once) return
       const self = options.self ?? bundlePath()

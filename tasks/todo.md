@@ -387,3 +387,9 @@ Owner's rule: ccz and Claude Code are two programs; ccz data lives in `~/.zaniic
 - Checked live with the Claude sign-in: list, switch to claude, refusal for chatgpt when not signed in, add and remove a saved server. Not checked live: ChatGPT, Kimi or vLLM switching, and a real limit fallback (no second sign-in on this PC). Tests: 6 new in `connections.isolated.ts`; precheck 6194 pass, `test:chatgpt` 289 pass.
 - Known limit: falling back from a non-Claude model name to Claude fails, since the request keeps its model; Claude first in the order avoids it.
 - Released as 2.14.23.
+
+## 2026-12-14: 2.14.24: give an order back when the agent fails before doing anything
+
+- `work.ts` and its test updated from the connector source (30 tests): exit code not 0, not over time, no files and no commits -> note, release, outcome `gave_back`, then a 15 minute wait.
+- Not checked live: connector tests only.
+- Tests: precheck 6195 pass, 0 fail. `test:chatgpt` 289 pass, 0 fail.
