@@ -10,6 +10,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -33,6 +34,7 @@ import {
   loadConfig,
   progressLine,
   runOrder,
+  syncApproved,
   startAskTools,
   withAskTools,
   work,
@@ -72,6 +74,8 @@ class FakeServer implements ServerLike {
     this.calls.push([method, path, body])
     if (path === '/v1/agent/heartbeat')
       return [200, { holding: this.holding, beat_seconds: 0.05 }]
+    if (path.startsWith('/v1/agent/work?status=done'))
+      return [200, { items: this.done }]
     if (path.startsWith('/v1/agent/work?')) return [200, { items: this.queued }]
     if (path.endsWith('/claim')) return [200, ORDER]
     if (method === 'POST' && path.endsWith('/asks'))
@@ -87,6 +91,8 @@ class FakeServer implements ServerLike {
     return [200, {}]
   }
 
+  /** Orders the owner approved. */
+  done: Json[] = []
   /** What the server returns when the ask is made (a standing rule can answer it at once). */
   made: Json | null = null
   /** What the owner answers, one entry per look. The last one stays. */
@@ -129,6 +135,7 @@ beforeEach(() => {
     maxMinutes: 1,
     worktrees: join(root, 'work'),
     commitAs: ['Zanii', 'info@zanii.agency'],
+    keepFolders: true,
     asks: false, // on in the tests that are about asking
     askMinutes: 30,
     askPollMs: 20,
@@ -164,12 +171,13 @@ describe('one work order', () => {
     expect(server.sent('/notes')).toEqual([{ body: 'Edit: totals.py' }]) // progress reached the server
     // The exact calls and fields the API accepts (api/app/workorders.py: StatusIn, HandIn, NoteIn).
     expect(server.calls.map(([method, path]) => `${method} ${path}`)).toEqual([
+      'GET /v1/agent/work?status=done&limit=50',
       'POST /v1/agent/work/7/status',
       'POST /v1/agent/work/7/notes',
       'POST /v1/agent/work/7/check',
       'POST /v1/agent/work/7/status',
     ])
-    expect(server.calls[0]![2]).toMatchObject({
+    expect(server.calls[1]![2]).toMatchObject({
       status: 'in_progress',
       due_at: expect.any(String),
     })
@@ -352,6 +360,62 @@ describe('the work loop', () => {
 })
 
 describe('smarter running', () => {
+  test('an order builds on approved work, a sent-back order continues, and folders are removed', async () => {
+    cfg.keepFolders = false
+    cfg.asks = false
+    const first = new FakeServer()
+    expect(await runOrder(cfg, first, ORDER, { stopped: false })).toBe(
+      'handed_in',
+    )
+    expect(existsSync(join(cfg.worktrees, 'work-7'))).toBe(false)
+    expect(git(repo, 'show', 'zanii/work-7:totals.py')).toBe('TOTAL = 4200')
+
+    cfg.command = agent(
+      "const fs = require('fs'); const seen = fs.readFileSync('totals.py', 'utf8').trim(); const n = fs.readdirSync('.').filter((f) => /^step\\d+\\.txt$/.test(f)).length; fs.writeFileSync('step' + n + '.txt', 'x'); console.log(JSON.stringify({type: 'result', result: seen + ' | ' + n}))",
+    )
+    const second = { ...ORDER, id: '8', title: 'Next' }
+    const notYet = new FakeServer()
+    expect(await runOrder(cfg, notYet, second, { stopped: false })).toBe(
+      'handed_in',
+    )
+    expect(notYet.sent('/status').at(-1)!.result).toBe('TOTAL = 42.0 | 0') // order 7 is not approved yet
+
+    git(repo, 'branch', '-D', 'zanii/work-8')
+    const after = new FakeServer()
+    after.done = [
+      { id: '7', project: 'Ledger' },
+      { id: '3', project: 'Other' },
+    ]
+    expect(await runOrder(cfg, after, second, { stopped: false })).toBe(
+      'handed_in',
+    )
+    const hand = after.sent('/status').at(-1)!
+    expect(hand.result).toBe('TOTAL = 4200 | 0')
+    expect(hand.handin.files).toEqual(['step0.txt'])
+    expect(git(repo, 'show', 'zanii/approved:totals.py')).toBe('TOTAL = 4200')
+    expect(git(repo, 'show', 'HEAD:totals.py')).toBe('TOTAL = 42.0')
+
+    expect(await runOrder(cfg, after, second, { stopped: false })).toBe(
+      'handed_in',
+    ) // sent back: it goes on from its own work
+    const again = after.sent('/status').at(-1)!
+    expect(again.result).toBe('TOTAL = 4200 | 1')
+    expect(again.handin.files).toEqual(['step0.txt', 'step1.txt'])
+    expect(existsSync(join(cfg.worktrees, 'work-8'))).toBe(false)
+
+    cfg.newProjectsIn = dirname(repo) // a project this worker made: approved work lands in its main folder
+    writeFileSync(join(repo, 'mine.txt'), 'my own edit')
+    await syncApproved(cfg, after)
+    expect(readFileSync(join(repo, 'totals.py'), 'utf8').trim()).toBe(
+      'TOTAL = 42.0',
+    ) // the owner has changes: left alone
+    rmSync(join(repo, 'mine.txt'))
+    await syncApproved(cfg, after)
+    expect(readFileSync(join(repo, 'totals.py'), 'utf8').trim()).toBe(
+      'TOTAL = 4200',
+    )
+  }, 60_000)
+
   test('a usage limit is told apart from other early failures', async () => {
     cfg.command = agent(
       "console.log(JSON.stringify({type: 'result', result: 'You have hit your limit - resets 3pm (Asia/Dubai)'})); process.exit(1)",

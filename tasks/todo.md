@@ -400,3 +400,9 @@ Owner's rule: ccz and Claude Code are two programs; ccz data lives in `~/.zaniic
 - Test file: one connector test left out (`the built worker starts with...`), it reads the connector's `zanii-worker.js`, which ccz does not ship. 33 tests.
 - Not checked live beyond the worker starting with the new config.
 - Tests: precheck 6198 pass, 0 fail. `test:chatgpt` 289 pass, 0 fail.
+
+## 2026-12-14: 2.14.26: worker version 3 (builds on approved work)
+
+- `work.ts` and its test updated from the connector source (34 tests, the connector's single-file build test left out as before): `approvedBase` on `zanii/approved`, sent-back orders continue, folders removed after hand-in unless `keep_folders`, `syncApproved` every 5 minutes for projects under `new_projects_in`.
+- Not checked live: connector tests only.
+- Tests: precheck 6199 pass, 0 fail. `test:chatgpt` 289 pass, 0 fail.

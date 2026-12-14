@@ -31,9 +31,10 @@ import {
 } from 'node:fs'
 import { createServer } from 'node:http'
 import { homedir, hostname } from 'node:os'
-import { delimiter, dirname, join, resolve } from 'node:path'
+import { delimiter, dirname, join, resolve, sep } from 'node:path'
 
-export const VERSION = '2'
+export const VERSION = '3'
+const APPROVED = 'zanii/approved'
 const LIMIT = /hit your limit|usage limit|rate limit|quota/i
 const DIFF_MAX = 200_000
 const TEXT_MAX = 20_000
@@ -96,6 +97,8 @@ export interface Order {
   /** What the owner said when sending earlier work on this project back. */
   lessons?: string[]
   background?: Background
+  /** Set by the worker: the folder already holds earlier work on this order. */
+  continues?: boolean
 }
 export interface Config {
   server: string
@@ -120,6 +123,8 @@ export interface Config {
   cleanTests?: boolean
   /** How many orders run at the same time on this PC, 1 to 8. */
   parallel?: number
+  /** Keep each order's work folder after the hand-in. Off: the branch keeps the work. */
+  keepFolders?: boolean
 }
 export interface HandIn {
   branch?: string
@@ -244,6 +249,7 @@ export function loadConfig(
     askPollMs: 3000,
     selfUpdate: raw.self_update !== false,
     cleanTests: raw.clean_tests === true,
+    keepFolders: raw.keep_folders === true,
     parallel: Math.max(
       1,
       Math.min(8, Math.trunc(Number(raw.parallel ?? 1)) || 1),
@@ -345,6 +351,116 @@ export function git(folder: string, ...args: string[]): string {
   return String(done.stdout).trim()
 }
 
+const gitOk = (folder: string, ...args: string[]): boolean =>
+  spawnSync('git', ['-C', folder, ...args], { windowsHide: true }).status === 0
+
+/**
+ * The commit a new order starts from: the project as it is, plus every order of this project
+ * the owner approved. Returns it with the approved orders that could not be merged in. Only
+ * the branch zanii/approved is written; the owner's branches are left alone.
+ */
+export async function approvedBase(
+  cfg: Config,
+  server: ServerLike,
+  repo: string,
+  project: string,
+): Promise<[string, string[]]> {
+  const done: string[] = []
+  let after: string | null = null
+  for (let i = 0; i < 20; i++) {
+    const [status, page] = await server.call(
+      'GET',
+      `/v1/agent/work?status=done&limit=50${after ? `&after=${after}` : ''}`,
+    )
+    if (status !== 200) break
+    for (const o of Array.isArray(page.items) ? page.items : []) {
+      if (String(o.project ?? '').toLowerCase() === project.toLowerCase())
+        done.push(String(o.id))
+    }
+    after = page.next ? String(page.next) : null
+    if (!after) break
+  }
+  const head = git(repo, 'rev-parse', 'HEAD')
+  const has = (ref: string) => gitOk(repo, 'rev-parse', '--verify', '-q', ref)
+  const todo = done.filter(
+    i => /^\d+$/.test(i) && has(`refs/heads/zanii/work-${i}`),
+  )
+  if (!todo.length && !has(`refs/heads/${APPROVED}`)) return [head, []]
+  const folder = join(
+    cfg.worktrees,
+    `approved-${project
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]+/g, '-')
+      .slice(0, 60)}`,
+  )
+  if (!existsSync(join(folder, '.git'))) {
+    mkdirSync(dirname(folder), { recursive: true })
+    git(repo, 'worktree', 'prune')
+    if (has(`refs/heads/${APPROVED}`))
+      git(repo, 'worktree', 'add', '-q', folder, APPROVED)
+    else git(repo, 'worktree', 'add', '-q', '-b', APPROVED, folder, head)
+  }
+  const [name, email] = cfg.commitAs
+  const skipped: string[] = []
+  for (const [oid, ref] of [
+    ['', head],
+    ...todo.map(i => [i, `zanii/work-${i}`]),
+  ] as [string, string][]) {
+    if (gitOk(repo, 'merge-base', '--is-ancestor', ref, APPROVED)) continue
+    try {
+      git(
+        folder,
+        '-c',
+        `user.name=${name}`,
+        '-c',
+        `user.email=${email}`,
+        'merge',
+        '-q',
+        '--no-edit',
+        ref,
+      )
+    } catch {
+      gitOk(folder, 'merge', '--abort')
+      skipped.push(oid ? `#${oid}` : "the project's own branch")
+    }
+  }
+  land(cfg, repo)
+  return [git(folder, 'rev-parse', 'HEAD'), skipped]
+}
+
+const madeHere = (cfg: Config, repo: string): boolean =>
+  !!cfg.newProjectsIn &&
+  resolve(repo)
+    .toLowerCase()
+    .startsWith(resolve(cfg.newProjectsIn).toLowerCase() + sep)
+
+/**
+ * A project this worker made itself gets the approved work in its main folder: its branch is
+ * moved forward to zanii/approved, only when that needs no merge and the folder has no changes
+ * of the owner's. Projects the owner listed are never moved.
+ */
+function land(cfg: Config, repo: string): void {
+  if (!madeHere(cfg, repo) || git(repo, 'status', '--porcelain')) return
+  gitOk(repo, 'merge', '-q', '--ff-only', APPROVED)
+}
+
+export async function syncApproved(
+  cfg: Config,
+  server: ServerLike,
+  log: (line: string) => void = () => {},
+): Promise<void> {
+  for (const [name, repo] of Object.entries(cfg.projects)) {
+    if (!madeHere(cfg, repo)) continue
+    try {
+      await approvedBase(cfg, server, repo, name)
+    } catch (error) {
+      log(
+        `could not bring approved work into ${name}: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+  }
+}
+
 /**
  * What the agent is told. The instructions were written by the owner on the server. Lines
  * the owner added later are included; the agent's own earlier notes are not instructions.
@@ -362,6 +478,11 @@ export function buildPrompt(
     `Work order #${order.id}: ${order.title}`,
     `The owner's instructions:\n${order.instructions ?? ''}`,
   ]
+  if (order.continues) {
+    parts.push(
+      'This folder already holds your earlier work on this order. Continue from it: do not start again.',
+    )
+  }
   if (later.length)
     parts.push(
       `Later notes from the owner:\n${later.map(n => `- ${n}`).join('\n')}`,
@@ -916,6 +1037,25 @@ export async function runOrder(
   if (!/^\d+$/.test(oid)) return 'failed' // the id becomes part of a folder and a branch name
   const repo = cfg.projects[order.project.toLowerCase()]
   if (!repo) return 'failed'
+  try {
+    return await runHeld(cfg, server, order, stop, repo)
+  } finally {
+    const tree = join(cfg.worktrees, `work-${oid}`)
+    // The branch keeps the work; the folder is made again if the order comes back.
+    if (!cfg.keepFolders && existsSync(tree))
+      gitOk(repo, 'worktree', 'remove', '--force', tree)
+  }
+}
+
+async function runHeld(
+  cfg: Config,
+  server: ServerLike,
+  held: Order,
+  stop: Stop,
+  repo: string,
+): Promise<Outcome> {
+  let order = held
+  const oid = String(order.id)
   const tree = join(cfg.worktrees, `work-${oid}`)
   const branch = `zanii/work-${oid}`
   const giveBack = async (why: string): Promise<Outcome> => {
@@ -929,10 +1069,30 @@ export async function runOrder(
   let base: string
   let program: string
   try {
-    base = git(repo, 'rev-parse', 'HEAD')
-    if (existsSync(tree)) git(repo, 'worktree', 'remove', '--force', tree) // an earlier try: start clean
+    const [from, skipped] = await approvedBase(cfg, server, repo, order.project)
+    base = from
+    if (existsSync(tree)) git(repo, 'worktree', 'remove', '--force', tree)
     mkdirSync(dirname(tree), { recursive: true })
-    git(repo, 'worktree', 'add', '-q', '-B', branch, tree, base)
+    git(repo, 'worktree', 'prune')
+    if (
+      gitOk(repo, 'rev-parse', '--verify', '-q', `refs/heads/${branch}`) &&
+      git(repo, 'rev-list', '--count', `${base}..${branch}`) !== '0'
+    ) {
+      // Sent back, or stopped half way: go on from the work that is there.
+      git(repo, 'worktree', 'add', '-q', tree, branch)
+      base = git(repo, 'merge-base', branch, base)
+      order = { ...order, continues: true }
+    } else {
+      git(repo, 'worktree', 'add', '-q', '-B', branch, tree, base)
+    }
+    if (skipped.length) {
+      await server.call('POST', `/v1/agent/work/${oid}/notes`, {
+        body: `This order started without some approved work, because it could not be merged in without a conflict: ${skipped.join(', ')}`.slice(
+          0,
+          2000,
+        ),
+      })
+    }
     program = resolveProgram(cfg.command[0]!)
   } catch (error) {
     return giveBack(
@@ -1098,6 +1258,7 @@ export async function work(
   const retryMs = options.retryMs ?? 15 * 60_000
   let waitUntil = 0
   let fails = 0
+  let synced = 0
   const said = {
     host: hostname().slice(0, 120),
     program: `zanii-worker ${VERSION} (ccz work)`,
@@ -1224,6 +1385,10 @@ export async function work(
           ;(options.restart ?? restart)(options.config)
           return
         }
+      }
+      if (!took && running.size === 0 && Date.now() - synced > 300_000) {
+        synced = Date.now()
+        await syncApproved(cfg, server, log)
       }
       if (!took)
         await new Promise(resolve =>

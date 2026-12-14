@@ -2,6 +2,12 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.26 - 2026-12-14
+
+- `ccz work` (worker version 3): a new order starts from the project plus every approved order of that project, merged on the branch `zanii/approved`. Approved work that cannot be merged without a conflict is left out and named in a note on the order.
+- `ccz work`: an order sent back, or stopped half way, continues from its earlier work instead of starting again.
+- `ccz work`: work folders are removed after hand-in (the branch keeps the work); `"keep_folders": true` keeps them. Projects the worker created get approved work moved into their main folder when that needs no merge and the folder has no changes.
+
 ## 2.14.25 - 2026-12-14
 
 - `ccz work`: `"parallel"` in the worker config runs 1 to 8 orders at the same time, each in its own working copy (default 1).
