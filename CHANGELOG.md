@@ -2,6 +2,12 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.25 - 2026-12-14
+
+- `ccz work`: `"parallel"` in the worker config runs 1 to 8 orders at the same time, each in its own working copy (default 1).
+- `ccz work`: a usage limit is told apart from other early failures; the worker takes no new work for an hour. Other early failures wait 15 minutes, doubling up to an hour.
+- `ccz work`: `"clean_tests": true` runs the project check in a fresh checkout of the hand-in. One order that fails unexpectedly no longer stops the worker.
+
 ## 2.14.24 - 2026-12-14
 
 - `ccz work`: when the agent program fails before changing anything (for example on a usage limit), the order goes back to the queue with a note instead of being handed in as a failure, and the worker waits 15 minutes before taking the next one.

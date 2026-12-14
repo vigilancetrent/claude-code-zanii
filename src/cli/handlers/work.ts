@@ -33,7 +33,8 @@ import { createServer } from 'node:http'
 import { homedir, hostname } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 
-export const VERSION = '1'
+export const VERSION = '2'
+const LIMIT = /hit your limit|usage limit|rate limit|quota/i
 const DIFF_MAX = 200_000
 const TEXT_MAX = 20_000
 const TESTS_MAX = 20_000
@@ -115,6 +116,10 @@ export interface Config {
   /** Where a project new to this PC gets its own git folder. Unset: such orders are skipped. */
   newProjectsIn?: string
   selfUpdate?: boolean
+  /** Run the project's check in a fresh checkout of the hand-in, not in the agent's working copy. */
+  cleanTests?: boolean
+  /** How many orders run at the same time on this PC, 1 to 8. */
+  parallel?: number
 }
 export interface HandIn {
   branch?: string
@@ -130,7 +135,7 @@ export interface HandIn {
 export interface Stop {
   stopped: boolean
 }
-export type Outcome = 'handed_in' | 'stopped' | 'failed' | 'gave_back'
+export type Outcome = 'handed_in' | 'stopped' | 'failed' | 'gave_back' | 'limit'
 
 export class Server implements ServerLike {
   private readonly base: string
@@ -238,6 +243,11 @@ export function loadConfig(
     askMinutes: Number(raw.ask_minutes ?? 30),
     askPollMs: 3000,
     selfUpdate: raw.self_update !== false,
+    cleanTests: raw.clean_tests === true,
+    parallel: Math.max(
+      1,
+      Math.min(8, Math.trunc(Number(raw.parallel ?? 1)) || 1),
+    ),
     ...(newProjectsIn ? { newProjectsIn } : {}),
   }
 }
@@ -810,13 +820,21 @@ export function collect(
   }
   const check = cfg.testCommands[order.project.toLowerCase()]
   if (check?.length) {
+    const clean = join(dirname(tree), `check-${order.id}`)
+    let where = tree
     try {
+      if (cfg.cleanTests) {
+        if (existsSync(clean)) git(tree, 'worktree', 'remove', '--force', clean)
+        git(tree, 'worktree', 'add', '-q', '--detach', clean, 'HEAD')
+        where = clean
+      }
       const ran = spawnSync(resolveProgram(check[0]!), check.slice(1), {
-        cwd: tree,
+        cwd: where,
         encoding: 'utf8',
         timeout: 900_000,
         maxBuffer: 64 * 1024 * 1024,
         windowsHide: true,
+        env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' },
       })
       if (ran.error) throw ran.error
       out.tests = `exit code ${ran.status}\n${ran.stdout}${ran.stderr}`.slice(
@@ -827,6 +845,14 @@ export function collect(
         0,
         TESTS_MAX,
       )
+    } finally {
+      if (where === clean) {
+        try {
+          git(tree, 'worktree', 'remove', '--force', clean)
+        } catch {
+          // a leftover folder is removed on the next run of this order
+        }
+      }
     }
   }
   return out
@@ -1025,10 +1051,11 @@ export async function runOrder(
     !handin.files?.length &&
     !handin.commits?.length
   ) {
+    const said = final || lastText || 'nothing'
     await giveBack(
-      `The agent program ended with an error before changing anything (exit code ${exitCode}), so this order is back in the queue. Last thing it said: ${final || lastText || 'nothing'}`,
+      `The agent program ended with an error before changing anything (exit code ${exitCode}), so this order is back in the queue. Last thing it said: ${said}`,
     )
-    return 'gave_back'
+    return LIMIT.test(said) ? 'limit' : 'gave_back'
   }
   if (spend !== undefined) handin.spend_micro_usd = spend
   const [code, seen] = await server.call(
@@ -1067,10 +1094,10 @@ export async function work(
   } = {},
 ): Promise<void> {
   const log = options.log ?? ((line: string) => console.log(line))
-  const current: { id: string | null; stop: Stop } = {
-    id: null,
-    stop: { stopped: false },
-  }
+  const running = new Map<string, Stop>()
+  const retryMs = options.retryMs ?? 15 * 60_000
+  let waitUntil = 0
+  let fails = 0
   const said = {
     host: hostname().slice(0, 120),
     program: `zanii-worker ${VERSION} (ccz work)`,
@@ -1102,11 +1129,10 @@ export async function work(
       const holding: string[] = Array.isArray(answer.holding)
         ? answer.holding
         : []
-      if (
-        current.id &&
-        (status === 403 || (status === 200 && !holding.includes(current.id)))
-      )
-        current.stop.stopped = true
+      for (const [id, stop] of running) {
+        if (status === 403 || (status === 200 && !holding.includes(id)))
+          stop.stopped = true
+      }
       if (!finished)
         await sleep(
           status === 200 ? Number(answer.beat_seconds ?? 20) * 1000 : 20_000,
@@ -1114,54 +1140,79 @@ export async function work(
     }
   })()
 
+  const take = async (): Promise<Order | null> => {
+    const [status, queued] = await server.call(
+      'GET',
+      '/v1/agent/work?status=queued&limit=50',
+    )
+    for (const item of status === 200 && Array.isArray(queued.items)
+      ? queued.items
+      : []) {
+      let folder: string | null = null
+      try {
+        folder = projectFolder(cfg, String(item.project))
+      } catch (e) {
+        log(
+          `could not make a folder for ${item.project}: ${(e as Error).message}`,
+        )
+      }
+      if (!folder) continue // no folder for that project on this PC
+      said.projects = Object.keys(cfg.projects).sort().slice(0, 50)
+      const [code, order] = await server.call(
+        'POST',
+        `/v1/agent/work/${item.id}/claim`,
+      )
+      if (code === 200) return order as Order
+    }
+    return null
+  }
+
+  const run = async (order: Order): Promise<void> => {
+    const oid = String(order.id)
+    log(`work order #${oid} (${order.project}): ${order.title}`)
+    let outcome: string
+    try {
+      outcome = await runOrder(cfg, server, order, running.get(oid)!)
+    } catch (error) {
+      outcome = `failed: ${error instanceof Error ? error.message : String(error)}` // one order must never take the worker down
+    } finally {
+      running.delete(oid)
+    }
+    log(`  -> #${oid} ${outcome}`)
+    if (outcome === 'gave_back' || outcome === 'limit') {
+      fails += 1
+      const delay =
+        outcome === 'limit'
+          ? retryMs * 4
+          : Math.min(retryMs * 4, retryMs * 2 ** (fails - 1))
+      waitUntil = Date.now() + delay
+      log(
+        `the agent program is failing before it does anything: no new work for ${Math.round(delay / 60_000)} minutes`,
+      )
+    } else if (outcome === 'handed_in') {
+      fails = 0
+    }
+  }
+
   try {
     for (;;) {
-      const [status, queued] = await server.call(
-        'GET',
-        '/v1/agent/work?status=queued&limit=50',
-      )
       let took: Order | null = null
-      for (const item of status === 200 && Array.isArray(queued.items)
-        ? queued.items
-        : []) {
-        let folder: string | null = null
-        try {
-          folder = projectFolder(cfg, String(item.project))
-        } catch (e) {
-          log(
-            `could not make a folder for ${item.project}: ${(e as Error).message}`,
-          )
-        }
-        if (!folder) continue // no folder for that project on this PC
-        said.projects = Object.keys(cfg.projects).sort().slice(0, 50)
-        const [code, order] = await server.call(
-          'POST',
-          `/v1/agent/work/${item.id}/claim`,
-        )
-        if (code === 200) {
-          took = order as Order
-          break
-        }
-      }
+      if (running.size < (cfg.parallel ?? 1) && Date.now() >= waitUntil)
+        took = await take()
       if (took) {
-        current.id = String(took.id)
-        current.stop = { stopped: false }
-        log(`work order #${took.id} (${took.project}): ${took.title}`)
-        const outcome = await runOrder(cfg, server, took, current.stop)
-        log(`  -> ${outcome}`)
-        current.id = null
-        if (outcome === 'gave_back' && !options.once) {
-          log(
-            'the agent program is failing before it does anything: waiting before the next try',
-          )
-          await new Promise(resolve =>
-            setTimeout(resolve, options.retryMs ?? 15 * 60_000),
-          )
-        }
+        running.set(String(took.id), { stopped: false })
+        if (options.once) await run(took)
+        else void run(took)
       }
       if (options.once) return
       const self = options.self ?? bundlePath()
-      if (!took && cfg.selfUpdate !== false && newest && self) {
+      if (
+        !took &&
+        running.size === 0 &&
+        cfg.selfUpdate !== false &&
+        newest &&
+        self
+      ) {
         const fresh = await newerWorker(server, newest, readFileSync(self))
         newest = ''
         if (fresh) {

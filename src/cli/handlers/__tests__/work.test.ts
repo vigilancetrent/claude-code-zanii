@@ -351,6 +351,78 @@ describe('the work loop', () => {
   }, 30_000)
 })
 
+describe('smarter running', () => {
+  test('a usage limit is told apart from other early failures', async () => {
+    cfg.command = agent(
+      "console.log(JSON.stringify({type: 'result', result: 'You have hit your limit - resets 3pm (Asia/Dubai)'})); process.exit(1)",
+    )
+    const server = new FakeServer()
+    expect(await runOrder(cfg, server, ORDER, { stopped: false })).toBe('limit')
+    expect(server.sent('/notes').at(-1)!.body).toContain('hit your limit')
+  })
+
+  test('the check can run in a fresh checkout of the hand-in', async () => {
+    cfg.cleanTests = true
+    cfg.testCommands = {
+      ledger: agent(
+        "console.log(require('path').basename(process.cwd()), require('fs').existsSync('totals.py'))",
+      ),
+    }
+    const server = new FakeServer()
+    expect(await runOrder(cfg, server, ORDER, { stopped: false })).toBe(
+      'handed_in',
+    )
+    expect(server.sent('/status').at(-1)!.handin.tests).toContain(
+      'check-7 true',
+    )
+    expect(existsSync(join(cfg.worktrees, 'check-7'))).toBe(false)
+  })
+
+  test('two orders run at the same time when parallel is two', async () => {
+    class Lanes extends FakeServer {
+      left: Json[] = [
+        { id: '7', project: 'Ledger', title: 'One' },
+        { id: '8', project: 'Ledger', title: 'Two' },
+      ]
+      override async call(
+        method: string,
+        path: string,
+        body?: Json,
+      ): Promise<Answer> {
+        if (path.startsWith('/v1/agent/work?')) {
+          if (
+            this.sent('/status').filter(b => b.status === 'needs_review')
+              .length === 2
+          )
+            throw new Error('all done')
+          return [200, { items: [...this.left] }]
+        }
+        if (path.endsWith('/claim')) {
+          this.calls.push([method, path, body])
+          const oid = path.split('/').at(-2)!
+          this.left = this.left.filter(o => o.id !== oid)
+          return [200, { ...ORDER, id: oid }]
+        }
+        return super.call(method, path, body)
+      }
+    }
+    cfg.parallel = 2
+    cfg.asks = false
+    cfg.command = agent(
+      "setTimeout(() => require('fs').writeFileSync('done.txt', 'x'), 2000)",
+    )
+    const server = new Lanes([], ['7', '8'])
+    await expect(
+      work(cfg, server, { pauseMs: 100, log: () => {} }),
+    ).rejects.toThrow('all done')
+    const order = server.sent('/status').map(b => b.status)
+    expect(order.filter(s => s === 'in_progress').length).toBe(2)
+    expect(order.lastIndexOf('in_progress')).toBeLessThan(
+      order.indexOf('needs_review'),
+    )
+  }, 60_000)
+})
+
 describe('small parts', () => {
   test('the prompt and the progress line', () => {
     expect(

@@ -393,3 +393,10 @@ Owner's rule: ccz and Claude Code are two programs; ccz data lives in `~/.zaniic
 - `work.ts` and its test updated from the connector source (30 tests): exit code not 0, not over time, no files and no commits -> note, release, outcome `gave_back`, then a 15 minute wait.
 - Not checked live: connector tests only.
 - Tests: precheck 6195 pass, 0 fail. `test:chatgpt` 289 pass, 0 fail.
+
+## 2026-12-14: 2.14.25: worker version 2 (parallel orders)
+
+- `work.ts` and its test updated from the connector source: `parallel` (1 to 8), `limit` outcome with a 1 hour pause, backoff for other early failures, `clean_tests`, one order's crash no longer stops the worker.
+- Test file: one connector test left out (`the built worker starts with...`), it reads the connector's `zanii-worker.js`, which ccz does not ship. 33 tests.
+- Not checked live beyond the worker starting with the new config.
+- Tests: precheck 6198 pass, 0 fail. `test:chatgpt` 289 pass, 0 fail.
