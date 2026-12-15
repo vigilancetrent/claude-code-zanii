@@ -46,6 +46,7 @@ import {
   REFUSAL_ERROR_DETAILS,
 } from './services/api/errors.js'
 import { logAntError, logForDebugging } from './utils/debug.js'
+import { classifyTurnStop, recordTurnStop } from './query/turnStop.js'
 import {
   createUserMessage,
   createUserInterruptionMessage,
@@ -328,6 +329,20 @@ export async function* query(
     thrownError = error
     throw error
   } finally {
+    const stop =
+      !terminal &&
+      !didThrow &&
+      params.toolUseContext.abortController.signal.aborted
+        ? {
+            reason: 'interrupted' as const,
+            needsInvestigation: false,
+            detail: 'aborted',
+          }
+        : classifyTurnStop(terminal, thrownError, didThrow)
+    recordTurnStop(stop, {
+      sessionId: getSessionId(),
+      querySource: String(params.querySource),
+    })
     await finalizeAutonomyCommandsForTurn({
       commands: consumedAutonomyCommands,
       outcome: getAutonomyTurnOutcome({

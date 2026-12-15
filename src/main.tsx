@@ -4647,6 +4647,37 @@ async function run(): Promise<CommanderCommand> {
       process.exit(0);
     });
 
+  program
+    .command('provider-doctor [name]')
+    .description('Check a saved OpenAI-compatible server (from /provider add) step by step')
+    .option(
+      '--tier <tier>',
+      'offline (no network), catalog (no spend, default) or full (real chat and tool call)',
+      'catalog',
+    )
+    .option('--url <url>', 'Server address instead of a saved name')
+    .option('--model <model>', 'Model to check')
+    .option('--json', 'Print the steps as JSON', () => true)
+    .action(async (name: string | undefined, opts: { tier: string; url?: string; model?: string; json?: boolean }) => {
+      const { getProfiles } = await import('./utils/model/connections.js');
+      const { formatSteps, runProviderDoctor } = await import('./cli/handlers/providerDoctor.js');
+      const tier = opts.tier === 'offline' || opts.tier === 'full' ? opts.tier : 'catalog';
+      const profiles = getProfiles();
+      const profile = name ? profiles[name.toLowerCase()] : undefined;
+      if (name && !profile && !opts.url) {
+        console.error(`No saved server called ${name}. Saved: ${Object.keys(profiles).join(', ') || 'none'}.`);
+        process.exit(1);
+      }
+      const steps = await runProviderDoctor({
+        baseUrl: opts.url ?? profile?.baseUrl,
+        apiKey: profile?.apiKey,
+        model: opts.model ?? profile?.model,
+        tier,
+      });
+      console.log(opts.json ? JSON.stringify(steps, null, 2) : formatSteps(steps));
+      process.exit(steps.every(s => s.ok) ? 0 : 1);
+    });
+
   // claude mcp
 
   const mcp = program

@@ -406,3 +406,9 @@ Owner's rule: ccz and Claude Code are two programs; ccz data lives in `~/.zaniic
 - `work.ts` and its test updated from the connector source (34 tests, the connector's single-file build test left out as before): `approvedBase` on `zanii/approved`, sent-back orders continue, folders removed after hand-in unless `keep_folders`, `syncApproved` every 5 minutes for projects under `new_projects_in`.
 - Not checked live: connector tests only.
 - Tests: precheck 6199 pass, 0 fail. `test:chatgpt` 289 pass, 0 fail.
+
+## 2026-12-15: 2.14.27: ideas borrowed from jcode
+
+- [x] Throttle vs used-up limit in fallback, turn stop reasons, provider-doctor, autoBackgroundAfterMs, Grep show_function, verifiedBy, partial-read change notices, cache-cold notice.
+- [x] precheck 6214 pass, test:chatgpt 291 pass. provider-doctor and Grep show_function tried live.
+- [ ] Not tested live: cache-cold notice, autoBackgroundAfterMs.

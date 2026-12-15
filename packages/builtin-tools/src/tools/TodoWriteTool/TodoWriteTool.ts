@@ -22,6 +22,7 @@ const outputSchema = lazySchema(() =>
     oldTodos: TodoListSchema().describe('The todo list before the update'),
     newTodos: TodoListSchema().describe('The todo list after the update'),
     verificationNudgeNeeded: z.boolean().optional(),
+    unverified: z.array(z.string()).optional(),
   }),
 )
 type OutputSchema = ReturnType<typeof outputSchema>
@@ -85,6 +86,18 @@ export const TodoWriteTool = buildTool({
       verificationNudgeNeeded = true
     }
 
+    const wasDone = new Set(
+      oldTodos.filter(t => t.status === 'completed').map(t => t.content),
+    )
+    const unverified = todos
+      .filter(
+        t =>
+          t.status === 'completed' &&
+          !wasDone.has(t.content) &&
+          !t.verifiedBy?.trim(),
+      )
+      .map(t => t.content)
+
     context.setAppState(prev => ({
       ...prev,
       todos: {
@@ -98,18 +111,25 @@ export const TodoWriteTool = buildTool({
         oldTodos,
         newTodos: todos,
         verificationNudgeNeeded,
+        unverified,
       },
     }
   },
-  mapToolResultToToolResultBlockParam({ verificationNudgeNeeded }, toolUseID) {
+  mapToolResultToToolResultBlockParam(
+    { verificationNudgeNeeded, unverified },
+    toolUseID,
+  ) {
     const base = `Todos have been modified successfully. Ensure that you continue to use the todo list to track your progress. Please proceed with the current tasks if applicable`
     const nudge = verificationNudgeNeeded
       ? `\n\nNOTE: You just closed out 3+ tasks and none of them was a verification step. Before writing your final summary, spawn the verification agent (subagent_type="${VERIFICATION_AGENT_TYPE}"). You cannot self-assign PARTIAL by listing caveats in your summary \u2014 only the verifier issues a verdict.`
       : ''
+    const evidence = unverified?.length
+      ? `\n\nMarked completed without verifiedBy: ${unverified.join('; ')}. Add verifiedBy naming the command or test and what it showed, or check the work now, or say it is unchecked.`
+      : ''
     return {
       tool_use_id: toolUseID,
       type: 'tool_result',
-      content: base + nudge,
+      content: base + evidence + nudge,
     }
   },
 } satisfies ToolDef<InputSchema, Output>)

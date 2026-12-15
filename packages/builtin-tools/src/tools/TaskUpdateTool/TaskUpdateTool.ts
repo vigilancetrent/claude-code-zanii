@@ -62,6 +62,12 @@ const inputSchema = lazySchema(() => {
       .describe(
         'Metadata keys to merge into the task. Set a key to null to delete it.',
       ),
+    verifiedBy: z
+      .string()
+      .optional()
+      .describe(
+        'When marking completed: how you checked the work (the command or test you ran and what it showed). Write "unchecked" if you did not check it.',
+      ),
   })
 })
 type InputSchema = ReturnType<typeof inputSchema>
@@ -79,6 +85,7 @@ const outputSchema = lazySchema(() =>
       })
       .optional(),
     verificationNudgeNeeded: z.boolean().optional(),
+    unverified: z.boolean().optional(),
   }),
 )
 type OutputSchema = ReturnType<typeof outputSchema>
@@ -131,6 +138,7 @@ export const TaskUpdateTool = buildTool({
       addBlocks,
       addBlockedBy,
       metadata,
+      verifiedBy,
     },
     context,
   ) {
@@ -209,6 +217,18 @@ export const TaskUpdateTool = buildTool({
       updates.metadata = merged
       updatedFields.push('metadata')
     }
+    if (verifiedBy?.trim()) {
+      updates.metadata = {
+        ...(updates.metadata ?? existingTask.metadata ?? {}),
+        verifiedBy: verifiedBy.trim(),
+      }
+      if (!updatedFields.includes('metadata')) updatedFields.push('metadata')
+    }
+    const unverified =
+      status === 'completed' &&
+      existingTask.status !== 'completed' &&
+      !updates.metadata?.verifiedBy &&
+      !existingTask.metadata?.verifiedBy
     if (status !== undefined) {
       // Handle deletion - delete the task file and return early
       if (status === 'deleted') {
@@ -358,6 +378,7 @@ export const TaskUpdateTool = buildTool({
             ? { from: existingTask.status, to: updates.status }
             : undefined,
         verificationNudgeNeeded,
+        unverified,
       },
     }
   },
@@ -369,6 +390,7 @@ export const TaskUpdateTool = buildTool({
       error,
       statusChange,
       verificationNudgeNeeded,
+      unverified,
     } = content as Output
     if (!success) {
       // Return as non-error so it doesn't trigger sibling tool cancellation
@@ -391,6 +413,11 @@ export const TaskUpdateTool = buildTool({
     ) {
       resultContent +=
         '\n\nTask completed. Call TaskList now to find your next available task or see if your work unblocked others.'
+    }
+
+    if (unverified) {
+      resultContent +=
+        '\n\nNo verifiedBy was given for this task. If you checked the work, update it with verifiedBy naming the command or test and what it showed. If you did not, check it now or report it as unchecked.'
     }
 
     if (verificationNudgeNeeded) {

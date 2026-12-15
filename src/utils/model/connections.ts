@@ -251,19 +251,36 @@ export async function returnToPrimaryIfDue(now = Date.now()): Promise<void> {
   }
 }
 
+const EXHAUSTED =
+  /hit your limit|usage limit|limit reached|out of (extra usage|credits)|insufficient_quota|exceeded your current quota|credit balance|quota exceeded|billing/i
+export const THROTTLE_WAITS_MS = [5_000, 20_000]
+
 function isLimitMessage(item: unknown): boolean {
   const m = item as { type?: string; error?: string } | null
   return m?.type === 'assistant' && m.error === 'rate_limit'
 }
 
+export function isUsageExhausted(item: unknown): boolean {
+  const content = (item as { message?: { content?: unknown } } | null)?.message
+    ?.content
+  const text = Array.isArray(content)
+    ? content.map(c => (c as { text?: string })?.text ?? '').join(' ')
+    : String(content ?? '')
+  return EXHAUSTED.test(text)
+}
+
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+
 export async function* withProviderFallback<T>(
   run: () => AsyncGenerator<T, void>,
+  wait: (ms: number) => Promise<unknown> = sleep,
 ): AsyncGenerator<T, void> {
   if (!getFallbackOrder().length) {
     yield* run()
     return
   }
   await returnToPrimaryIfDue()
+  let throttles = 0
   for (let tries = 0; ; tries++) {
     const failed = currentConnectionName()
     let held: T | undefined
@@ -281,6 +298,15 @@ export async function* withProviderFallback<T>(
       yield item
     }
     if (held === undefined) return
+    if (!isUsageExhausted(held) && throttles < THROTTLE_WAITS_MS.length) {
+      const ms = THROTTLE_WAITS_MS[throttles++]!
+      logForDebugging(
+        `[provider-fallback] ${failed} is throttled, retrying in ${ms / 1000}s`,
+      )
+      await wait(ms)
+      tries--
+      continue
+    }
     if (!(await fallBack(failed))) {
       yield held
       return

@@ -2,6 +2,17 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.27 - 2026-12-15
+
+- Provider fallback: a short throttle is retried on the same provider (after 5s, then 20s) before switching; a used-up limit switches at once.
+- Every turn gets a stop reason; abnormal stops (failure, crash, limit, guardrail, unknown) are added to `~/.zaniicode/turn-stops.log`.
+- New `ccz provider-doctor [name]` checks a saved OpenAI-compatible server: address, model list, and with `--tier full` a reply, streaming and a tool call.
+- New setting `autoBackgroundAfterMs`: Bash and PowerShell commands that run longer move to the background so the agent keeps working (off by default).
+- Grep `show_function`: adds an `[in]` line naming the function, method or class each match sits in.
+- Tasks and todos take `verifiedBy`; marking work done without it reminds the agent to say how it was checked.
+- Agents are told when a file they read only in part changes, and the notice mentions edits by another agent.
+- A notice shows when the prompt cache goes cold, with the likely cause.
+
 ## 2.14.26 - 2026-12-14
 
 - `ccz work` (worker version 3): a new order starts from the project plus every approved order of that project, merged on the branch `zanii/approved`. Approved work that cannot be merged without a conflict is left out and named in a note on the order.

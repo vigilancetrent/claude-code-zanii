@@ -60,7 +60,16 @@ mock.module('src/services/api/openai/client.js', () => ({
 
 const c = await import('../connections.js')
 
-const LIMIT = { type: 'assistant', error: 'rate_limit', text: 'limit' }
+const LIMIT = {
+  type: 'assistant',
+  error: 'rate_limit',
+  message: { content: [{ type: 'text', text: "You've hit your limit" }] },
+}
+const THROTTLE = {
+  type: 'assistant',
+  error: 'rate_limit',
+  message: { content: [{ type: 'text', text: 'Request rejected (429)' }] },
+}
 const OK = { type: 'assistant', text: 'ok' }
 
 async function collect(gen: AsyncGenerator<unknown, void>) {
@@ -122,6 +131,40 @@ describe('connections', () => {
     )
     expect(out).toEqual([LIMIT])
     expect(c.currentConnectionName()).toBe('claude')
+  })
+
+  test('a short throttle is retried on the same connection before switching', async () => {
+    c.setFallbackOrder(['claude', 'chatgpt'])
+    const seen: string[] = []
+    const waits: number[] = []
+    const out = await collect(
+      c.withProviderFallback(
+        async function* () {
+          seen.push(c.currentConnectionName())
+          yield seen.length === 1 ? THROTTLE : OK
+        },
+        async ms => waits.push(ms),
+      ),
+    )
+    expect(seen).toEqual(['claude', 'claude'])
+    expect(waits).toEqual([c.THROTTLE_WAITS_MS[0]])
+    expect(out).toEqual([OK])
+  })
+
+  test('a throttle that does not clear moves on after the waits', async () => {
+    c.setFallbackOrder(['claude', 'chatgpt'])
+    const seen: string[] = []
+    const out = await collect(
+      c.withProviderFallback(
+        async function* () {
+          seen.push(c.currentConnectionName())
+          yield seen.at(-1) === 'claude' ? THROTTLE : OK
+        },
+        async () => {},
+      ),
+    )
+    expect(seen).toEqual(['claude', 'claude', 'claude', 'chatgpt'])
+    expect(out).toEqual([OK])
   })
 
   test('the first connection is used again once its wait is over', async () => {

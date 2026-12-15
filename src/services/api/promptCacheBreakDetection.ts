@@ -8,6 +8,7 @@ import type { Message } from 'src/types/message.js'
 import { logForDebugging } from 'src/utils/debug.js'
 import { djb2Hash } from 'src/utils/hash.js'
 import { logError } from 'src/utils/log.js'
+import { createSignal } from 'src/utils/signal.js'
 import { getClaudeTempDir } from 'src/utils/permissions/filesystem.js'
 import { jsonStringify } from 'src/utils/slowOperations.js'
 import type { QuerySource } from '../../constants/querySource.js'
@@ -432,6 +433,8 @@ export function recordPromptState(snapshot: PromptStateSnapshot): void {
  * if a cache break actually occurred. If it did, use the pending changes
  * from phase 1 to explain why.
  */
+export const cacheBreakSignal = createSignal<[string, number]>()
+
 export async function checkResponseForCacheBreak(
   querySource: QuerySource,
   cacheReadTokens: number,
@@ -657,6 +660,8 @@ export async function checkResponseForCacheBreak(
     const summary = `[PROMPT CACHE BREAK] ${reason} [source=${querySource}, call #${state.callCount}, cache read: ${prevCacheRead} → ${cacheReadTokens}, creation: ${cacheCreationTokens}${diffSuffix}]`
 
     logForDebugging(summary, { level: 'warn' })
+    if (querySource.startsWith('repl_main_thread'))
+      cacheBreakSignal.emit(reason, tokenDrop)
 
     state.pendingChanges = null
   } catch (e: unknown) {

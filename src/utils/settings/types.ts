@@ -457,6 +457,14 @@ export const SettingsSchema = lazySchema(() =>
         .describe('Git worktree configuration for --worktree flag.'),
       // Inline tool-output limits (chars). Take precedence over the
       // BASH_MAX_OUTPUT_LENGTH / TASK_MAX_OUTPUT_LENGTH env vars.
+      autoBackgroundAfterMs: z
+        .number()
+        .int()
+        .nonnegative()
+        .optional()
+        .describe(
+          'Move a Bash/PowerShell command in the main conversation to the background once it has run this many milliseconds, so the agent keeps working (default 0, off)',
+        ),
       bashOutputMaxChars: z
         .number()
         .int()

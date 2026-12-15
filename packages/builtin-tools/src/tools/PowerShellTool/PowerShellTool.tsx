@@ -36,6 +36,7 @@ import type { ExecResult } from 'src/utils/ShellCommand.js';
 import { SandboxManager } from 'src/utils/sandbox/sandbox-adapter.js';
 import { semanticBoolean } from 'src/utils/semanticBoolean.js';
 import { semanticNumber } from 'src/utils/semanticNumber.js';
+import { getAutoBackgroundAfterMs } from 'src/utils/shell/outputLimits.js';
 import { getCachedPowerShellPath } from 'src/utils/shell/powershellDetection.js';
 import { EndTruncatingAccumulator } from 'src/utils/stringUtils.js';
 import { getTaskOutputPath } from 'src/utils/task/diskOutput.js';
@@ -516,7 +517,7 @@ export const PowerShellTool = buildTool({
     if (backgroundTaskId) {
       const outputPath = getTaskOutputPath(backgroundTaskId);
       if (assistantAutoBackgrounded) {
-        backgroundInfo = `Command exceeded the assistant-mode blocking budget (${ASSISTANT_BLOCKING_BUDGET_MS / 1000}s) and was moved to the background with ID: ${backgroundTaskId}. It is still running — you will be notified when it completes. Output is being written to: ${outputPath}. In assistant mode, delegate long-running work to a subagent or use run_in_background to keep this conversation responsive.`;
+        backgroundInfo = `Command ran past the blocking budget and was moved to the background with ID: ${backgroundTaskId}. It is still running, and you will be notified when it completes. Output is being written to: ${outputPath}. Keep working on other steps meanwhile, and use run_in_background for long commands.`;
       } else if (backgroundedByUser) {
         backgroundInfo = `Command was manually backgrounded by user with ID: ${backgroundTaskId}. Output is being written to: ${outputPath}`;
       } else {
@@ -967,6 +968,22 @@ async function* runPowerShellCommand({
         startBackgrounding('tengu_powershell_command_assistant_auto_backgrounded');
       }
     }, ASSISTANT_BLOCKING_BUDGET_MS).unref();
+  }
+
+  const autoBackgroundAfterMs = getAutoBackgroundAfterMs();
+  if (
+    autoBackgroundAfterMs > 0 &&
+    shouldAutoBackground &&
+    isMainThread &&
+    !isBackgroundTasksDisabled &&
+    run_in_background !== true
+  ) {
+    setTimeout(() => {
+      if (shellCommand.status === 'running' && backgroundShellId === undefined) {
+        assistantAutoBackgrounded = true;
+        startBackgrounding('tengu_powershell_command_budget_auto_backgrounded');
+      }
+    }, autoBackgroundAfterMs).unref();
   }
 
   // Handle Claude asking to run it in the background explicitly

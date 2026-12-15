@@ -2144,6 +2144,35 @@ async function processMcpResourceAttachments(
   ) as Attachment[]
 }
 
+const partialReadNotices = new WeakMap<object, Map<string, number>>()
+
+export async function partialReadChanged(
+  readFileState: object,
+  filePath: string,
+  normalizedPath: string,
+  readAt: number,
+): Promise<Attachment | null> {
+  try {
+    const mtime = await getFileModificationTimeAsync(normalizedPath)
+    if (mtime <= readAt) return null
+    let seen = partialReadNotices.get(readFileState)
+    if (!seen) {
+      seen = new Map()
+      partialReadNotices.set(readFileState, seen)
+    }
+    if ((seen.get(filePath) ?? 0) >= mtime) return null
+    seen.set(filePath, mtime)
+    return {
+      type: 'edited_text_file' as const,
+      filename: normalizedPath,
+      snippet:
+        '(You read only part of this file, so no diff is shown. Read the part you need again before you edit it.)',
+    }
+  } catch {
+    return null
+  }
+}
+
 export async function getChangedFiles(
   toolUseContext: ToolUseContext,
 ): Promise<Attachment[]> {
@@ -2156,12 +2185,16 @@ export async function getChangedFiles(
       const fileState = toolUseContext.readFileState.get(filePath)
       if (!fileState) return null
 
-      // TODO: Implement offset/limit support for changed files
-      if (fileState.offset !== undefined || fileState.limit !== undefined) {
-        return null
-      }
-
       const normalizedPath = expandPath(filePath)
+
+      if (fileState.offset !== undefined || fileState.limit !== undefined) {
+        return partialReadChanged(
+          toolUseContext.readFileState,
+          filePath,
+          normalizedPath,
+          fileState.timestamp,
+        )
+      }
 
       // Check if file has a deny rule configured
       if (isFileReadDenied(normalizedPath, appState.toolPermissionContext)) {

@@ -1,4 +1,6 @@
 import { z } from 'zod/v4'
+import { readFile } from 'fs/promises'
+import { addEnclosingSymbols } from './enclosingSymbol.js'
 import type { ValidationResult } from 'src/Tool.js'
 import { buildTool, type ToolDef } from 'src/Tool.js'
 import { getCwd } from 'src/utils/cwd.js'
@@ -82,6 +84,9 @@ const inputSchema = lazySchema(() =>
     ),
     multiline: semanticBoolean(z.boolean().optional()).describe(
       'Enable multiline mode where . matches newlines and patterns can span lines (rg -U --multiline-dotall). Default: false.',
+    ),
+    show_function: semanticBoolean(z.boolean().optional()).describe(
+      'In content mode with line numbers, add a "[in] <definition>" line naming the function, method or class each match sits in, so you can understand matches without reading whole files. Default: false.',
     ),
   }),
 )
@@ -320,6 +325,7 @@ export const GrepTool = buildTool({
       head_limit,
       offset = 0,
       multiline = false,
+      show_function = false,
     },
     { abortController, getAppState },
   ) {
@@ -450,7 +456,15 @@ export const GrepTool = buildTool({
         offset,
       )
 
-      const finalLines = limitedResults.map(line => {
+      const withSymbols =
+        show_function && show_line_numbers
+          ? await addEnclosingSymbols(limitedResults, async file => {
+              const text = await readFile(file, 'utf8')
+              return text.length > 2_000_000 ? undefined : text.split(/\r?\n/)
+            })
+          : limitedResults
+
+      const finalLines = withSymbols.map(line => {
         // Lines have format: /absolute/path:line_content or /absolute/path:num:content
         const colonIndex = line.indexOf(':')
         if (colonIndex > 0) {

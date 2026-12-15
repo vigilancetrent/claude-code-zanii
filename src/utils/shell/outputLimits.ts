@@ -19,6 +19,11 @@ export function resolveOutputLimit(
     .effective
 }
 
+export function getAutoBackgroundAfterMs(): number {
+  const value = getSettings_DEPRECATED()?.autoBackgroundAfterMs
+  return typeof value === 'number' && value > 0 ? Math.floor(value) : 0
+}
+
 export function getMaxOutputLength(): number {
   return resolveOutputLimit(
     getSettings_DEPRECATED()?.bashOutputMaxChars,
