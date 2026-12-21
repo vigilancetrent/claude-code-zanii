@@ -501,3 +501,10 @@ Gaps found and closed:
 
 Checked live: two agents in parallel with a model per role; the metrics report.
 Not checked live: a file conflict between real agents, the idle stop, a provider switch.
+
+## 2026-12-21: memory use
+
+- [x] `cli-node.js` keeps Node's short-term memory area small. It is set from inside, so it also covers the worker and its agents and needs no launcher flag. Average while answering: 288 MB to 210 MB (3 runs each). Peaks vary more: 307 to 349 MB before, 262 to 337 MB after.
+- [x] `ccz work <config>` starts without loading the rest of ccz: 172 MB to 80 MB idle, ready in 0.2 s instead of 1.1 s. With a proxy or own certificates it still uses the full start.
+- [x] The npm package leaves out the debug maps: 114 MB to 44 MB on disk.
+- [x] Long session check: 400 turns against a fake model server in `-p` mode, live data 112 MB to 131 MB, no leak found. The interactive screen was not part of this test.

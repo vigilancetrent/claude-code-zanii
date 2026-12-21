@@ -6,8 +6,8 @@
  * 2. Copy native addon files
  * 3. Generate dual entry points (cli-bun.js, cli-node.js)
  */
+import { writeCliEntryPoints } from './cliEntryPoints'
 import { readdir, readFile, writeFile, cp } from 'node:fs/promises'
-import { chmodSync } from 'node:fs'
 import { join } from 'node:path'
 
 const outdir = 'dist'
@@ -69,14 +69,7 @@ async function postBuild() {
   console.log(`Copied src/utils/vendor/ripgrep/ → ${ripgrepDir}/`)
 
   // Step 3: Generate dual entry points
-  const cliBun = join(outdir, 'cli-bun.js')
-  const cliNode = join(outdir, 'cli-node.js')
-
-  await writeFile(cliBun, '#!/usr/bin/env bun\nimport "./cli.js"\n')
-  await writeFile(cliNode, '#!/usr/bin/env node\nimport "./cli.js"\n')
-
-  chmodSync(cliBun, 0o755)
-  chmodSync(cliNode, 0o755)
+  await writeCliEntryPoints(outdir)
 
   console.log(
     `Post-build complete: patched ${bunPatched} Bun destructure across ${jsFiles.length + chunkFiles.length} files, generated entry points`,

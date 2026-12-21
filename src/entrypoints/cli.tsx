@@ -128,6 +128,18 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (args[0] === 'work') {
+    const { needsNetworkSetup, parseWorkerStart, readSettingsEnv } = await import('../cli/directWorkerStart.js');
+    const start = parseWorkerStart(args);
+    const settingsEnv = readSettingsEnv();
+    if (start && !needsNetworkSetup({ ...process.env, ...settingsEnv })) {
+      Object.assign(process.env, settingsEnv);
+      const { workHandler } = await import('../cli/handlers/work.js');
+      await workHandler(start);
+      process.exit(typeof process.exitCode === 'number' ? process.exitCode : 0);
+    }
+  }
+
   if (args[0] === 'weixin') {
     profileCheckpoint('cli_weixin_path');
     const { handleWeixinCli } = await import('@claude-code-best/weixin');

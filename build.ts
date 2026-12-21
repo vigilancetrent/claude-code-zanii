@@ -1,3 +1,4 @@
+import { writeCliEntryPoints } from './scripts/cliEntryPoints'
 import { readdir, readFile, writeFile, cp } from 'fs/promises'
 import { join } from 'path'
 import { getMacroDefines } from './scripts/defines.ts'
@@ -93,16 +94,6 @@ await cp('src/utils/vendor/ripgrep', ripgrepDir, { recursive: true })
 console.log(`Copied src/utils/vendor/ripgrep/ → ${ripgrepDir}/`)
 
 // Step 5: Generate cli-bun and cli-node executable entry points
-const cliBun = join(outdir, 'cli-bun.js')
-const cliNode = join(outdir, 'cli-node.js')
+await writeCliEntryPoints(outdir)
 
-await writeFile(cliBun, '#!/usr/bin/env bun\nimport "./cli.js"\n')
-
-await writeFile(cliNode, '#!/usr/bin/env node\nimport "./cli.js"\n')
-
-// Make both executable
-const { chmodSync } = await import('fs')
-chmodSync(cliBun, 0o755)
-chmodSync(cliNode, 0o755)
-
-console.log(`Generated ${cliBun} (shebang: bun) and ${cliNode} (shebang: node)`)
+console.log(`Generated cli-bun.js and cli-node.js in ${outdir}/`)
