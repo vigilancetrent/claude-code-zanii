@@ -1,6 +1,7 @@
 import { spawnSync } from 'child_process'
-import { existsSync } from 'fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
+import { isLegacyWindowsConsole } from '@anthropic/ink'
 import { getIsInteractive } from '../bootstrap/state.js'
 import { logForDebugging } from './debug.js'
 import {
@@ -9,6 +10,7 @@ import {
   isEnvTruthy,
 } from './envUtils.js'
 import { execFileNoThrow } from './execFileNoThrow.js'
+import { getInitialSettings } from './settings/settings.js'
 
 let loggedTmuxCcDisable = false
 let checkedTmuxMouseHint = false
@@ -110,11 +112,6 @@ export function _resetTmuxControlModeProbeForTesting(): void {
   loggedTmuxCcDisable = false
 }
 
-/**
- * Runtime env-var check only. Ants default to on (CLAUDE_CODE_NO_FLICKER=0
- * to opt out); external users default to off (CLAUDE_CODE_NO_FLICKER=1 to
- * opt in).
- */
 export function isFullscreenEnvEnabled(): boolean {
   // Explicit user opt-out always wins.
   if (isEnvDefinedFalsy(process.env.CLAUDE_CODE_NO_FLICKER)) return false
@@ -131,14 +128,39 @@ export function isFullscreenEnvEnabled(): boolean {
     }
     return false
   }
-  return process.env.USER_TYPE === 'ant' || hasTuiMarker()
+  fullscreenChoice ??= isFullscreenChosen()
+  return fullscreenChoice
 }
 
-// `/tui on` writes this marker. Read once: it only applies from the next start.
-let tuiMarker: boolean | undefined
-function hasTuiMarker(): boolean {
-  tuiMarker ??= existsSync(join(getClaudeConfigHomeDir(), '.tui-mode'))
-  return tuiMarker
+const TUI_OFF = 'off'
+let fullscreenChoice: boolean | undefined
+
+export function getTuiMarkerPath(): string {
+  return join(getClaudeConfigHomeDir(), '.tui-mode')
+}
+
+export function saveTuiChoice(enabled: boolean): void {
+  mkdirSync(getClaudeConfigHomeDir(), { recursive: true })
+  writeFileSync(
+    getTuiMarkerPath(),
+    enabled ? new Date().toISOString() : TUI_OFF,
+    'utf8',
+  )
+}
+
+function readTuiChoice(): boolean | undefined {
+  try {
+    return readFileSync(getTuiMarkerPath(), 'utf8').trim() !== TUI_OFF
+  } catch {
+    return undefined
+  }
+}
+
+export function isFullscreenChosen(): boolean {
+  const saved = readTuiChoice()
+  if (saved !== undefined) return saved
+  if (getInitialSettings().tui === 'default') return false
+  return process.env.TERM !== 'dumb' && !isLegacyWindowsConsole()
 }
 
 /**
@@ -212,4 +234,5 @@ export async function maybeGetTmuxMouseHint(): Promise<string | null> {
 export function _resetForTesting(): void {
   loggedTmuxCcDisable = false
   checkedTmuxMouseHint = false
+  fullscreenChoice = undefined
 }

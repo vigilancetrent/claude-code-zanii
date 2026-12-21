@@ -10,11 +10,11 @@ const BLUR_DELAY_MS = 5 * 60_000
 
 type SetMessages = (updater: (prev: Message[]) => Message[]) => void
 
-function hasSummarySinceLastUserTurn(messages: readonly Message[]): boolean {
+export function needsAwaySummary(messages: readonly Message[]): boolean {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!
-    if (m.type === 'user' && !m.isMeta && !m.isCompactSummary) return false
-    if (m.type === 'system' && m.subtype === 'away_summary') return true
+    if (m.type === 'user' && !m.isMeta && !m.isCompactSummary) return true
+    if (m.type === 'system' && m.subtype === 'away_summary') return false
   }
   return false
 }
@@ -66,7 +66,7 @@ export function useAwaySummary(
 
     async function generate(): Promise<void> {
       pendingRef.current = false
-      if (hasSummarySinceLastUserTurn(messagesRef.current)) return
+      if (!needsAwaySummary(messagesRef.current)) return
       abortInFlight()
       const controller = new AbortController()
       abortRef.current = controller

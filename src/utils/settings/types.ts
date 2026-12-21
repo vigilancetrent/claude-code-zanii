@@ -471,6 +471,12 @@ export const SettingsSchema = lazySchema(() =>
         .describe(
           'Move a Bash/PowerShell command in the main conversation to the background once it has run this many milliseconds, so the agent keeps working (default 0, off)',
         ),
+      tui: z
+        .enum(['fullscreen', 'default'])
+        .optional()
+        .describe(
+          'Screen layout. "fullscreen" (used when not set) keeps the typing area at the bottom; "default" prints into the normal terminal history. /tui on and /tui off override it.',
+        ),
       bashOutputMaxChars: z
         .number()
         .int()

@@ -25,22 +25,22 @@ function TuiPanel({ onDone }: { onDone: LocalJSXCommandOnDone }): React.ReactNod
     () => [
       {
         label: 'Status',
-        description: 'Show marker and environment override state',
+        description: 'Show the current choice',
         run: () => void runTuiAction('status', onDone),
       },
       {
         label: 'Toggle',
-        description: 'Flip persisted TUI mode for the next session',
+        description: 'Switch it for the next start',
         run: () => void runTuiAction('toggle', onDone),
       },
       {
         label: 'On',
-        description: 'Enable flicker-free alternate-screen mode',
+        description: 'Typing area at the bottom of a full screen',
         run: () => void runTuiAction('on', onDone),
       },
       {
         label: 'Off',
-        description: 'Disable flicker-free alternate-screen mode',
+        description: 'Print into the normal terminal history',
         run: () => void runTuiAction('off', onDone),
       },
     ],

@@ -16,6 +16,7 @@ export {
   createRoot,
 } from './core/root.js'
 export type { RenderOptions, Instance, Root } from './core/root.js'
+export { isLegacyWindowsConsole } from './core/legacyConsole.js'
 export * from './theme/theme-types.js'
 // InkCore class
 export { default as Ink } from './core/ink.js'

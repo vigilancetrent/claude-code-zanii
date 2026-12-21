@@ -1,11 +1,5 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-} from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getClaudeConfigHomeDir } from '../../../utils/envUtils.js'
@@ -117,84 +111,23 @@ describe('tui command metadata', () => {
   })
 })
 
-describe('tui status subcommand', () => {
-  test('reports disabled when no marker file', async () => {
-    const result = await invokeCmd('status')
-    expect(result.type).toBe('text')
-    expect(result.value).toContain('disabled')
+describe('the full-screen choice', () => {
+  test('is on until it is turned off, and can be turned on again', async () => {
+    expect((await invokeCmd('status')).value).toContain('enabled')
+    expect((await invokeCmd('off')).value).toContain('disabled')
+    expect((await invokeCmd('status')).value).toContain('disabled')
+    expect((await invokeCmd('on')).value).toContain('enabled')
+    expect((await invokeCmd('status')).value).toContain('enabled')
   })
 
-  test('reports enabled when marker file exists', async () => {
-    const { getTuiMarkerPath } = await import('../index.js')
-    const markerPath = getTuiMarkerPath()
-    // Write the marker
-    const { writeFileSync } = await import('node:fs')
-    writeFileSync(markerPath, '1', 'utf8')
-
-    const result = await invokeCmd('status')
-    expect(result.type).toBe('text')
-    expect(result.value).toContain('enabled')
-  })
-})
-
-describe('tui on subcommand', () => {
-  test('writes marker file', async () => {
-    const { getTuiMarkerPath } = await import('../index.js')
-    const markerPath = getTuiMarkerPath()
-    expect(existsSync(markerPath)).toBe(false)
-
-    const result = await invokeCmd('on')
-    expect(result.type).toBe('text')
-    expect(result.value).toContain('enabled')
-    expect(existsSync(markerPath)).toBe(true)
+  test('no argument switches it', async () => {
+    expect((await invokeCmd('')).value).toContain('disabled')
+    expect((await invokeCmd('')).value).toContain('enabled')
   })
 
-  test('idempotent: on when already on reports already enabled', async () => {
-    await invokeCmd('on')
-    const result = await invokeCmd('on')
-    expect(result.type).toBe('text')
-    // Second call still returns a success message
-    expect(result.value).toContain('enabled')
-  })
-})
-
-describe('tui off subcommand', () => {
-  test('removes marker file', async () => {
-    const { getTuiMarkerPath } = await import('../index.js')
-    await invokeCmd('on')
-    expect(existsSync(getTuiMarkerPath())).toBe(true)
-
-    const result = await invokeCmd('off')
-    expect(result.type).toBe('text')
-    expect(result.value).toContain('disabled')
-    expect(existsSync(getTuiMarkerPath())).toBe(false)
-  })
-
-  test('off when already off returns graceful message', async () => {
-    const result = await invokeCmd('off')
-    expect(result.type).toBe('text')
-    expect(result.value).toContain('not active')
-  })
-})
-
-describe('tui toggle subcommand', () => {
-  test('toggle with no marker enables tui', async () => {
-    const { getTuiMarkerPath } = await import('../index.js')
-    const result = await invokeCmd('')
-    expect(result.type).toBe('text')
-    expect(result.value).toContain('enabled')
-    expect(existsSync(getTuiMarkerPath())).toBe(true)
-  })
-
-  test('toggle with marker disables tui', async () => {
-    const { getTuiMarkerPath } = await import('../index.js')
-    await invokeCmd('')
-    expect(existsSync(getTuiMarkerPath())).toBe(true)
-
-    const result = await invokeCmd('')
-    expect(result.type).toBe('text')
-    expect(result.value).toContain('disabled')
-    expect(existsSync(getTuiMarkerPath())).toBe(false)
+  test('a marker written by an older version still means on', async () => {
+    writeFileSync(join(claudeDir, '.tui-mode'), '2026-09-01T00:00:00.000Z')
+    expect((await invokeCmd('status')).value).toContain('enabled')
   })
 })
 
@@ -203,15 +136,6 @@ describe('tui unknown subcommand', () => {
     const result = await invokeCmd('foobar')
     expect(result.type).toBe('text')
     expect(result.value).toContain('Usage')
-  })
-})
-
-describe('getTuiMarkerPath', () => {
-  test('returns path under CLAUDE_CONFIG_DIR', async () => {
-    const { getTuiMarkerPath } = await import('../index.js')
-    const p = getTuiMarkerPath()
-    expect(p).toContain(claudeDir)
-    expect(p).toContain('.tui-mode')
   })
 })
 
@@ -228,19 +152,5 @@ describe('tui status env var display', () => {
     const result = await invokeCmd('status')
     expect(result.value).toContain('forced off via env var')
     delete process.env.CLAUDE_CODE_NO_FLICKER
-  })
-})
-
-describe('isTuiModeEnabled', () => {
-  test('returns false when marker absent', async () => {
-    const { isTuiModeEnabled } = await import('../index.js')
-    expect(isTuiModeEnabled()).toBe(false)
-  })
-
-  test('returns true when marker present', async () => {
-    const { isTuiModeEnabled, getTuiMarkerPath } = await import('../index.js')
-    const { writeFileSync } = await import('node:fs')
-    writeFileSync(getTuiMarkerPath(), '1', 'utf8')
-    expect(isTuiModeEnabled()).toBe(true)
   })
 })

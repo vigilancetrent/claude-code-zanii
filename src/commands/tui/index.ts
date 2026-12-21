@@ -1,97 +1,30 @@
-import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { getIsNonInteractiveSession } from '../../bootstrap/state.js'
-import { getClaudeConfigHomeDir } from '../../utils/envUtils.js'
+import { isFullscreenChosen, saveTuiChoice } from '../../utils/fullscreen.js'
 import type { Command, LocalCommandResult } from '../../types/command.js'
-
-/**
- * Path to the TUI-mode marker file.
- *
- * When this file exists, the user has opted in to flicker-free TUI mode
- * (alternate screen buffer via CLAUDE_CODE_NO_FLICKER=1). The marker is
- * session-independent: it persists across restarts so the user only needs to
- * run `/tui on` once.
- *
- * Shell-profile integration: add the following to ~/.bashrc / ~/.zshrc to
- * auto-enable TUI mode when the marker is present:
- *
- *   [ -f "$HOME/.claude/.tui-mode" ] && export CLAUDE_CODE_NO_FLICKER=1
- *
- * Note: setting CLAUDE_CODE_NO_FLICKER at runtime cannot retroactively enter
- * the alternate screen buffer — the Ink render tree is already mounted. The
- * change takes effect on the NEXT session start.
- */
-export function getTuiMarkerPath(): string {
-  return join(getClaudeConfigHomeDir(), '.tui-mode')
-}
-
-/**
- * Returns true when the TUI-mode marker file is present, meaning the user has
- * opted in to flicker-free alternate-screen rendering.
- */
-export function isTuiModeEnabled(): boolean {
-  return existsSync(getTuiMarkerPath())
-}
 
 const USAGE_TEXT = [
   'Usage: /tui [subcommand]',
   '',
-  '  (no args)   Toggle flicker-free TUI mode (alternate screen buffer)',
-  '  on          Enable TUI mode',
-  '  off         Disable TUI mode',
-  '  status      Show current TUI mode state',
+  '  (no args)   Switch full-screen mode on or off',
+  '  on          Full screen: the typing area stays at the bottom',
+  '  off         Print into the normal terminal history',
+  '  status      Show the current choice',
   '',
-  'TUI mode uses the ANSI alternate screen buffer (\\x1b[?1049h) so the',
-  'Claude Code UI occupies a clean full-screen area with no scroll-back',
-  'flicker.  The setting is stored in ~/.zaniicode/.tui-mode and takes effect',
-  'on the next session start.',
-  '',
-  'Shell-profile integration (auto-enable on every start):',
-  '  [ -f "$HOME/.zaniicode/.tui-mode" ] && export CLAUDE_CODE_NO_FLICKER=1',
+  'Full-screen mode is on unless you turn it off. The choice is stored in',
+  '~/.zaniicode/.tui-mode and applies from the next start.',
   '',
   'Environment override:',
-  '  CLAUDE_CODE_NO_FLICKER=1   force on (overrides marker)',
-  '  CLAUDE_CODE_NO_FLICKER=0   force off (overrides marker)',
+  '  CLAUDE_CODE_NO_FLICKER=1   force on',
+  '  CLAUDE_CODE_NO_FLICKER=0   force off',
 ].join('\n')
 
-function enableTui(): LocalCommandResult {
-  const markerPath = getTuiMarkerPath()
-  mkdirSync(getClaudeConfigHomeDir(), { recursive: true })
-  writeFileSync(markerPath, new Date().toISOString(), 'utf8')
+function chooseTui(enabled: boolean): LocalCommandResult {
+  saveTuiChoice(enabled)
   return {
     type: 'text',
-    value: [
-      '## TUI mode enabled',
-      '',
-      `Marker written: \`${markerPath}\``,
-      '',
-      'Flicker-free alternate-screen rendering will be active on the next',
-      'session start, and stays on until you run `/tui off`.',
-    ].join('\n'),
-  }
-}
-
-function disableTui(): LocalCommandResult {
-  const markerPath = getTuiMarkerPath()
-  if (!existsSync(markerPath)) {
-    return {
-      type: 'text',
-      value: 'TUI mode was not active.',
-    }
-  }
-  unlinkSync(markerPath)
-  return {
-    type: 'text',
-    value: [
-      '## TUI mode disabled',
-      '',
-      `Marker removed: \`${markerPath}\``,
-      '',
-      'Standard (non-alternate-screen) rendering will be used on the next',
-      'session start.',
-      '',
-      'To re-enable: `/tui on`',
-    ].join('\n'),
+    value: enabled
+      ? 'Full-screen mode enabled. It applies the next time you start ccz. Turn it off with /tui off.'
+      : 'Full-screen mode disabled. It applies the next time you start ccz. Turn it on with /tui on.',
   }
 }
 
@@ -100,8 +33,7 @@ export async function callTui(args: string): Promise<LocalCommandResult> {
 
   // ── status ──────────────────────────────────────────────────────────
   if (sub === 'status') {
-    const enabled = isTuiModeEnabled()
-    const markerPath = getTuiMarkerPath()
+    const enabled = isFullscreenChosen()
     const envVal = process.env.CLAUDE_CODE_NO_FLICKER
     let envLine: string
     if (envVal === '1' || envVal === 'true') {
@@ -116,7 +48,6 @@ export async function callTui(args: string): Promise<LocalCommandResult> {
       value: [
         '## TUI Mode Status',
         '',
-        `  Marker file:  ${enabled ? 'present' : 'absent'} (\`${markerPath}\`)`,
         `  Mode:         ${enabled ? 'enabled' : 'disabled'}`,
         `  Env var:      ${envLine}`,
         '',
@@ -127,17 +58,17 @@ export async function callTui(args: string): Promise<LocalCommandResult> {
 
   // ── on ───────────────────────────────────────────────────────────────
   if (sub === 'on') {
-    return enableTui()
+    return chooseTui(true)
   }
 
   // ── off ──────────────────────────────────────────────────────────────
   if (sub === 'off') {
-    return disableTui()
+    return chooseTui(false)
   }
 
   // ── toggle (legacy default) ──────────────────────────────────────────
   if (sub === '' || sub === 'toggle') {
-    return isTuiModeEnabled() ? disableTui() : enableTui()
+    return chooseTui(!isFullscreenChosen())
   }
 
   // ── unknown subcommand ───────────────────────────────────────────────
@@ -151,7 +82,7 @@ const tuiCommand: Command = {
   type: 'local-jsx',
   name: 'tui',
   description:
-    'Manage flicker-free TUI mode. Open actions or run: status, on, off, toggle',
+    'Turn full-screen, flicker-free mode on or off (typing area at the bottom)',
   isHidden: false,
   isEnabled: () => !getIsNonInteractiveSession(),
   argumentHint: '[status|on|off|toggle]',
@@ -167,7 +98,7 @@ export const tuiNonInteractive: Command = {
   type: 'local',
   name: 'tui',
   description:
-    'Toggle flicker-free TUI mode (alternate screen buffer). Subcommands: on, off, status',
+    'Turn full-screen, flicker-free mode on or off. Subcommands: on, off, status',
   isHidden: false,
   isEnabled: () => getIsNonInteractiveSession(),
   supportsNonInteractive: true,

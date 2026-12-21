@@ -461,3 +461,9 @@ Measure:
 - [ ] Qwen: 2.14.28, then build 8282cac, then this build.
 - [ ] Claude Sonnet, 8 tasks: must not get worse.
 
+
+## 2026-12-21: typing area at the bottom, like Claude Code
+
+- [x] Full-screen mode is on by default. Off with `/tui off` or `"tui": "default"`. Old Windows consoles and dumb terminals keep the old layout.
+- [x] No "while you were away" recap in a session without a user message.
+- [x] Checked in Windows Terminal: fresh start and an answer longer than the screen.
