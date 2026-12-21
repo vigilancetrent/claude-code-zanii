@@ -39,6 +39,12 @@ import {
   rejectsSamplingParams,
 } from './model/claudeGeneration.js'
 import { getOpenAIClient } from '../services/api/openai/client.js'
+import {
+  isThinkingOffRejection,
+  rememberThinkingOffRejection,
+  shouldTurnThinkingOff,
+  thinkingOffFields,
+} from '../services/api/openai/requestBody.js'
 import { getGrokClient } from '../services/api/grok/client.js'
 import {
   getValidChatGPTAuth,
@@ -770,15 +776,29 @@ async function sideQueryViaOpenAICompatible(
       : undefined
   if (promptCacheKey) requestParams.prompt_cache_key = promptCacheKey
   if (temperature !== undefined) requestParams.temperature = temperature
+  if (
+    provider === 'openai' &&
+    !kimiAuth &&
+    shouldTurnThinkingOff(typeof opts.thinking !== 'number')
+  )
+    Object.assign(requestParams, thinkingOffFields(openaiModel))
   if (openaiTools && openaiTools.length > 0) {
     requestParams.tools = openaiTools
     if (openaiToolChoice) requestParams.tool_choice = openaiToolChoice
   }
 
-  const response = await client.chat.completions.create(
-    requestParams as unknown as import('openai/resources/chat/completions/completions.mjs').ChatCompletionCreateParamsNonStreaming,
-    { signal },
-  )
+  const send = () =>
+    client.chat.completions.create(
+      requestParams as unknown as import('openai/resources/chat/completions/completions.mjs').ChatCompletionCreateParamsNonStreaming,
+      { signal },
+    )
+  const response = await send().catch(error => {
+    if (!isThinkingOffRejection(String(error))) throw error
+    rememberThinkingOffRejection(openaiModel)
+    delete requestParams.chat_template_kwargs
+    delete requestParams.enable_thinking
+    return send()
+  })
 
   const choice = response.choices[0]
   const message = choice?.message

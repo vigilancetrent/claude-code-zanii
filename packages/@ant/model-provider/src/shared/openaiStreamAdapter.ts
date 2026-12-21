@@ -135,7 +135,15 @@ export async function* adaptOpenAIStreamToAnthropic(
     // returns reasoning_content: "" when the model answers directly. The
     // empty thinking block must round-trip back to the API in subsequent
     // requests, otherwise DeepSeek rejects with 400.
-    const reasoningContent = (delta as any).reasoning_content
+    const reasoningFields = delta as {
+      reasoning_content?: string | null
+      reasoning?: unknown
+    }
+    const reasoningContent =
+      reasoningFields.reasoning_content ??
+      (typeof reasoningFields.reasoning === 'string'
+        ? reasoningFields.reasoning
+        : undefined)
     if (reasoningContent != null) {
       if (!thinkingBlockOpen) {
         currentContentIndex++
@@ -292,10 +300,11 @@ export async function* adaptOpenAIStreamToAnthropic(
 
       for (const [, block] of toolBlocks) {
         if (openBlockIndices.has(block.contentIndex)) {
-          yield {
-            type: 'content_block_stop',
-            index: block.contentIndex,
-          } as BetaRawMessageStreamEvent
+          if (choice.finish_reason !== 'content_filter')
+            yield {
+              type: 'content_block_stop',
+              index: block.contentIndex,
+            } as BetaRawMessageStreamEvent
           openBlockIndices.delete(block.contentIndex)
         }
       }
@@ -318,7 +327,7 @@ export async function* adaptOpenAIStreamToAnthropic(
     const stopReason =
       pendingFinishReason === 'length'
         ? 'max_tokens'
-        : pendingHasToolCalls
+        : pendingHasToolCalls && pendingFinishReason !== 'content_filter'
           ? 'tool_use'
           : mapFinishReason(pendingFinishReason)
 
@@ -349,7 +358,7 @@ function mapFinishReason(reason: string): string {
     case 'length':
       return 'max_tokens'
     case 'content_filter':
-      return 'end_turn'
+      return 'refusal'
     default:
       return 'end_turn'
   }

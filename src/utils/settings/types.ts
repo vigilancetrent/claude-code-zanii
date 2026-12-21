@@ -457,6 +457,12 @@ export const SettingsSchema = lazySchema(() =>
         .describe('Git worktree configuration for --worktree flag.'),
       // Inline tool-output limits (chars). Take precedence over the
       // BASH_MAX_OUTPUT_LENGTH / TASK_MAX_OUTPUT_LENGTH env vars.
+      turnGuards: z
+        .boolean()
+        .optional()
+        .describe(
+          'Stop repeated identical tool calls, retry empty replies and remind the model of open tasks before it finishes (default true)',
+        ),
       autoBackgroundAfterMs: z
         .number()
         .int()

@@ -8,6 +8,7 @@ export type Terminal =
   | { reason: 'prompt_too_long' }
   | { reason: 'stop_hook_prevented' }
   | { reason: 'hook_stopped' }
+  | { reason: 'repeated_tool_call' }
   | { reason: 'max_turns'; turnCount: number }
 
 export type Continue =
@@ -17,4 +18,6 @@ export type Continue =
   | { reason: 'max_output_tokens_recovery'; attempt: number }
   | { reason: 'stop_hook_blocking' }
   | { reason: 'token_budget_continuation' }
+  | { reason: 'empty_reply_retry' }
+  | { reason: 'open_tasks_reminder' }
   | { reason: 'next_turn' }

@@ -104,6 +104,7 @@ import {
   formatError,
   formatZodValidationError,
 } from '../../utils/toolErrors.js'
+import { takeMalformedToolInputError } from '../../utils/toolInputRepair.js'
 import {
   processPreMappedToolResultBlock,
   processToolResultBlock,
@@ -654,6 +655,27 @@ async function checkPermissionsAndCallTool(
     progress: ToolProgress<ToolProgressData> | ProgressMessage<HookProgress>,
   ) => void,
 ): Promise<MessageUpdateLazy[]> {
+  const malformedInputError = takeMalformedToolInputError(toolUseID, tool.name)
+  if (malformedInputError) {
+    logForDebugging(`${tool.name} tool input was not valid JSON`)
+    return [
+      {
+        message: createUserMessage({
+          content: [
+            {
+              type: 'tool_result',
+              content: `<tool_use_error>InputValidationError: ${malformedInputError}</tool_use_error>`,
+              is_error: true,
+              tool_use_id: toolUseID,
+            },
+          ],
+          toolUseResult: `InputValidationError: ${malformedInputError}`,
+          sourceToolAssistantUUID: assistantMessage.uuid,
+        }),
+      },
+    ]
+  }
+
   // Validate input types with zod (surprisingly, the model is not great at generating valid input)
   const parsedInput = tool.inputSchema.safeParse(input)
   if (!parsedInput.success) {

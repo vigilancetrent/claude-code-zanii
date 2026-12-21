@@ -48,6 +48,15 @@ import {
 import { logAntError, logForDebugging } from './utils/debug.js'
 import { classifyTurnStop, recordTurnStop } from './query/turnStop.js'
 import {
+  createTurnGuards,
+  findOpenTasks,
+  finishedCalls,
+  repeatMessage,
+  type RepeatVerdict,
+  repeatStopMessage,
+  turnGuardsApply,
+} from './query/turnGuards.js'
+import {
   createUserMessage,
   createUserInterruptionMessage,
   normalizeMessagesForAPI,
@@ -447,6 +456,7 @@ async function* queryLoop(
     transition: undefined,
   }
   const budgetTracker = feature('TOKEN_BUDGET') ? createBudgetTracker() : null
+  const turnGuards = turnGuardsApply(querySource) ? createTurnGuards() : null
 
   // task_budget.remaining tracking across compaction boundaries. Undefined
   // until first compact fires — while context is uncompacted the server can
@@ -1633,6 +1643,43 @@ async function* queryLoop(
         }
       }
 
+      const emptyReply = turnGuards?.emptyReplyReminder(assistantMessages)
+      const openTasks =
+        !emptyReply && turnGuards?.usedTaskList()
+          ? turnGuards.openTaskReminder(
+              assistantMessages,
+              await findOpenTasks(toolUseContext),
+            )
+          : undefined
+      const reminder = emptyReply ?? openTasks
+      if (reminder && !toolUseContext.abortController.signal.aborted) {
+        logForDebugging(
+          `[turn-guards] ${emptyReply ? 'empty reply' : 'open tasks'}, asking the model to continue`,
+        )
+        state = {
+          messages: [
+            ...messagesForQuery,
+            ...(emptyReply ? [] : assistantMessages),
+            createUserMessage({
+              content: `<system-reminder>\n${reminder}\n</system-reminder>`,
+              isMeta: true,
+            }),
+          ],
+          toolUseContext,
+          autoCompactTracking: tracking,
+          maxOutputTokensRecoveryCount: 0,
+          hasAttemptedReactiveCompact,
+          maxOutputTokensOverride: undefined,
+          pendingToolUseSummary: undefined,
+          stopHookActive,
+          turnCount,
+          transition: {
+            reason: emptyReply ? 'empty_reply_retry' : 'open_tasks_reminder',
+          },
+        }
+        continue
+      }
+
       const stopHookResult = yield* handleStopHooks(
         messagesForQuery,
         assistantMessages,
@@ -1893,6 +1940,17 @@ async function* queryLoop(
       return { reason: 'hook_stopped' }
     }
 
+    const repeated: RepeatVerdict | undefined = turnGuards?.recordCalls(
+      finishedCalls(toolUseBlocks, toolResults, toolUseContext),
+    )
+    if (repeated?.action === 'stop') {
+      yield createAssistantAPIErrorMessage({
+        content: repeatStopMessage(repeated),
+        error: 'unknown',
+      })
+      return { reason: 'repeated_tool_call' }
+    }
+
     if (tracking?.compacted) {
       tracking.turnCounter++
       logEvent('tengu_post_autocompact_turn', {
@@ -2063,6 +2121,18 @@ async function* queryLoop(
       queryChainId: queryChainIdForAnalytics,
       queryDepth: queryTracking.depth,
     })
+
+    if (repeated && repeated.action !== 'none') {
+      logForDebugging(
+        `[turn-guards] ${repeated.toolName} repeated ${repeated.count} times`,
+      )
+      toolResults.push(
+        createUserMessage({
+          content: `<system-reminder>\n${repeatMessage(repeated)}\n</system-reminder>`,
+          isMeta: true,
+        }),
+      )
+    }
 
     // Refresh tools between turns so newly-connected MCP servers become available
     if (updatedToolUseContext.options.refreshTools) {

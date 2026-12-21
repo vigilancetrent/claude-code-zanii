@@ -912,3 +912,34 @@ describe('prompt caching support', () => {
     expect(msgDelta.usage.output_tokens).toBe(30)
   })
 })
+
+describe('replies from other servers', () => {
+  const choice = (delta: unknown, finish_reason: string | null = null) =>
+    makeChunk({ choices: [{ index: 0, delta, finish_reason }] })
+  const toolDelta = {
+    tool_calls: [
+      { index: 0, id: 'c1', function: { name: 'Write', arguments: '{"a":' } },
+    ],
+  }
+
+  test('a filtered reply is a refusal and its tool call is never completed', async () => {
+    const events = await collectEvents([
+      choice(toolDelta),
+      choice({}, 'content_filter'),
+    ])
+    expect(events.some(e => e.type === 'content_block_stop')).toBe(false)
+    expect(events.find(e => e.type === 'message_delta').delta.stop_reason).toBe(
+      'refusal',
+    )
+  })
+
+  test('thinking is read from the reasoning field too', async () => {
+    const events = await collectEvents([
+      choice({ reasoning: 'let me see' }),
+      choice({ content: 'hi' }, 'stop'),
+    ])
+    expect(
+      events.find(e => e.delta?.type === 'thinking_delta').delta.thinking,
+    ).toBe('let me see')
+  })
+})

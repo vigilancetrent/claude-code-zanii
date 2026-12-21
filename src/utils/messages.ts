@@ -153,6 +153,10 @@ import { hasEmbeddedSearchTools } from './embeddedTools.js'
 import { formatFileSize } from './format.js'
 import { validateImagesForAPI } from './imageValidation.js'
 import { safeParseJSON } from './json.js'
+import {
+  parseToolInput,
+  rememberMalformedToolInput,
+} from './toolInputRepair.js'
 import { logError, logMCPDebug } from './log.js'
 import { normalizeLegacyToolName } from './permissions/permissionRuleParser.js'
 import {
@@ -3041,6 +3045,16 @@ export function normalizeContentFromAPI(
             }
           }
           normalizedInput = parsed ?? {}
+          if (parsed === null && contentBlock.input.trim()) {
+            const repaired = parseToolInput(contentBlock.input)
+            if (repaired.ok) normalizedInput = repaired.value
+            else
+              rememberMalformedToolInput(contentBlock.id, {
+                raw: contentBlock.input,
+                cutOff: repaired.cutOff,
+                reason: repaired.reason,
+              })
+          }
         } else {
           normalizedInput = contentBlock.input
         }

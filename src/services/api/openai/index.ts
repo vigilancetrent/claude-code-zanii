@@ -19,6 +19,7 @@ import {
   formatOpenAIPromptCacheKey,
   getOfficialOpenAIPromptCacheKey,
   updateOpenAIUsage,
+  FILTERED_REPLY_MESSAGE,
 } from './openaiShared.js'
 import {
   anthropicMessagesToOpenAI,
@@ -64,6 +65,10 @@ import {
   applyEffortOverride,
   isReasoningEffortRejection,
   rememberEffortRejection,
+  isThinkingOffRejection,
+  rememberThinkingOffRejection,
+  shouldTurnThinkingOff,
+  thinkingOffFields,
 } from './requestBody.js'
 import { resolveAppliedEffort } from '../../../utils/effort.js'
 import { recordLLMObservation } from '../../../services/langfuse/tracing.js'
@@ -164,7 +169,7 @@ function isOpenAIConvertibleMessage(
  * accumulated stream state. Extracted to avoid duplication between the
  * `message_stop` handler and the post-loop safety fallback.
  */
-function assembleFinalAssistantOutputs(params: {
+export function assembleFinalAssistantOutputs(params: {
   partialMessage: BetaMessage | null
   contentBlocks: Record<number, Record<string, unknown>>
   tools: Tools
@@ -194,7 +199,10 @@ function assembleFinalAssistantOutputs(params: {
   const allBlocks = Object.keys(contentBlocks)
     .sort((a, b) => Number(a) - Number(b))
     .map(k => contentBlocks[Number(k)])
-    .filter(Boolean)
+    .filter(
+      block =>
+        block && !(stopReason === 'refusal' && block.type === 'tool_use'),
+    )
 
   if ((allBlocks.length > 0 || chatgptResponses) && partialMessage) {
     outputs.push({
@@ -216,6 +224,9 @@ function assembleFinalAssistantOutputs(params: {
       timestamp: new Date().toISOString(),
     } as AssistantMessage)
   }
+
+  if (stopReason === 'refusal')
+    outputs.push(createAssistantAPIErrorMessage(FILTERED_REPLY_MESSAGE))
 
   if (stopReason === 'max_tokens') {
     outputs.push(
@@ -279,6 +290,7 @@ export async function* queryModelOpenAI(
   signal: AbortSignal,
   options: Options,
   attempt = 0,
+  thinkingDisabled = false,
 ): AsyncGenerator<
   StreamEvent | AssistantMessage | SystemAPIErrorMessage,
   void
@@ -522,6 +534,11 @@ export async function* queryModelOpenAI(
                 thinkingStyle: 'kimi' as const,
                 useMaxCompletionTokens: true,
               }),
+              thinkingOff:
+                !kimiAuth &&
+                shouldTurnThinkingOff(thinkingDisabled, chatReasoningEffort)
+                  ? thinkingOffFields(openaiModel)
+                  : undefined,
             }),
             {
               signal,
@@ -729,9 +746,26 @@ export async function* queryModelOpenAI(
           signal,
           options,
           attempt + 1,
+          thinkingDisabled,
         )
         return
       }
+    }
+    if (
+      attempt < 2 &&
+      isThinkingOffRejection(errorMessage) &&
+      rememberThinkingOffRejection(resolveOpenAIModel(options.model))
+    ) {
+      yield* queryModelOpenAI(
+        messages,
+        systemPrompt,
+        tools,
+        signal,
+        options,
+        attempt + 1,
+        thinkingDisabled,
+      )
+      return
     }
     // Text-only model rejected an image (e.g. "glm-4.7-flash is not a
     // multimodal model"): drop the images, leave a note, and ask once more so
@@ -757,6 +791,7 @@ export async function* queryModelOpenAI(
           signal,
           options,
           attempt + 1,
+          thinkingDisabled,
         )
         return
       }

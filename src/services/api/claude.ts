@@ -1370,6 +1370,8 @@ async function* queryModel(
       tools,
       signal,
       options,
+      0,
+      thinkingConfig.type === 'disabled',
     )
     return
   }

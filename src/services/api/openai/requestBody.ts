@@ -35,6 +35,48 @@ export function isOpenAIThinkingEnabled(
   return modelLower.includes('deepseek') || modelLower.includes('mimo')
 }
 
+const THINKS_BY_DEFAULT = /qwen|glm/i
+const thinkingOffRejectedBy = new Set<string>()
+
+export type ThinkingOffFields = {
+  enable_thinking?: boolean
+  thinking?: { type: string }
+  chat_template_kwargs?: { thinking?: boolean; enable_thinking: boolean }
+}
+
+export function thinkingOffFields(
+  model: string,
+  baseUrl = process.env.OPENAI_BASE_URL ?? '',
+): ThinkingOffFields {
+  if (!THINKS_BY_DEFAULT.test(model) || thinkingOffRejectedBy.has(model))
+    return {}
+  if (/dashscope/i.test(baseUrl)) return { enable_thinking: false }
+  if (/bigmodel|z\.ai/i.test(baseUrl)) return { thinking: { type: 'disabled' } }
+  return { chat_template_kwargs: { enable_thinking: false } }
+}
+
+export function shouldTurnThinkingOff(
+  thinkingDisabled: boolean,
+  effortLevel?: string,
+): boolean {
+  if (isEnvTruthy(process.env.OPENAI_ENABLE_THINKING)) return false
+  return (
+    thinkingDisabled ||
+    effortLevel === 'low' ||
+    isEnvDefinedFalsy(process.env.OPENAI_ENABLE_THINKING)
+  )
+}
+
+export function isThinkingOffRejection(message: string): boolean {
+  return /chat_template_kwargs|enable_thinking/i.test(message)
+}
+
+export function rememberThinkingOffRejection(model: string): boolean {
+  if (thinkingOffRejectedBy.has(model)) return false
+  thinkingOffRejectedBy.add(model)
+  return true
+}
+
 /**
  * Resolve max output tokens for the OpenAI-compatible path.
  *
@@ -181,10 +223,11 @@ export function buildOpenAIRequestBody(params: {
   thinkingStyle?: 'kimi'
   /** Kimi budgets reasoning and reply together under max_completion_tokens. */
   useMaxCompletionTokens?: boolean
+  thinkingOff?: ThinkingOffFields
 }): ChatCompletionCreateParamsStreaming & {
   thinking?: { type: string }
   enable_thinking?: boolean
-  chat_template_kwargs?: { thinking: boolean; enable_thinking: boolean }
+  chat_template_kwargs?: { thinking?: boolean; enable_thinking: boolean }
   /** OpenAI prompt-cache routing key (not always in SDK types yet). */
   prompt_cache_key?: string
 } {
@@ -200,7 +243,10 @@ export function buildOpenAIRequestBody(params: {
     reasoningEffort,
     thinkingStyle,
     useMaxCompletionTokens,
+    thinkingOff,
   } = params
+  const thinkingIsOff =
+    !enableThinking && Object.keys(thinkingOff ?? {}).length > 0
   return {
     model,
     messages,
@@ -208,7 +254,8 @@ export function buildOpenAIRequestBody(params: {
       ? { max_completion_tokens: maxTokens }
       : { max_tokens: maxTokens }),
     ...(promptCacheKey && { prompt_cache_key: promptCacheKey }),
-    ...(reasoningEffort && { reasoning_effort: reasoningEffort }),
+    ...(reasoningEffort &&
+      !thinkingIsOff && { reasoning_effort: reasoningEffort }),
     ...(tools.length > 0 && {
       tools,
       ...(toolChoice && { tool_choice: toolChoice }),
@@ -232,6 +279,7 @@ export function buildOpenAIRequestBody(params: {
             },
           }),
     }),
+    ...(thinkingIsOff && thinkingOff),
     // Only send temperature when thinking mode is off (DeepSeek ignores it anyway,
     // but other providers may respect it)
     ...(!enableThinking &&

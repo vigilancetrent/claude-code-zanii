@@ -447,6 +447,24 @@ describe('queryModelOpenAI — stop_reason propagation', () => {
     expect(assistantMessages[0]!.message.stop_reason).toBe('tool_use')
   })
 
+  test('a filtered reply drops its tool call and says why', async () => {
+    const { assistantMessages } = await runQueryModel([
+      makeMessageStart(),
+      makeContentBlockStart(0, 'text'),
+      makeTextDelta(0, 'Writing the file'),
+      makeContentBlockStop(0),
+      makeContentBlockStart(1, 'tool_use'),
+      makeInputJsonDelta(1, '{"command":"rm'),
+      makeMessageDelta('refusal', 5),
+      makeMessageStop(),
+    ])
+    const blocks = assistantMessages.flatMap(
+      message => message.message.content as { type: string }[],
+    )
+    expect(blocks.some(block => block.type === 'tool_use')).toBe(false)
+    expect(JSON.stringify(blocks)).toContain('safety filter')
+  })
+
   test('assembled AssistantMessage has stop_reason max_tokens', async () => {
     _nextEvents = [
       makeMessageStart(),

@@ -417,3 +417,16 @@ Owner's rule: ccz and Claude Code are two programs; ccz data lives in `~/.zaniic
 
 - [x] `activateConnection` refreshes the model capabilities. Checked against a llama.cpp server: 200000 before the switch, 1048576 after.
 - [x] precheck 6214 pass, test:chatgpt 292 pass.
+
+## 2026-12-21: getting more out of the model (ideas from ZaniiAGI)
+
+Goal: fewer wasted turns and fewer false "done" reports, most of all on open models such as Qwen.
+
+- [x] 1. Benchmark: `evals/`, 20 tasks with hidden checks. Compare 2.14.28 with the new build.
+- [x] 2. Loop breaker: same call with the same result, warn at 3, last chance at 5, end the turn at 6. A new successful change resets the count.
+- [x] 3. Broken tool arguments: repair only mistakes that lose no text. A call that was cut off is never completed or run, and the model is told why.
+- [x] 4. A reply stopped by the provider's safety filter never runs its tool calls.
+- [x] 5. One retry for an empty reply after tools, and up to two reminders of open tasks.
+- [x] 6. Thinking can be turned off for Qwen and GLM (low effort, small background requests), and the `reasoning` field is read.
+- [ ] Measure before and after on Qwen, and check that Claude does not get worse.
+

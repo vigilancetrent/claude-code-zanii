@@ -9,6 +9,13 @@
  * tests and isolated mocks do not need a full session runtime.
  */
 
+export const FILTERED_REPLY_MESSAGE = {
+  content:
+    "API Error: the provider's safety filter stopped this reply before it was complete. No tool call from it was run. Rephrase the request or switch models.",
+  error: 'invalid_request',
+  errorDetails: 'refusal',
+} as const
+
 /**
  * Whether a configured base URL resolves directly to OpenAI's official API.
  *

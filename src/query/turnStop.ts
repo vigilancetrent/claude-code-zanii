@@ -36,6 +36,7 @@ function reasonFor(terminal: Terminal | undefined, threw: boolean) {
     case 'blocking_limit':
     case 'prompt_too_long':
     case 'max_turns':
+    case 'repeated_tool_call':
       return 'limit'
     case 'image_error':
       return 'failure'

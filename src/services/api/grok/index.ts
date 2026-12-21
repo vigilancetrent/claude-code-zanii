@@ -39,6 +39,7 @@ import {
 } from '../../../services/langfuse/convert.js'
 import type { Options } from '../claude.js'
 import { randomUUID } from 'crypto'
+import { FILTERED_REPLY_MESSAGE } from '../openai/openaiShared.js'
 import {
   createAssistantAPIErrorMessage,
   normalizeContentFromAPI,
@@ -224,6 +225,8 @@ export async function* queryModelGrok(
               deltaUsage as unknown as Parameters<typeof updateOpenAIUsage>[1],
             )
           }
+          if (event.delta.stop_reason === 'refusal')
+            yield createAssistantAPIErrorMessage(FILTERED_REPLY_MESSAGE)
           break
         }
         case 'message_stop':
