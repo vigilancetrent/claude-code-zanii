@@ -1,3 +1,4 @@
+import { connectionChanged } from 'src/utils/model/connections.js'
 import { useEffect } from 'react'
 import { useNotifications } from 'src/context/notifications.js'
 import { cacheBreakSignal } from 'src/services/api/promptCacheBreakDetection.js'
@@ -9,6 +10,19 @@ export function cacheBreakText(reason: string, tokens: number): string {
 
 export function useCacheBreakNotification(): void {
   const { addNotification } = useNotifications()
+  useEffect(
+    () =>
+      connectionChanged.subscribe(text =>
+        addNotification({
+          key: 'provider-fallback',
+          color: 'warning',
+          priority: 'immediate',
+          text,
+          timeoutMs: 15_000,
+        }),
+      ),
+    [addNotification],
+  )
   useEffect(
     () =>
       cacheBreakSignal.subscribe((reason, tokens) =>

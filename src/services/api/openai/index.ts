@@ -1,4 +1,10 @@
-import { createThinkingLimit, ThinkingTooLongError } from './thinkingLimit.js'
+import {
+  continueFromThinking,
+  createThinkingLimit,
+  createThinkingPause,
+  ThinkingTooLongError,
+} from './thinkingLimit.js'
+import { recordHarnessEvent } from '../../../utils/harnessEvents.js'
 import {
   isLeanMode,
   toLeanTool,
@@ -228,8 +234,7 @@ export function assembleFinalAssistantOutputs(params: {
           receivedBlocks as Record<string, unknown>[],
           tools,
         )
-  if (recoveredBlocks)
-    logForDebugging('[OpenAI] a tool call written as text was recovered')
+  if (recoveredBlocks) recordHarnessEvent('tool_call_recovered')
   const allBlocks = recoveredBlocks ?? receivedBlocks
 
   if ((allBlocks.length > 0 || chatgptResponses) && partialMessage) {
@@ -311,6 +316,8 @@ export function stripImageBlocks(
   return { messages: out, stripped }
 }
 
+const thinkingPause = createThinkingPause()
+
 export async function* queryModelOpenAI(
   messages: Message[],
   systemPrompt: SystemPrompt,
@@ -323,7 +330,8 @@ export async function* queryModelOpenAI(
   StreamEvent | AssistantMessage | SystemAPIErrorMessage,
   void
 > {
-  let withoutThinking = thinkingDisabled
+  let withoutThinking = thinkingDisabled || thinkingPause.isActive()
+  let request = messages
   const startedAt = Date.now()
   let answered = false
   for (let tries = 1; ; tries++) {
@@ -332,7 +340,7 @@ export async function* queryModelOpenAI(
     try {
       release = await acquireServerSlot(undefined, signal)
       for await (const output of requestModelOpenAI(
-        messages,
+        request,
         systemPrompt,
         tools,
         signal,
@@ -354,6 +362,15 @@ export async function* queryModelOpenAI(
         '[OpenAI] thinking went on too long, asking again without it',
       )
       withoutThinking = true
+      thinkingPause.start()
+      recordHarnessEvent('thinking_limit', options.querySource)
+      request = [
+        ...messages,
+        createUserMessage({
+          content: continueFromThinking(failure.notes),
+          isMeta: true,
+        }),
+      ]
       continue
     }
     const delay =
@@ -372,6 +389,7 @@ export async function* queryModelOpenAI(
       `[OpenAI] request failed (${String(failure)}), try ${tries + 1} in ${delay}ms`,
       { level: 'warn' },
     )
+    recordHarnessEvent('request_retry', String(failure))
     yield createSystemAPIErrorMessage(
       failure as Parameters<typeof createSystemAPIErrorMessage>[0],
       delay,

@@ -1510,6 +1510,8 @@ function walkString(
   innerCommands: SimpleCommand[],
   varScope: Map<string, string>,
 ): string | ParseForSecurityResult {
+  const blankText = /^"([ \t]+)"$/.exec(node.text)?.[1]
+  if (blankText) return blankText
   let result = ''
   let cursor = -1
   // SECURITY: Track whether the string contains a runtime-unknown

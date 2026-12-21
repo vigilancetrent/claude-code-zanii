@@ -21,6 +21,7 @@ const ALLOWED_TOOLS = [
 
 type Result = {
   id: string
+  run: number
   passed: boolean
   seconds: number
   turns: number
@@ -28,6 +29,8 @@ type Result = {
   timedOut: boolean
   reason: string
 }
+
+type Attempt = { task: EvalTask; run: number }
 
 type Finished = {
   code: number | null
@@ -49,6 +52,9 @@ const { values } = parseArgs({
     minutes: { type: 'string', default: '6' },
     out: { type: 'string', default: 'evals/results' },
     keep: { type: 'boolean', default: false },
+    repeat: { type: 'string', default: '1' },
+    split: { type: 'string', default: 'all' },
+    notes: { type: 'string' },
   },
 })
 
@@ -71,6 +77,12 @@ function runProcess(
       cwd,
       stdio: 'pipe',
       windowsHide: true,
+      env: {
+        ...process.env,
+        ...(values.notes
+          ? { CCZ_MODEL_NOTES_FILE: resolve(values.notes) }
+          : {}),
+      },
     })
     let stdout = ''
     let stderr = ''
@@ -103,7 +115,8 @@ function agentArgs(): string[] {
     resolve(values.ccz),
     '-p',
     '--output-format',
-    'json',
+    'stream-json',
+    '--verbose',
     '--permission-mode',
     'acceptEdits',
     '--allowedTools',
@@ -112,6 +125,43 @@ function agentArgs(): string[] {
     ...(values.model ? ['--model', values.model] : []),
     ...(values.effort ? ['--effort', values.effort] : []),
   ]
+}
+
+function blockText(block: {
+  type: string
+  text?: string
+  name?: string
+  input?: unknown
+  content?: unknown
+  is_error?: boolean
+  thinking?: string
+}): string {
+  const short = (value: unknown, limit: number) =>
+    (typeof value === 'string' ? value : JSON.stringify(value ?? '')).slice(
+      0,
+      limit,
+    )
+  if (block.type === 'thinking')
+    return `(thought ${block.thinking?.length ?? 0} characters)`
+  if (block.type === 'tool_use')
+    return `CALL ${block.name} ${short(block.input, 600)}`
+  if (block.type === 'tool_result')
+    return `${block.is_error ? 'ERROR' : 'RESULT'} ${short(block.content, 500)}`
+  return `TEXT ${short(block.text, 500)}`
+}
+
+function readTrace(stdout: string): string {
+  return stdout
+    .split('\n')
+    .flatMap(line => {
+      try {
+        const content = JSON.parse(line).message?.content
+        return Array.isArray(content) ? content.map(blockText) : []
+      } catch {
+        return []
+      }
+    })
+    .join('\n')
 }
 
 function readReport(stdout: string) {
@@ -138,7 +188,7 @@ async function createFolder(task: EvalTask): Promise<string> {
   return folder
 }
 
-async function runTask(task: EvalTask): Promise<Result> {
+async function runTask({ task, run }: Attempt): Promise<Result> {
   const folder = await createFolder(task)
   const started = Date.now()
   const agent = await runProcess(
@@ -154,6 +204,10 @@ async function runTask(task: EvalTask): Promise<Result> {
   await writeFile(join(folder, CHECK_FILE), checkSource(task))
   const check = await runProcess('bun', [CHECK_FILE], folder, CHECK_TIMEOUT_MS)
   const passed = check.code === 0
+  await writeFile(
+    join(traceFolder, `${task.id}-${run}.txt`),
+    `${task.prompt}\n\n${readTrace(agent.stdout)}\n\n${passed ? 'The hidden check passed.' : 'The hidden check failed.'}\n`,
+  )
   const failure = check.stderr.split('\n').find(line => /error/i.test(line))
 
   if (values.keep) console.log(`  kept ${folder}`)
@@ -164,6 +218,7 @@ async function runTask(task: EvalTask): Promise<Result> {
 
   return {
     id: task.id,
+    run,
     passed,
     seconds,
     turns: report.turns,
@@ -184,7 +239,10 @@ function selectTasks(): EvalTask[] {
   if (unknown?.length) throw new Error(`Unknown tasks: ${unknown.join(', ')}`)
   if (names) return all.filter(task => names.includes(task.id))
   const levels = { normal: TASKS, hard: HARD_TASKS, all }
-  return levels[values.level as keyof typeof levels] ?? TASKS
+  const chosen = levels[values.level as keyof typeof levels] ?? TASKS
+  if (values.split === 'all') return chosen
+  const rest = values.split === 'practice' ? 0 : 1
+  return chosen.filter((_, index) => index % 2 === rest)
 }
 
 function printResult(result: Result): void {
@@ -201,13 +259,18 @@ function printResult(result: Result): void {
   )
 }
 
-const queue = [...selectTasks()]
+const queue: Attempt[] = Array.from(
+  { length: Number(values.repeat) },
+  (_, index) => selectTasks().map(task => ({ task, run: index + 1 })),
+).flat()
+const traceFolder = resolve(values.out, `${values.label}-traces`)
+await mkdir(traceFolder, { recursive: true })
 const total = queue.length
 const results: Result[] = []
 
 async function takeTasks(): Promise<void> {
-  for (let task = queue.shift(); task; task = queue.shift()) {
-    const result = await runTask(task)
+  for (let next = queue.shift(); next; next = queue.shift()) {
+    const result = await runTask(next)
     results.push(result)
     printResult(result)
   }

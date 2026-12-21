@@ -49,7 +49,7 @@ import { AbortError, errorMessage, toError } from 'src/utils/errors.js';
 import type { CacheSafeParams } from 'src/utils/forkedAgent.js';
 import { lazySchema } from 'src/utils/lazySchema.js';
 import { createUserMessage, extractTextContent, isSyntheticMessage, normalizeMessages } from 'src/utils/messages.js';
-import { getAgentModel } from 'src/utils/model/agent.js';
+import { getAgentModel, modelForAgentType } from 'src/utils/model/agent.js';
 import { permissionModeSchema } from 'src/utils/permissions/PermissionMode.js';
 import type { PermissionResult } from 'src/utils/permissions/PermissionResult.js';
 import { filterDeniedAgents, getDenyRuleForAgent } from 'src/utils/permissions/permissions.js';
@@ -559,7 +559,7 @@ export const AgentTool = buildTool({
 
     // Resolve agent params for logging (these are already resolved in runAgent)
     const resolvedAgentModel = getAgentModel(
-      selectedAgent.model,
+      modelForAgentType(selectedAgent.agentType, selectedAgent.model),
       toolUseContext.options.mainLoopModel,
       isForkPath ? undefined : model,
       permissionMode,

@@ -4648,6 +4648,26 @@ async function run(): Promise<CommanderCommand> {
     });
 
   program
+    .command('metrics')
+    .description(
+      'Show what the models and tools did: tokens, cache use, failed and refused tool calls, sub-agents and recoveries',
+    )
+    .option('--days <days>', 'How many days to look back', '7')
+    .option('--all', 'All projects instead of the current folder', () => true)
+    .option('--json', 'Print the numbers as JSON', () => true)
+    .action(async (opts: { days: string; all?: boolean; json?: boolean }) => {
+      const days = Number(opts.days);
+      if (!Number.isFinite(days) || days <= 0) {
+        console.error('--days must be a number above 0.');
+        process.exit(1);
+      }
+      const { collectMetrics, formatMetrics } = await import('./utils/harnessMetrics.js');
+      const metrics = await collectMetrics({ days, project: opts.all ? undefined : process.cwd() });
+      console.log(opts.json ? JSON.stringify(metrics, null, 2) : formatMetrics(metrics, days));
+      process.exit(0);
+    });
+
+  program
     .command('provider-doctor [name]')
     .description('Check a saved OpenAI-compatible server (from /provider add) step by step')
     .option(

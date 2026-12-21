@@ -4,6 +4,8 @@ import { getFeatureValue_CACHED_MAY_BE_STALE } from 'src/services/analytics/grow
 import { isEnvTruthy } from 'src/utils/envUtils.js'
 import { CLAUDE_CODE_GUIDE_AGENT } from './built-in/claudeCodeGuideAgent.js'
 import { LIBRARIAN_AGENT } from './built-in/librarianAgent.js'
+import { CODE_REVIEWER_AGENT } from './built-in/codeReviewerAgent.js'
+import { DEBUGGER_AGENT } from './built-in/debuggerAgent.js'
 import { EXPLORE_AGENT } from './built-in/exploreAgent.js'
 import { GENERAL_PURPOSE_AGENT } from './built-in/generalPurposeAgent.js'
 import { PLAN_AGENT } from './built-in/planAgent.js'
@@ -48,7 +50,7 @@ export function getBuiltInAgents(): AgentDefinition[] {
   ]
 
   if (areExplorePlanAgentsEnabled()) {
-    agents.push(EXPLORE_AGENT, PLAN_AGENT)
+    agents.push(EXPLORE_AGENT, PLAN_AGENT, CODE_REVIEWER_AGENT, DEBUGGER_AGENT)
   }
 
   // Include Code Guide agent for non-SDK entrypoints

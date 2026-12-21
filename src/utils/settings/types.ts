@@ -559,6 +559,19 @@ export const SettingsSchema = lazySchema(() =>
         .describe(
           'Shell commands run after every Edit/Write/NotebookEdit; non-zero exit feeds the output back to the model (synthesized PostToolUse hook).',
         ),
+      agentModels: z
+        .record(z.string(), z.string())
+        .optional()
+        .describe(
+          'Model per sub-agent type, for example {"Explore": "haiku", "code-reviewer": "opus"}. "inherit" uses the model of the conversation. A model named in the call itself still wins.',
+        ),
+      agentIdleMinutes: z
+        .number()
+        .min(0)
+        .optional()
+        .describe(
+          'Stop a background sub-agent that has shown no activity for this many minutes (default 30, 0 turns it off)',
+        ),
       maxSubagentDepth: z
         .number()
         .int()

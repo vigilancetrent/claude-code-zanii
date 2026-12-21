@@ -17,7 +17,7 @@ import {
   filterUnresolvedToolUses,
   filterWhitespaceOnlyAssistantMessages,
 } from 'src/utils/messages.js'
-import { getAgentModel } from 'src/utils/model/agent.js'
+import { getAgentModel, modelForAgentType } from 'src/utils/model/agent.js'
 import { getQuerySourceForAgent } from 'src/utils/promptCategory.js'
 import {
   getAgentTranscript,
@@ -150,7 +150,7 @@ export async function resumeAgentBackground({
 
   // Resolve model for analytics metadata (runAgent resolves its own internally)
   const resolvedAgentModel = getAgentModel(
-    selectedAgent.model,
+    modelForAgentType(selectedAgent.agentType, selectedAgent.model),
     toolUseContext.options.mainLoopModel,
     undefined,
     permissionMode,

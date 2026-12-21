@@ -1,4 +1,5 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
+import { recordHarnessEvent } from './utils/harnessEvents.js'
 import { isLeanMode } from './utils/model/leanMode.js'
 import type {
   ToolResultBlockParam,
@@ -1286,6 +1287,10 @@ async function* queryLoop(
               queryDepth: queryTracking.depth,
             })
 
+            recordHarnessEvent(
+              'model_fallback',
+              `${innerError.originalModel} to ${innerError.fallbackModel}`,
+            )
             // Yield system message about fallback — use 'warning' level so
             // users see the notification without needing verbose mode
             yield createSystemMessage(
@@ -1660,8 +1665,8 @@ async function* queryLoop(
           : undefined
       const reminder = emptyReply ?? openTasks ?? finalCheck
       if (reminder && !toolUseContext.abortController.signal.aborted) {
-        logForDebugging(
-          `[turn-guards] ${emptyReply ? 'empty reply' : openTasks ? 'open tasks' : 'final check'}, asking the model to continue`,
+        recordHarnessEvent(
+          emptyReply ? 'empty_reply' : openTasks ? 'open_tasks' : 'final_check',
         )
         state = {
           messages: [
@@ -1954,6 +1959,7 @@ async function* queryLoop(
     const repeated: RepeatVerdict | undefined =
       turnGuards?.recordCalls(finished)
     if (repeated?.action === 'stop') {
+      recordHarnessEvent('repeat_stop', repeated.toolName)
       yield createAssistantAPIErrorMessage({
         content: repeatStopMessage(repeated),
         error: 'unknown',
@@ -2133,6 +2139,7 @@ async function* queryLoop(
     })
 
     const longJob = turnGuards?.longJobReminder(request)
+    if (longJob) recordHarnessEvent('long_job')
     if (longJob)
       toolResults.push(
         createUserMessage({
@@ -2142,7 +2149,7 @@ async function* queryLoop(
       )
 
     if (stalledTool) {
-      logForDebugging(`[turn-guards] ${stalledTool}`)
+      recordHarnessEvent('stalled_tool', stalledTool)
       toolResults.push(
         createUserMessage({
           content: `<system-reminder>\n${stalledTool}\n</system-reminder>`,
@@ -2152,9 +2159,7 @@ async function* queryLoop(
     }
 
     if (repeated && repeated.action !== 'none') {
-      logForDebugging(
-        `[turn-guards] ${repeated.toolName} repeated ${repeated.count} times`,
-      )
+      recordHarnessEvent('repeat_warning', repeated.toolName)
       toolResults.push(
         createUserMessage({
           content: `<system-reminder>\n${repeatMessage(repeated)}\n</system-reminder>`,

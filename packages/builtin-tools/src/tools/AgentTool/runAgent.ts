@@ -1,3 +1,5 @@
+import { endAgentClaims, startAgentClaims } from 'src/utils/fileClaims.js'
+import { watchForIdleAgent } from './idleWatch.js'
 import { feature } from 'bun:bundle'
 import type { UUID } from 'crypto'
 import { randomUUID } from 'crypto'
@@ -56,7 +58,7 @@ import { registerFrontmatterHooks } from 'src/utils/hooks/registerFrontmatterHoo
 import { clearSessionHooks } from 'src/utils/hooks/sessionHooks.js'
 import { executeSubagentStartHooks } from 'src/utils/hooks.js'
 import { createUserMessage } from 'src/utils/messages.js'
-import { getAgentModel } from 'src/utils/model/agent.js'
+import { getAgentModel, modelForAgentType } from 'src/utils/model/agent.js'
 import { getAPIProvider } from 'src/utils/model/providers.js'
 import {
   createSubagentTrace,
@@ -347,7 +349,7 @@ export async function* runAgent({
     toolUseContext.setAppStateForTasks ?? toolUseContext.setAppState
 
   const resolvedAgentModel = getAgentModel(
-    agentDefinition.model,
+    modelForAgentType(agentDefinition.agentType, agentDefinition.model),
     toolUseContext.options.mainLoopModel,
     model,
     permissionMode,
@@ -778,6 +780,18 @@ export async function* runAgent({
     agentToolUseContext.langfuseTrace = subTrace
   }
 
+  startAgentClaims(
+    agentId,
+    toolUseContext.agentId,
+    description
+      ? `${agentDefinition.agentType}: ${description}`
+      : agentDefinition.agentType,
+  )
+  const idleWatch = watchForIdleAgent(
+    isAsync ? agentAbortController : undefined,
+    agentDefinition.agentType,
+  )
+
   try {
     for await (const message of query({
       messages: initialMessages,
@@ -789,6 +803,7 @@ export async function* runAgent({
       querySource,
       maxTurns: maxTurns ?? agentDefinition.maxTurns,
     })) {
+      idleWatch.active()
       onQueryProgress?.()
       // Forward subagent API request starts to parent's metrics display
       // so TTFT/OTPS update during subagent execution.
@@ -848,6 +863,8 @@ export async function* runAgent({
       agentDefinition.callback()
     }
   } finally {
+    idleWatch.stop()
+    endAgentClaims(agentId)
     // End Langfuse sub-agent trace (no-op if not configured)
     endTrace(subTrace)
     // Clean up agent-specific MCP servers (runs on normal completion, abort, or error)

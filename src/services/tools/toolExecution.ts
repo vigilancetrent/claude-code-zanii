@@ -1,3 +1,6 @@
+import { claimFile } from '../../utils/fileClaims.js'
+import { recordHarnessEvent } from '../../utils/harnessEvents.js'
+import { expandPath } from '../../utils/path.js'
 import { feature } from 'bun:bundle'
 import type {
   ContentBlockParam,
@@ -642,6 +645,26 @@ export function buildSchemaNotSentHint(
   )
 }
 
+const TOOLS_THAT_WRITE_FILES = new Set([
+  'Edit',
+  'MultiEdit',
+  'Write',
+  'NotebookEdit',
+])
+
+function findClaimConflict(
+  tool: Tool,
+  input: { [key: string]: unknown },
+  toolUseContext: ToolUseContext,
+): string | undefined {
+  const path = input.file_path ?? input.notebook_path
+  if (!TOOLS_THAT_WRITE_FILES.has(tool.name) || typeof path !== 'string')
+    return undefined
+  const conflict = claimFile(expandPath(path), toolUseContext.agentId)
+  if (conflict) recordHarnessEvent('file_claim_conflict', path)
+  return conflict
+}
+
 const TOOLS_THAT_IGNORE_EXTRA_FIELDS = new Set(['Read', 'Grep', 'Glob'])
 
 async function checkPermissionsAndCallTool(
@@ -689,7 +712,7 @@ async function checkPermissionsAndCallTool(
       TOOLS_THAT_IGNORE_EXTRA_FIELDS.has(tool.name),
     )
     if (coerced) {
-      logForDebugging(`${tool.name} input was converted to the right types`)
+      recordHarnessEvent('tool_input_repaired', tool.name)
       parsedInput = tool.inputSchema.safeParse(coerced)
     }
   }
@@ -758,6 +781,29 @@ async function checkPermissionsAndCallTool(
       },
     ]
   }
+
+  const claimConflict = findClaimConflict(
+    tool,
+    parsedInput.data,
+    toolUseContext,
+  )
+  if (claimConflict)
+    return [
+      {
+        message: createUserMessage({
+          content: [
+            {
+              type: 'tool_result',
+              content: `<tool_use_error>${claimConflict}</tool_use_error>`,
+              is_error: true,
+              tool_use_id: toolUseID,
+            },
+          ],
+          toolUseResult: claimConflict,
+          sourceToolAssistantUUID: assistantMessage.uuid,
+        }),
+      },
+    ]
 
   // Validate input values. Each tool has its own validation logic
   const isValidCall = await tool.validateInput?.(

@@ -1,4 +1,6 @@
 const MAX_THINKING_CHARS = 32_000
+const KEPT_THINKING_CHARS = 6_000
+const REPLIES_WITHOUT_THINKING = 6
 
 type StreamedEvent = {
   type: string
@@ -7,7 +9,7 @@ type StreamedEvent = {
 }
 
 export class ThinkingTooLongError extends Error {
-  constructor() {
+  constructor(readonly notes: string) {
     super('the model was still thinking after a long time')
   }
 }
@@ -16,7 +18,7 @@ export function createThinkingLimit(
   enabled: boolean,
   limit = MAX_THINKING_CHARS,
 ): (event: StreamedEvent) => void {
-  let thought = 0
+  let thought = ''
   let hasAnswer = false
   return event => {
     if (!enabled || hasAnswer) return
@@ -25,7 +27,26 @@ export function createThinkingLimit(
     const delta = event.delta as
       | { type?: string; thinking?: string }
       | undefined
-    if (delta?.type === 'thinking_delta') thought += delta.thinking?.length ?? 0
-    if (thought > limit) throw new ThinkingTooLongError()
+    if (delta?.type === 'thinking_delta') thought += delta.thinking ?? ''
+    if (thought.length > limit)
+      throw new ThinkingTooLongError(thought.slice(-KEPT_THINKING_CHARS))
+  }
+}
+
+export function continueFromThinking(notes: string): string {
+  return `<system-reminder>\nYou have thought about this step long enough. These are your latest thoughts:\n\n${notes}\n\nDecide now and take the next step with a tool call or an answer. Check open questions by running code.\n</system-reminder>`
+}
+
+export function createThinkingPause() {
+  let repliesLeft = 0
+  return {
+    start: () => {
+      repliesLeft = REPLIES_WITHOUT_THINKING
+    },
+    isActive: () => {
+      if (!repliesLeft) return false
+      repliesLeft--
+      return true
+    },
   }
 }

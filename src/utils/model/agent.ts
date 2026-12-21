@@ -9,6 +9,7 @@ import {
   parseUserSpecifiedModel,
 } from './model.js'
 import { getAPIProvider } from './providers.js'
+import { getSettings_DEPRECATED } from '../settings/settings.js'
 
 export const AGENT_MODEL_OPTIONS = [...MODEL_ALIASES, 'inherit'] as const
 export type AgentModelAlias = (typeof AGENT_MODEL_OPTIONS)[number]
@@ -35,6 +36,14 @@ export function getDefaultSubagentModel(): string {
  * This ensures subagents use the same region as the parent, which is necessary when
  * IAM permissions are scoped to specific cross-region inference profiles.
  */
+export function modelForAgentType(
+  agentType: string,
+  definitionModel: string | undefined,
+): string | undefined {
+  const chosen = getSettings_DEPRECATED()?.agentModels
+  return chosen?.[agentType] ?? definitionModel
+}
+
 export function getAgentModel(
   agentModel: string | undefined,
   parentModel: string,

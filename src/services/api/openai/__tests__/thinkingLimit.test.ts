@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import { createThinkingLimit, ThinkingTooLongError } from '../thinkingLimit.js'
+import {
+  continueFromThinking,
+  createThinkingLimit,
+  createThinkingPause,
+  ThinkingTooLongError,
+} from '../thinkingLimit.js'
 
 const thinking = (text: string) => ({
   type: 'content_block_delta',
@@ -29,4 +34,29 @@ describe('the thinking limit', () => {
     const check = createThinkingLimit(false, 1)
     expect(() => check(thinking('123'))).not.toThrow()
   })
+})
+
+test('the latest thoughts are kept for the next try', () => {
+  const check = createThinkingLimit(true, 10)
+  try {
+    check(thinking('first and last idea'))
+  } catch (error) {
+    const { notes } = error as ThinkingTooLongError
+    expect(continueFromThinking(notes)).toContain('last idea')
+  }
+})
+
+test('thinking pauses for a few replies and then comes back', () => {
+  const pause = createThinkingPause()
+  expect(pause.isActive()).toBe(false)
+  pause.start()
+  expect(Array.from({ length: 7 }, () => pause.isActive())).toEqual([
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    false,
+  ])
 })

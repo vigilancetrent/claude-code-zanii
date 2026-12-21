@@ -1,10 +1,13 @@
 import {
+  getIsNonInteractiveSession,
   getMainLoopModelOverride,
   setMainLoopModelOverride,
 } from '../../bootstrap/state.js'
 import { getClaudeAIOAuthTokens, hasAnthropicApiKeyAuth } from '../auth.js'
 import { getGlobalConfig, saveGlobalConfig } from '../config.js'
 import { logForDebugging } from '../debug.js'
+import { recordHarnessEvent } from '../harnessEvents.js'
+import { createSignal } from '../signal.js'
 import {
   getInitialSettings,
   updateSettingsForSource,
@@ -206,6 +209,14 @@ function clearFallbackState(): void {
     saveGlobalConfig(c => ({ ...c, providerFallbackState: undefined }))
 }
 
+export const connectionChanged = createSignal<[string]>()
+
+function announceConnection(text: string): void {
+  recordHarnessEvent('provider_fallback', text)
+  connectionChanged.emit(text)
+  if (getIsNonInteractiveSession()) process.stderr.write(`ccz: ${text}\n`)
+}
+
 export async function fallBack(failed: string): Promise<string | null> {
   const order = getFallbackOrder()
   if (!order.length) return null
@@ -231,9 +242,7 @@ export async function fallBack(failed: string): Promise<string | null> {
       ...c,
       providerFallbackState: { from, until: Date.now() + FALLBACK_RETRY_MS },
     }))
-    logForDebugging(
-      `[provider-fallback] ${failed} hit its limit, now using ${name}`,
-    )
+    announceConnection(`${failed} hit its limit. Now using ${name}.`)
     return name
   }
   return null
@@ -247,7 +256,7 @@ export async function returnToPrimaryIfDue(now = Date.now()): Promise<void> {
     return
   try {
     await activateConnection(state.from)
-    logForDebugging(`[provider-fallback] back to ${state.from}`)
+    announceConnection(`Back to ${state.from}.`)
   } catch (error) {
     logForDebugging(
       `[provider-fallback] could not go back to ${state.from}: ${String(error)}`,

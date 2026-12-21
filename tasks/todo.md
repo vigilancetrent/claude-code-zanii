@@ -483,3 +483,21 @@ Measure:
 - [x] 9. Found on the way: a reply that only thinks for about 8,000 tokens is stopped and asked again without thinking.
 - [ ] Terminal-Bench itself: the runner was not downloaded (blocked by a permission check).
 - [ ] Measure lean mode on Qwen before release.
+
+## 2026-12-21: harness audit and platform work
+
+Already there and kept: main agent as lead, nested and parallel sub-agents, Explore, Plan, research and verification agents, worktrees, task list, messages between agents, prompt cache, compaction, code index, project memory, tool search, hooks, permission rules, model and provider fallback, cost tracking.
+
+Gaps found and closed:
+- [x] Two agents could change the same file at the same time. A running agent now holds the files it changes. Its own helpers may use them.
+- [x] No independent code reviewer and no debugger role. Added `code-reviewer` (read-only) and `debugger`. Not added: more roles. Documentation, performance and architecture work is covered by the existing agents, and every role costs prompt space.
+- [x] Model per role: setting `agentModels`, for example {"Explore": "haiku", "code-reviewer": "opus"}.
+- [x] A background agent without activity for 30 minutes is stopped (`agentIdleMinutes`).
+- [x] A provider switch was only in the debug log. It is now shown and recorded.
+- [x] No overview of what models and tools really do. `ccz metrics [--days n] [--all] [--json]`, with recoveries recorded in `~/.zaniicode/harness-events.jsonl`.
+- [x] The thinking limit threw the thoughts away and hit again on every step. The last thoughts are now passed on, and the next 6 replies skip thinking.
+- [x] Commands with blank quoted text were refused by the shell check.
+- [x] Benchmark: `--repeat`, `--split practice|exam`, saved traces, `evals/compare.ts`, and `evals/tune.ts`, which improves the working notes of a model and keeps only edits that pass the exam tasks (idea from SkillOpt).
+
+Checked live: two agents in parallel with a model per role; the metrics report.
+Not checked live: a file conflict between real agents, the idle stop, a provider switch.
