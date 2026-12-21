@@ -2,6 +2,36 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.29 - 2026-12-22
+
+Open models (Qwen, GLM and others on an OpenAI-compatible server)
+
+- Lean mode: a short system prompt and 14 tools instead of 26, so a small request sends about 35,000 characters instead of 156,000. The other tools are still found by search. On by default for open models; change it with `prompt=lean|full` on a saved server or `CCZ_PROMPT`. Claude, ChatGPT and Kimi are not affected.
+- Saved servers take `parallel`, `temperature`, `thinking` and `prompt`, plus your own notes.
+- Lost connections, busy servers and short limits are retried. A limit reply from such a server now reaches the provider fallback.
+- A tool call written as text is recovered. Broken tool input is repaired only when no text is lost; a call that was cut off is never run.
+- Thinking that runs too long is stopped, and the last thoughts are passed on to the next try.
+
+Agents
+
+- New agents `code-reviewer` (cannot edit files) and `debugger`. New skills `/best-of` and `/second-opinion`.
+- Setting `agentModels` picks a model per agent type, for example `{"Explore": "haiku", "code-reviewer": "opus"}`.
+- Two running agents can no longer change the same file. A background agent without activity for 30 minutes is stopped (`agentIdleMinutes`, 0 turns it off).
+
+Working in a session
+
+- The full-screen layout is on by default, with the typing area at the bottom. `/tui off` brings the old layout back.
+- Turn guards: the same call repeated with the same result is stopped, empty replies are retried, and open tasks are named before the agent finishes. Turn off with `"turnGuards": false`.
+- New `MultiEdit` tool, search in past chats, and an outline mode in Grep. A failed edit shows the closest lines.
+- Fewer harmless commands are refused, for example `echo` with `$?` or a blank quoted text.
+- `ccz metrics` shows tokens, cache use, failed and refused tool calls and recoveries. A provider switch is shown on screen.
+
+Size and speed
+
+- About a quarter less memory on average while answering. The idle `ccz work` worker needs 80 MB instead of 172 MB and is ready in 0.2 s.
+- The installed package takes 44 MB instead of 114 MB.
+- A worker that stops 3 times in 10 minutes is not started again until `ccz work-stop`.
+
 ## 2.14.28 - 2026-12-21
 
 - `/provider <name>` reads the context size from the server as part of the switch. Before, a session that was already open kept assuming 200K until ccz was restarted, and compacted long chats too early.
