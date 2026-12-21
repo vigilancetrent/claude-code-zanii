@@ -2,6 +2,10 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.28 - 2026-12-21
+
+- `/provider <name>` reads the context size from the server as part of the switch. Before, a session that was already open kept assuming 200K until ccz was restarted, and compacted long chats too early.
+
 ## 2.14.27 - 2026-12-15
 
 - Provider fallback: a short throttle is retried on the same provider (after 5s, then 20s) before switching; a used-up limit switches at once.

@@ -412,3 +412,8 @@ Owner's rule: ccz and Claude Code are two programs; ccz data lives in `~/.zaniic
 - [x] Throttle vs used-up limit in fallback, turn stop reasons, provider-doctor, autoBackgroundAfterMs, Grep show_function, verifiedBy, partial-read change notices, cache-cold notice.
 - [x] precheck 6214 pass, test:chatgpt 291 pass. provider-doctor and Grep show_function tried live.
 - [ ] Not tested live: cache-cold notice, autoBackgroundAfterMs.
+
+## 2026-12-21: 2.14.28: context size after a provider switch
+
+- [x] `activateConnection` refreshes the model capabilities. Checked against a llama.cpp server: 200000 before the switch, 1048576 after.
+- [x] precheck 6214 pass, test:chatgpt 292 pass.
