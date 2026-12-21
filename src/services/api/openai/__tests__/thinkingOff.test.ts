@@ -17,14 +17,15 @@ afterEach(() => {
 })
 
 describe('turning thinking off', () => {
-  test('is asked for by low effort, by the caller or by the env var', () => {
-    expect(shouldTurnThinkingOff(false, 'low')).toBe(true)
-    expect(shouldTurnThinkingOff(true, 'high')).toBe(true)
-    expect(shouldTurnThinkingOff(false, 'medium')).toBe(false)
+  test('is asked for by the caller, the server setting or the env var', () => {
+    expect(shouldTurnThinkingOff(false)).toBe(false)
+    expect(shouldTurnThinkingOff(true)).toBe(true)
+    expect(shouldTurnThinkingOff(false, 'off')).toBe(true)
+    expect(shouldTurnThinkingOff(true, 'on')).toBe(true)
     process.env.OPENAI_ENABLE_THINKING = '0'
     expect(shouldTurnThinkingOff(false)).toBe(true)
     process.env.OPENAI_ENABLE_THINKING = '1'
-    expect(shouldTurnThinkingOff(true, 'low')).toBe(false)
+    expect(shouldTurnThinkingOff(true, 'off')).toBe(false)
   })
 
   test('uses the field each server understands', () => {

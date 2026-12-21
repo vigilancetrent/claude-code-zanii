@@ -617,11 +617,7 @@ async function* requestModelOpenAI(
               }),
               thinkingOff:
                 !kimiAuth &&
-                shouldTurnThinkingOff(
-                  thinkingDisabled,
-                  chatReasoningEffort,
-                  serverProfile?.thinking,
-                )
+                shouldTurnThinkingOff(thinkingDisabled, serverProfile?.thinking)
                   ? thinkingOffFields(openaiModel)
                   : undefined,
             }),

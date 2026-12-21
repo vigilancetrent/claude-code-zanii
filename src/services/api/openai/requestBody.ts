@@ -57,16 +57,13 @@ export function thinkingOffFields(
 
 export function shouldTurnThinkingOff(
   thinkingDisabled: boolean,
-  effortLevel?: string,
   serverSetting?: 'on' | 'off',
 ): boolean {
   if (isEnvTruthy(process.env.OPENAI_ENABLE_THINKING)) return false
   if (serverSetting === 'off') return true
   if (serverSetting === 'on' && !thinkingDisabled) return false
   return (
-    thinkingDisabled ||
-    effortLevel === 'low' ||
-    isEnvDefinedFalsy(process.env.OPENAI_ENABLE_THINKING)
+    thinkingDisabled || isEnvDefinedFalsy(process.env.OPENAI_ENABLE_THINKING)
   )
 }
 

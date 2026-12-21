@@ -427,7 +427,7 @@ Goal: fewer wasted turns and fewer false "done" reports, most of all on open mod
 - [x] 3. Broken tool arguments: repair only mistakes that lose no text. A call that was cut off is never completed or run, and the model is told why.
 - [x] 4. A reply stopped by the provider's safety filter never runs its tool calls.
 - [x] 5. One retry for an empty reply after tools, and up to two reminders of open tasks.
-- [x] 6. Thinking can be turned off for Qwen and GLM (low effort, small background requests), and the `reasoning` field is read.
+- [x] 6. Thinking can be turned off for Qwen and GLM (server setting, small background requests), and the `reasoning` field is read. Low effort does not turn it off: in the benchmark that caused more calls, more errors and one failed task.
 - [ ] Measure before and after on Qwen, and check that Claude does not get worse.
 
 ## 2026-12-21: full plan: best use of any model (jcode, DeepSeek Harness, ZaniiAGI, opencode and our own logs)
