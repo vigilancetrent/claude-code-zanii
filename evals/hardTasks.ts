@@ -92,7 +92,7 @@ assert.equal(spawnSync('bun', ['test', 'src'], { encoding: 'utf8' }).status, 0)`
     check: `import { handle, setClock, stats } from './src/server'
 import { listenerCount } from './src/bus'
 let t = 0; setClock(() => t)
-assert.equal(await handle({ session: 'a', path: '/x' }), '/x:1'); assert.equal(await handle({ session: 'a', path: '/x' }), '/x:2'); assert.equal(listenerCount(), 0)
+assert.equal(await handle({ session: 'a', path: '/x' }), '/x:1'); t = 1; assert.equal(await handle({ session: 'a', path: '/x' }), '/x:2'); assert.equal(listenerCount(), 0)
 await assert.rejects(handle({ session: 'a', path: '/fail' }), /failed/); assert.equal(listenerCount(), 0)
 const many = await Promise.all(Array.from({ length: 20 }, (_, i) => handle({ session: 's' + i, path: '/p' + i }))); assert.deepEqual(many, Array.from({ length: 20 }, (_, i) => '/p' + i + ':1'))
 t = 900; await handle({ session: 's0', path: '/k' }); t = 1500; assert.equal(await handle({ session: 's0', path: '/k' }), '/k:3'); assert.ok(stats().sessions <= 1, 'old sessions stay')
