@@ -9,6 +9,7 @@ import {
   getInitialSettings,
   updateSettingsForSource,
 } from '../settings/settings.js'
+import { refreshModelCapabilities } from './modelCapabilities.js'
 import { getAPIProvider } from './providers.js'
 
 export const BUILT_IN = ['claude', 'chatgpt', 'kimi'] as const
@@ -133,6 +134,7 @@ export async function activateConnection(name: string): Promise<void> {
     const override = getMainLoopModelOverride()
     if (typeof override === 'string' && !CLAUDE_MODEL.test(override))
       setMainLoopModelOverride(undefined)
+    void refreshModelCapabilities()
     return
   }
   const profile = getProfiles()[key]!
@@ -151,6 +153,7 @@ export async function activateConnection(name: string): Promise<void> {
     else process.env[k] = v
   }
   await clearOpenAIClient()
+  await refreshModelCapabilities()
 }
 
 export function saveProfile(name: string, profile: Profile): void {

@@ -57,6 +57,12 @@ mock.module('src/services/api/openai/chatgptActivation.js', () => ({
 mock.module('src/services/api/openai/client.js', () => ({
   clearOpenAIClientCache: () => {},
 }))
+const refreshedFrom: (string | undefined)[] = []
+mock.module('src/utils/model/modelCapabilities.js', () => ({
+  refreshModelCapabilities: async () => {
+    refreshedFrom.push(process.env.OPENAI_BASE_URL)
+  },
+}))
 
 const c = await import('../connections.js')
 
@@ -191,6 +197,13 @@ describe('connections', () => {
     await c.activateConnection('claude')
     expect(c.currentConnectionName()).toBe('claude')
     expect(settings.env?.OPENAI_AUTH_MODE).toBeUndefined()
+  })
+
+  test('switching to a saved server reads its context size from that server', async () => {
+    c.saveProfile('qwen', { baseUrl: 'http://10.0.0.5:8135/v1', model: 'q' })
+    refreshedFrom.length = 0
+    await c.activateConnection('qwen')
+    expect(refreshedFrom).toEqual(['http://10.0.0.5:8135/v1'])
   })
 
   test('names and addresses are checked', async () => {
