@@ -11,11 +11,12 @@ import {
 } from '../settings/settings.js'
 import { refreshModelCapabilities } from './modelCapabilities.js'
 import { getAPIProvider } from './providers.js'
+import type { ServerProfile } from './serverProfile.js'
 
 export const BUILT_IN = ['claude', 'chatgpt', 'kimi'] as const
 export const FALLBACK_RETRY_MS = 30 * 60_000
 
-export type Profile = { baseUrl: string; apiKey?: string; model?: string }
+export type Profile = ServerProfile
 export type Connection = {
   name: string
   kind: 'claude' | 'chatgpt' | 'kimi' | 'profile'
@@ -297,7 +298,7 @@ export async function* withProviderFallback<T>(
         yield held
         held = undefined
       }
-      sent = true
+      if ((item as { type?: string }).type !== 'system') sent = true
       yield item
     }
     if (held === undefined) return

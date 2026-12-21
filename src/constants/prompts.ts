@@ -1,4 +1,5 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
+import { getModelNotes } from './modelNotes.js'
 import { type as osType, version as osVersion, release as osRelease } from 'os'
 import { env } from '../utils/env.js'
 import {
@@ -555,6 +556,15 @@ ${CYBER_RISK_INSTRUCTION}`,
           () => getFocusModeSection(),
           '/focus toggles between turns',
         ),
+    ...(freezeSections
+      ? []
+      : [
+          DANGEROUS_uncachedSystemPromptSection(
+            'model_notes',
+            () => getModelNotes(model),
+            '/provider and /model change it',
+          ),
+        ]),
     systemPromptSection('memory', () => loadMemoryPrompt()),
     systemPromptSection('ant_model_override', () =>
       getAntModelOverrideSection(),

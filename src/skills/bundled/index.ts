@@ -2,6 +2,8 @@ import { feature } from 'bun:bundle'
 import { logForDebugging } from 'src/utils/debug.js'
 import { shouldAutoEnableClaudeInChrome } from 'src/utils/claudeInChrome/setup.js'
 import { registerBatchSkill } from './batch.js'
+import { registerBestOfSkill } from './bestOf.js'
+import { registerSecondOpinionSkill } from './secondOpinion.js'
 import { registerClaudeInChromeSkill } from './claudeInChrome.js'
 import { registerDebugSkill } from './debug.js'
 import { registerKeybindingsSkill } from './keybindings.js'
@@ -55,6 +57,8 @@ function initBundledSkillsUnsafe(): void {
   registerSimplifySkill()
   registerUseArtifactsSkill()
   registerBatchSkill()
+  registerBestOfSkill()
+  registerSecondOpinionSkill()
   registerStuckSkill()
   registerUltracodeSkill()
   registerLoopSkill()

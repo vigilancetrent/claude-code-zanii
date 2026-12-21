@@ -63,6 +63,7 @@ import {
   permissionRuleExtractPrefix,
 } from './bashPermissions.js';
 import { interpretCommandResult } from './commandSemantics.js';
+import { rememberFilesShownByCat } from './filesShownByCat.js';
 import { getDefaultTimeoutMs, getMaxTimeoutMs, getSimplePrompt } from './prompt.js';
 import { checkReadOnlyConstraints } from './readOnlyValidation.js';
 import { parseSedEditCommand } from './sedEditParser.js';
@@ -861,6 +862,8 @@ export const BashTool = buildTool({
         throw new ShellError('', outputWithSbFailures, result.code, result.interrupted);
       }
       wasInterrupted = result.interrupted;
+      if (result.code === 0 && !result.outputFilePath)
+        await rememberFilesShownByCat(input.command, result.stdout || '', toolUseContext.readFileState);
     } finally {
       if (setToolJSX) setToolJSX(null);
     }

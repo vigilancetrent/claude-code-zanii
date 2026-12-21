@@ -1,3 +1,5 @@
+import { getIsNonInteractiveSession } from '../../../bootstrap/state.js'
+import { createSystemAPIErrorMessage } from '../../../utils/messages.js'
 import type {
   BetaToolUnion,
   BetaMessage,
@@ -71,6 +73,16 @@ import {
   thinkingOffFields,
 } from './requestBody.js'
 import { resolveAppliedEffort } from '../../../utils/effort.js'
+import {
+  acquireServerSlot,
+  activeServerProfile,
+} from '../../../utils/model/serverProfile.js'
+import { sleep } from '../../../utils/sleep.js'
+import {
+  isRateLimited,
+  RetryableRequestError,
+  retryDelayMs,
+} from './requestRetry.js'
 import { recordLLMObservation } from '../../../services/langfuse/tracing.js'
 import {
   convertMessagesToLangfuse,
@@ -284,6 +296,72 @@ export function stripImageBlocks(
 }
 
 export async function* queryModelOpenAI(
+  ...request: Parameters<typeof requestModelOpenAI>
+): AsyncGenerator<
+  StreamEvent | AssistantMessage | SystemAPIErrorMessage,
+  void
+> {
+  const signal = request[3]
+  const startedAt = Date.now()
+  let answered = false
+  for (let tries = 1; ; tries++) {
+    let failure: unknown
+    let release = () => {}
+    try {
+      release = await acquireServerSlot(undefined, signal)
+      for await (const output of requestModelOpenAI(...request)) {
+        if (output.type === 'assistant') answered = true
+        yield output
+      }
+      return
+    } catch (error) {
+      failure = error instanceof RetryableRequestError ? error.original : error
+    } finally {
+      release()
+    }
+    const delay =
+      answered || signal.aborted
+        ? undefined
+        : retryDelayMs(failure, {
+            tries,
+            elapsedMs: Date.now() - startedAt,
+            unattended: getIsNonInteractiveSession(),
+          })
+    if (delay === undefined) {
+      yield createRequestErrorMessage(failure)
+      return
+    }
+    logForDebugging(
+      `[OpenAI] request failed (${String(failure)}), try ${tries + 1} in ${delay}ms`,
+      { level: 'warn' },
+    )
+    yield createSystemAPIErrorMessage(
+      failure as Parameters<typeof createSystemAPIErrorMessage>[0],
+      delay,
+      tries,
+      tries + 1,
+    )
+    await sleep(delay, signal)
+  }
+}
+
+function createRequestErrorMessage(error: unknown): AssistantMessage {
+  const message = error instanceof Error ? error.message : String(error)
+  if (isRateLimited(error))
+    return createAssistantAPIErrorMessage({
+      content: `API Error: ${message}`,
+      error: 'rate_limit',
+    })
+  return createAssistantAPIErrorMessage({
+    content: `API Error: ${message}`,
+    apiError: 'api_error',
+    error: (error instanceof Error
+      ? error
+      : new Error(message)) as unknown as SDKAssistantMessageError,
+  })
+}
+
+async function* requestModelOpenAI(
   messages: Message[],
   systemPrompt: SystemPrompt,
   tools: Tools,
@@ -479,6 +557,8 @@ export async function* queryModelOpenAI(
       `[OpenAI] Calling model=${openaiModel}, messages=${openaiMessages.length}, tools=${openaiTools.length}, thinking=${enableThinking}${promptCacheKey ? `, prompt_cache_key=${promptCacheKey}` : ''}`,
     )
 
+    const serverProfile = kimiAuth ? undefined : activeServerProfile()
+
     // 11. Call OpenAI API with streaming. ChatGPT subscription auth uses the
     // public Responses endpoint; API-key/OpenAI-compatible auth keeps the
     // existing Chat Completions adapter.
@@ -527,7 +607,8 @@ export async function* queryModelOpenAI(
               toolChoice: openaiToolChoice,
               enableThinking,
               maxTokens,
-              temperatureOverride: options.temperatureOverride,
+              temperatureOverride:
+                options.temperatureOverride ?? serverProfile?.temperature,
               promptCacheKey,
               reasoningEffort: kimiAuth ? undefined : chatReasoningEffort,
               ...(kimiAuth && {
@@ -536,7 +617,11 @@ export async function* queryModelOpenAI(
               }),
               thinkingOff:
                 !kimiAuth &&
-                shouldTurnThinkingOff(thinkingDisabled, chatReasoningEffort)
+                shouldTurnThinkingOff(
+                  thinkingDisabled,
+                  chatReasoningEffort,
+                  serverProfile?.thinking,
+                )
                   ? thinkingOffFields(openaiModel)
                   : undefined,
             }),
@@ -739,7 +824,7 @@ export async function* queryModelOpenAI(
         logForDebugging(
           `[OpenAI] ${model} rejected reasoning_effort=${wanted}; retrying with ${next ?? 'no reasoning_effort'}`,
         )
-        yield* queryModelOpenAI(
+        yield* requestModelOpenAI(
           messages,
           systemPrompt,
           tools,
@@ -756,7 +841,7 @@ export async function* queryModelOpenAI(
       isThinkingOffRejection(errorMessage) &&
       rememberThinkingOffRejection(resolveOpenAIModel(options.model))
     ) {
-      yield* queryModelOpenAI(
+      yield* requestModelOpenAI(
         messages,
         systemPrompt,
         tools,
@@ -784,7 +869,7 @@ export async function* queryModelOpenAI(
         logForDebugging(
           `[OpenAI] retrying without ${stripped} image block(s): ${errorMessage}`,
         )
-        yield* queryModelOpenAI(
+        yield* requestModelOpenAI(
           withoutImages,
           systemPrompt,
           tools,
@@ -796,12 +881,6 @@ export async function* queryModelOpenAI(
         return
       }
     }
-    yield createAssistantAPIErrorMessage({
-      content: `API Error: ${errorMessage}`,
-      apiError: 'api_error',
-      error: (error instanceof Error
-        ? error
-        : new Error(String(error))) as unknown as SDKAssistantMessageError,
-    })
+    throw new RetryableRequestError(error)
   }
 }

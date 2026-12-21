@@ -9,6 +9,7 @@ import {
   getFallbackOrder,
   getFallbackState,
   listConnections,
+  type Profile,
   removeProfile,
   saveProfile,
   setFallbackOrder,
@@ -48,10 +49,34 @@ function getMergedEnv(): Record<string, string> {
 const USAGE = `Usage:
   /provider                       list connections
   /provider <name>                switch: claude, chatgpt, kimi or a saved server
-  /provider add <name> <url> [model] [key=<key>]
+  /provider add <name> <url> [model] [key=<key>] [parallel=<n>] [temp=<n>] [thinking=on|off]
   /provider remove <name>         forget a saved server
   /provider logout <name>         sign out of one: claude, chatgpt or kimi
   /provider fallback <a,b,c>|off  order to try when one hits its usage limit`
+
+export function readServerOptions(
+  words: string[],
+): Omit<Profile, 'baseUrl'> | string {
+  const options: Omit<Profile, 'baseUrl'> = {}
+  for (const word of words) {
+    const [, name, value = ''] = /^([a-z]+)=(.*)$/.exec(word) ?? []
+    if (!name) options.model = word
+    else if (name === 'key') options.apiKey = value
+    else if (name === 'parallel' && /^[1-9]\d?$/.test(value))
+      options.maxParallel = Number(value)
+    else if (
+      name === 'temp' &&
+      value !== '' &&
+      Number(value) >= 0 &&
+      Number(value) <= 2
+    )
+      options.temperature = Number(value)
+    else if (name === 'thinking' && (value === 'on' || value === 'off'))
+      options.thinking = value
+    else return `Not understood: ${word}\n\n${USAGE}`
+  }
+  return options
+}
 
 async function listText(): Promise<string> {
   const rows = await listConnections()
@@ -78,13 +103,9 @@ async function connectionCommand(raw: string): Promise<string | undefined> {
   if (word === 'add') {
     const [name, baseUrl, ...more] = rest
     if (!name || !baseUrl) return USAGE
-    const key = more.find(m => m.startsWith('key='))?.slice(4)
-    const model = more.find(m => !m.startsWith('key='))
-    saveProfile(name, {
-      baseUrl,
-      ...(key ? { apiKey: key } : {}),
-      ...(model ? { model } : {}),
-    })
+    const options = readServerOptions(more)
+    if (typeof options === 'string') return options
+    saveProfile(name, { baseUrl, ...options })
     return `Saved ${name.toLowerCase()} (${baseUrl}). Switch with /provider ${name.toLowerCase()}.`
   }
   if (word === 'remove') {

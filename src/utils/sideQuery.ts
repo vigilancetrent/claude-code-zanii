@@ -39,6 +39,7 @@ import {
   rejectsSamplingParams,
 } from './model/claudeGeneration.js'
 import { getOpenAIClient } from '../services/api/openai/client.js'
+import { acquireServerSlot } from './model/serverProfile.js'
 import {
   isThinkingOffRejection,
   rememberThinkingOffRejection,
@@ -792,13 +793,16 @@ async function sideQueryViaOpenAICompatible(
       requestParams as unknown as import('openai/resources/chat/completions/completions.mjs').ChatCompletionCreateParamsNonStreaming,
       { signal },
     )
-  const response = await send().catch(error => {
-    if (!isThinkingOffRejection(String(error))) throw error
-    rememberThinkingOffRejection(openaiModel)
-    delete requestParams.chat_template_kwargs
-    delete requestParams.enable_thinking
-    return send()
-  })
+  const release = await acquireServerSlot(undefined, signal)
+  const response = await send()
+    .catch(error => {
+      if (!isThinkingOffRejection(String(error))) throw error
+      rememberThinkingOffRejection(openaiModel)
+      delete requestParams.chat_template_kwargs
+      delete requestParams.enable_thinking
+      return send()
+    })
+    .finally(release)
 
   const choice = response.choices[0]
   const message = choice?.message

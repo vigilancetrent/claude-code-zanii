@@ -1940,9 +1940,12 @@ async function* queryLoop(
       return { reason: 'hook_stopped' }
     }
 
-    const repeated: RepeatVerdict | undefined = turnGuards?.recordCalls(
-      finishedCalls(toolUseBlocks, toolResults, toolUseContext),
-    )
+    const finished = turnGuards
+      ? finishedCalls(toolUseBlocks, toolResults, toolUseContext)
+      : []
+    const stalledTool = turnGuards?.stalledToolReminder(finished)
+    const repeated: RepeatVerdict | undefined =
+      turnGuards?.recordCalls(finished)
     if (repeated?.action === 'stop') {
       yield createAssistantAPIErrorMessage({
         content: repeatStopMessage(repeated),
@@ -2121,6 +2124,16 @@ async function* queryLoop(
       queryChainId: queryChainIdForAnalytics,
       queryDepth: queryTracking.depth,
     })
+
+    if (stalledTool) {
+      logForDebugging(`[turn-guards] ${stalledTool}`)
+      toolResults.push(
+        createUserMessage({
+          content: `<system-reminder>\n${stalledTool}\n</system-reminder>`,
+          isMeta: true,
+        }),
+      )
+    }
 
     if (repeated && repeated.action !== 'none') {
       logForDebugging(

@@ -112,3 +112,23 @@ describe('finishing early', () => {
     expect(guards.openTaskReminder(reply('done'), ['a'])).toBeUndefined()
   })
 })
+
+describe('a tool that cannot work now', () => {
+  const failing = (result: string) =>
+    call({ name: 'WebFetch', result, failed: true })
+
+  test('is pointed out after three failures the model cannot fix', () => {
+    const guards = createTurnGuards()
+    const seen = Array.from({ length: 4 }, (_, i) =>
+      Boolean(guards.stalledToolReminder([failing(`401 unauthorized ${i}`)])),
+    )
+    expect(seen).toEqual([false, false, true, false])
+  })
+
+  test('a success or an ordinary error starts the count again', () => {
+    const guards = createTurnGuards()
+    guards.stalledToolReminder([failing('ECONNREFUSED'), failing('ENOTFOUND')])
+    guards.stalledToolReminder([failing('2 tests failed')])
+    expect(guards.stalledToolReminder([failing('ENOTFOUND')])).toBeUndefined()
+  })
+})

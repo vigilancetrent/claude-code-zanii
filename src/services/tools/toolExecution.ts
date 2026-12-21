@@ -104,7 +104,9 @@ import {
   formatError,
   formatZodValidationError,
 } from '../../utils/toolErrors.js'
+import { coerceToolInput } from '../../utils/toolInputCoercion.js'
 import { takeMalformedToolInputError } from '../../utils/toolInputRepair.js'
+import { suggestToolNames } from '../../utils/toolNames.js'
 import {
   processPreMappedToolResultBlock,
   processToolResultBlock,
@@ -429,7 +431,7 @@ export async function* runToolUse(
         content: [
           {
             type: 'tool_result',
-            content: `<tool_use_error>Error: No such tool available: ${toolName}</tool_use_error>`,
+            content: `<tool_use_error>Error: No such tool available: ${toolName}.${suggestToolNames(toolUseContext.options.tools, toolName)}</tool_use_error>`,
             is_error: true,
             tool_use_id: toolUse.id,
           },
@@ -640,6 +642,8 @@ export function buildSchemaNotSentHint(
   )
 }
 
+const TOOLS_THAT_IGNORE_EXTRA_FIELDS = new Set(['Read', 'Grep', 'Glob'])
+
 async function checkPermissionsAndCallTool(
   tool: Tool,
   toolUseID: string,
@@ -677,7 +681,18 @@ async function checkPermissionsAndCallTool(
   }
 
   // Validate input types with zod (surprisingly, the model is not great at generating valid input)
-  const parsedInput = tool.inputSchema.safeParse(input)
+  let parsedInput = tool.inputSchema.safeParse(input)
+  if (!parsedInput.success) {
+    const coerced = coerceToolInput(
+      tool.inputSchema,
+      input,
+      TOOLS_THAT_IGNORE_EXTRA_FIELDS.has(tool.name),
+    )
+    if (coerced) {
+      logForDebugging(`${tool.name} input was converted to the right types`)
+      parsedInput = tool.inputSchema.safeParse(coerced)
+    }
+  }
   if (!parsedInput.success) {
     let errorContent = formatZodValidationError(tool.name, parsedInput.error)
 

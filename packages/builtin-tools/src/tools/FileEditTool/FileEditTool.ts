@@ -47,8 +47,10 @@ import type { PermissionDecision } from 'src/utils/permissions/PermissionResult.
 import { matchWildcardPattern } from 'src/utils/permissions/shellRuleMatching.js'
 import { validateInputForSettingsFileEdit } from 'src/utils/settings/validateEditTool.js'
 import { NOTEBOOK_EDIT_TOOL_NAME } from '../NotebookEditTool/constants.js'
+import { missingTextHint } from './closestText.js'
 import {
   FILE_EDIT_TOOL_NAME,
+  FILE_NOT_READ_ERROR,
   FILE_UNEXPECTEDLY_MODIFIED_ERROR,
 } from './constants.js'
 import { getEditToolDescription } from './prompt.js'
@@ -314,7 +316,7 @@ export const FileEditTool = buildTool({
       return {
         result: false,
         behavior: 'ask',
-        message: `String to replace not found in file.\nString: ${old_string}`,
+        message: `String to replace not found in file.\nString: ${old_string}\n${missingTextHint(file, old_string, new_string)}`,
         meta: {
           isFilePathAbsolute: String(isAbsolute(file_path)),
         },
@@ -458,7 +460,9 @@ export const FileEditTool = buildTool({
         const contentUnchanged =
           isFullRead && originalFileContents === lastRead.content
         if (!contentUnchanged) {
-          throw new Error(FILE_UNEXPECTEDLY_MODIFIED_ERROR)
+          throw new Error(
+            lastRead ? FILE_UNEXPECTEDLY_MODIFIED_ERROR : FILE_NOT_READ_ERROR,
+          )
         }
       }
     }

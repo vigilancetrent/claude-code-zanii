@@ -1,3 +1,4 @@
+import { suggestToolNames } from '../../utils/toolNames.js'
 import type { ToolUseBlock } from '@anthropic-ai/sdk/resources/index.mjs'
 import {
   createUserMessage,
@@ -115,7 +116,7 @@ export class StreamingToolExecutor {
             content: [
               {
                 type: 'tool_result',
-                content: `<tool_use_error>Error: No such tool available: ${block.name}</tool_use_error>`,
+                content: `<tool_use_error>Error: No such tool available: ${block.name}.${suggestToolNames(this.toolDefinitions, block.name)}</tool_use_error>`,
                 is_error: true,
                 tool_use_id: block.id,
               },

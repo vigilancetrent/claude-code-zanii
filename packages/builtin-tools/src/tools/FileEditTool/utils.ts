@@ -1,3 +1,4 @@
+import { findCloseMatch } from './closestText.js'
 import { type StructuredPatchHunk, structuredPatch } from 'diff'
 import { logError } from 'src/utils/log.js'
 import { expandPath } from 'src/utils/path.js'
@@ -56,7 +57,7 @@ export function findActualString(
   if (fileContent.includes(searchString)) {
     return searchString
   }
-  return null
+  return findCloseMatch(fileContent, searchString)
 }
 
 /**

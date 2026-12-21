@@ -514,6 +514,10 @@ export const SettingsSchema = lazySchema(() =>
             baseUrl: z.string(),
             apiKey: z.string().optional(),
             model: z.string().optional(),
+            maxParallel: z.number().int().positive().optional(),
+            temperature: z.number().min(0).max(2).optional(),
+            thinking: z.enum(['on', 'off']).optional(),
+            notes: z.string().optional(),
           }),
         )
         .optional()

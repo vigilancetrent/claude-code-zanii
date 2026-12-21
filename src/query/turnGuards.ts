@@ -11,6 +11,9 @@ export const REPEAT_LAST_CHANCE_AT = 5
 export const REPEAT_STOP_AT = 6
 export const MAX_OPEN_TASK_REMINDERS = 2
 const MAX_LISTED_TASKS = 10
+const STALLED_TOOL_LIMIT = 3
+const FAILURE_THE_MODEL_CANNOT_FIX =
+  /\b(?:401|403|429)\b|unauthori[sz]ed|forbidden|invalid api key|not authenticated|authentication (?:failed|required)|rate limit|too many requests|quota|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|could not resolve host|connection (?:refused|timed out)/i
 
 const WAITING_TOOLS = new Set(['Sleep', 'TaskOutput', 'Monitor', 'BashOutput'])
 const TASK_TOOLS = new Set(['TaskCreate', 'TaskUpdate', 'TodoWrite'])
@@ -36,6 +39,7 @@ export type ToolCall = { id: string; name: string; input: unknown }
 export type FinishedCall = ToolCall & {
   result: string
   madeProgress: boolean
+  failed?: boolean
 }
 
 export type RepeatVerdict = {
@@ -45,6 +49,7 @@ export type RepeatVerdict = {
 }
 
 export type TurnGuards = {
+  stalledToolReminder(calls: FinishedCall[]): string | undefined
   recordCalls(calls: FinishedCall[]): RepeatVerdict
   emptyReplyReminder(reply: Message[]): string | undefined
   openTaskReminder(reply: Message[], openTasks: string[]): string | undefined
@@ -79,6 +84,13 @@ function callKey(call: FinishedCall): string {
     .digest('hex')
 }
 
+function stalledToolKey(call: ToolCall): string {
+  const command = (call.input as { command?: unknown } | undefined)?.command
+  return typeof command === 'string'
+    ? `${call.name} (${command.trim().split(/\s+/)[0]})`
+    : call.name
+}
+
 function repeatAction(count: number): RepeatVerdict['action'] {
   if (count >= REPEAT_STOP_AT) return 'stop'
   if (count >= REPEAT_LAST_CHANCE_AT) return 'last_chance'
@@ -87,6 +99,7 @@ function repeatAction(count: number): RepeatVerdict['action'] {
 
 export function createTurnGuards(): TurnGuards {
   const repeats = new Map<string, number>()
+  const outsideFailures = new Map<string, number>()
   let lastTools: string[] = []
   let taskListUsed = false
   let retriedEmptyReply = false
@@ -118,6 +131,24 @@ export function createTurnGuards(): TurnGuards {
     return verdict
   }
 
+  function stalledToolReminder(calls: FinishedCall[]): string | undefined {
+    const reminders: string[] = []
+    for (const call of calls) {
+      const name = stalledToolKey(call)
+      if (!call.failed || !FAILURE_THE_MODEL_CANNOT_FIX.test(call.result)) {
+        outsideFailures.delete(name)
+        continue
+      }
+      const count = (outsideFailures.get(name) ?? 0) + 1
+      outsideFailures.set(name, count)
+      if (count % STALLED_TOOL_LIMIT === 0)
+        reminders.push(
+          `${name} has failed ${count} times in a row for a reason you cannot fix by calling it again (sign-in, limit or connection). Stop using it for now. Continue another way, or tell the user what is needed.`,
+        )
+    }
+    return reminders.join('\n') || undefined
+  }
+
   function emptyReplyReminder(reply: Message[]): string | undefined {
     const answeredThroughTool = lastTools.some(name =>
       TOOLS_THAT_CAN_END_A_TURN.has(name),
@@ -146,6 +177,7 @@ export function createTurnGuards(): TurnGuards {
 
   return {
     recordCalls,
+    stalledToolReminder,
     emptyReplyReminder,
     openTaskReminder,
     usedTaskList: () => taskListUsed,
@@ -206,6 +238,7 @@ export function finishedCalls(
     return {
       ...call,
       result: resultText(result?.content),
+      failed: Boolean(result?.is_error),
       madeProgress: !result?.is_error && changesSomething(call, toolUseContext),
     }
   })

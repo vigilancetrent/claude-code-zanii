@@ -1597,6 +1597,9 @@ const READONLY_COMMAND_REGEXES = new Set([
  * @param command The command string to check
  * @returns true if the command contains unquoted glob or expandable `$`
  */
+const PRINTS_EXIT_STATUS =
+  /^echo(?: +(?:"(?:[\w .,:=()-]|\$\?)*"|(?:[\w.,:=-]|\$\?)+))+$/
+
 function containsUnquotedExpansion(command: string): boolean {
   // Track quote state to avoid false positives for patterns inside quoted strings
   let inSingleQuote = false
@@ -1703,6 +1706,10 @@ function isCommandReadOnly(command: string): boolean {
   // check inside isCommandSafeViaFlagParsing only covers COMMAND_ALLOWLIST
   // commands; hand-written regexes in READONLY_COMMAND_REGEXES (uniq, jq, cd)
   // have no such guard. See containsUnquotedExpansion for full analysis.
+  if (PRINTS_EXIT_STATUS.test(testCommand)) {
+    return true
+  }
+
   if (containsUnquotedExpansion(testCommand)) {
     return false
   }

@@ -21,6 +21,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  rmSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -42,6 +43,29 @@ export function workPidPath(): string {
 
 export function workLogPath(): string {
   return join(getClaudeConfigHomeDir(), 'work.log')
+}
+
+const START_WINDOW_MS = 10 * 60_000
+const MAX_STARTS_IN_WINDOW = 3
+
+export function workStartsPath(): string {
+  return join(getClaudeConfigHomeDir(), 'work.starts.json')
+}
+
+function readRecentStarts(now = Date.now()): number[] {
+  try {
+    const starts: unknown = JSON.parse(readFileSync(workStartsPath(), 'utf8'))
+    return Array.isArray(starts)
+      ? starts.filter(
+          (start): start is number =>
+            typeof start === 'number' &&
+            start <= now &&
+            now - start < START_WINDOW_MS,
+        )
+      : []
+  } catch {
+    return []
+  }
 }
 
 /** The worker config named in user settings, if any. */
@@ -88,6 +112,13 @@ export function autoStartWork(
   const running = runningWorkerPid()
   if (running) return { state: 'running', pid: running }
 
+  const recentStarts = readRecentStarts()
+  if (recentStarts.length >= MAX_STARTS_IN_WINDOW)
+    return {
+      state: 'failed',
+      reason: `the worker started ${recentStarts.length} times in ${START_WINDOW_MS / 60_000} minutes and stopped each time. Read ${workLogPath()}, fix the cause, then run ccz work-stop and open ccz again`,
+    }
+
   const pidPath = workPidPath()
   const logPath = workLogPath()
   let claim: number | undefined
@@ -108,6 +139,10 @@ export function autoStartWork(
     child.unref()
     if (!child.pid) throw new Error('the worker process did not start')
     writeFileSync(claim, String(child.pid))
+    writeFileSync(
+      workStartsPath(),
+      JSON.stringify([...recentStarts, Date.now()]),
+    )
     return { state: 'started', pid: child.pid, log: logPath }
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code
@@ -160,5 +195,6 @@ export function stopWork(): { stopped: boolean; pid?: number } {
   } catch {
     // no pid file
   }
+  rmSync(workStartsPath(), { force: true })
   return pid ? { stopped: true, pid } : { stopped: false }
 }

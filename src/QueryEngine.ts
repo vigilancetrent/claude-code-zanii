@@ -1,3 +1,5 @@
+import { getIsNonInteractiveSession } from './bootstrap/state.js'
+import { getUnattendedRulesSection } from './utils/permissions/unattendedRules.js'
 import { feature } from 'bun:bundle'
 import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/messages.mjs'
 import { randomUUID } from 'crypto'
@@ -328,9 +330,15 @@ export class QueryEngine {
         ? await loadMemoryPrompt()
         : null
 
+    const unattendedRules =
+      customPrompt === undefined && getIsNonInteractiveSession()
+        ? getUnattendedRulesSection(initialAppState.toolPermissionContext)
+        : undefined
+
     const systemPrompt = asSystemPrompt([
       ...(customPrompt !== undefined ? [customPrompt] : defaultSystemPrompt),
       ...(memoryMechanicsPrompt ? [memoryMechanicsPrompt] : []),
+      ...(unattendedRules ? [unattendedRules] : []),
       ...(appendSystemPrompt ? [appendSystemPrompt] : []),
     ])
 

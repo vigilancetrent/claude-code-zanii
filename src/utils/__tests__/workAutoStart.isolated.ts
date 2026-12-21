@@ -9,8 +9,15 @@ import { join } from 'node:path'
 const home = mkdtempSync(join(tmpdir(), 'work-autostart-'))
 process.env.CLAUDE_CONFIG_DIR = home
 
-const { autoStartWork, runningWorkerPid, stopWork, workLogPath, workPidPath } =
-  await import('../workAutoStart.js')
+const DEAD_PID = 2147483646
+const {
+  autoStartWork,
+  runningWorkerPid,
+  stopWork,
+  workLogPath,
+  workPidPath,
+  workStartsPath,
+} = await import('../workAutoStart.js')
 
 const config = join(home, 'worker.json')
 writeFileSync(config, '{}')
@@ -25,7 +32,10 @@ function fakeSpawn(pid: number | undefined) {
   return { calls, spawn }
 }
 
-beforeEach(() => rmSync(workPidPath(), { force: true }))
+beforeEach(() => {
+  rmSync(workPidPath(), { force: true })
+  rmSync(workStartsPath(), { force: true })
+})
 afterAll(() => rmSync(home, { recursive: true, force: true }))
 
 describe('work auto start', () => {
@@ -79,6 +89,21 @@ describe('work auto start', () => {
     expect(runningWorkerPid()).toBeUndefined()
     const retry = fakeSpawn(process.pid)
     expect(autoStartWork(retry.spawn, config).state).toBe('started')
+  })
+
+  test('a worker that keeps stopping is not started again until work-stop', () => {
+    for (let i = 0; i < 3; i++) {
+      expect(autoStartWork(fakeSpawn(DEAD_PID).spawn, config).state).toBe(
+        'started',
+      )
+    }
+    const blocked = autoStartWork(fakeSpawn(DEAD_PID).spawn, config)
+    expect(blocked).toMatchObject({ state: 'failed' })
+    expect(JSON.stringify(blocked)).toContain('started 3 times')
+    stopWork()
+    expect(autoStartWork(fakeSpawn(DEAD_PID).spawn, config).state).toBe(
+      'started',
+    )
   })
 
   test('stop reports when nothing is running', () => {

@@ -430,3 +430,34 @@ Goal: fewer wasted turns and fewer false "done" reports, most of all on open mod
 - [x] 6. Thinking can be turned off for Qwen and GLM (low effort, small background requests), and the `reasoning` field is read.
 - [ ] Measure before and after on Qwen, and check that Claude does not get worse.
 
+## 2026-12-21: full plan: best use of any model (jcode, DeepSeek Harness, ZaniiAGI, opencode and our own logs)
+
+Our benchmark logs: 44 of 61 tool errors were commands refused by ccz. None were broken JSON or a failed edit match.
+
+From opencode and the logs:
+- [x] 1. Fewer pointless refusals: `echo` with `$?` is allowed, and unattended runs are told the allowed commands at the start.
+- [x] 2. Retries on OpenAI-style servers: lost connection (2 minutes, or 30 minutes unattended), busy server and short limits.
+- [x] 3. "Unexpectedly modified" error: the file had only been shown with `cat`. A file shown whole by `cat` now counts as read, and the message for an unread file is correct.
+- [x] 4. `parallel=<n>` per saved server: requests of one session wait for their turn. Two sessions do not share the limit.
+- [x] 5. Per server: temperature, thinking on or off, own notes. Short working notes for open models.
+- [x] 6. Near-miss tool calls: known names and parameters from other tools, text to number, true/false or list. Extra fields are dropped only for Read, Grep and Glob.
+- [x] 7. Edits: spaces at line ends and curly quotes are ignored when only one place matches. A miss shows the closest lines.
+
+Left from earlier lists:
+- [x] 8. Stalled tool: reminder after 3 failures in a row for sign-in, limit or connection reasons.
+- [x] 9. `/best-of`: separate attempts in worktrees, the checks pick the winner.
+- [x] 10. `/second-opinion`: review by Codex or Claude Code on this PC.
+- [x] 11. Worker that stops 3 times in 10 minutes is not started again until `ccz work-stop`.
+- [x] 12. Fix: a 429 from an OpenAI-style server now reaches the provider fallback.
+- [x] 13. Checked live: `autoBackgroundAfterMs`.
+
+Not built, each needs its own decision:
+- [ ] Windows sandbox for commands: native Windows code and its own security review.
+- [ ] GitHub webhook reviews: needs a public address and a secret.
+- [ ] Code mode: a new way of calling tools. Decide after the benchmark.
+- [ ] Moving MCP and other tools to the background: they have no process that can be left running safely.
+
+Measure:
+- [ ] Qwen: 2.14.28, then build 8282cac, then this build.
+- [ ] Claude Sonnet, 8 tasks: must not get worse.
+

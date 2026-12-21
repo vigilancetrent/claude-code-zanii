@@ -331,6 +331,12 @@ mock.module('../../../../utils/messages.js', () => ({
     timestamp: new Date().toISOString(),
     isMeta: opts.isMeta,
   }),
+  createSystemAPIErrorMessage: (error: unknown, retryInMs: number) => ({
+    type: 'system',
+    subtype: 'api_error',
+    error,
+    retryInMs,
+  }),
   createAssistantAPIErrorMessage: (opts: any) => ({
     type: 'assistant',
     message: {

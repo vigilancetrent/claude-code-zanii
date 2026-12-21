@@ -157,6 +157,7 @@ import {
   parseToolInput,
   rememberMalformedToolInput,
 } from './toolInputRepair.js'
+import { renameToolParameters, resolveToolName } from './toolNames.js'
 import { logError, logMCPDebug } from './log.js'
 import { normalizeLegacyToolName } from './permissions/permissionRuleParser.js'
 import {
@@ -3060,8 +3061,13 @@ export function normalizeContentFromAPI(
         }
 
         // Then apply tool-specific corrections
+        const toolName = resolveToolName(tools, contentBlock.name)
         if (typeof normalizedInput === 'object' && normalizedInput !== null) {
-          const tool = findToolByName(tools, contentBlock.name)
+          normalizedInput = renameToolParameters(
+            toolName,
+            normalizedInput as Record<string, unknown>,
+          )
+          const tool = findToolByName(tools, toolName)
           if (tool) {
             try {
               normalizedInput = normalizeToolInput(
@@ -3078,6 +3084,7 @@ export function normalizeContentFromAPI(
 
         return {
           ...contentBlock,
+          name: toolName,
           input: normalizedInput,
         }
       }
