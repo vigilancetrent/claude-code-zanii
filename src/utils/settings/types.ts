@@ -524,6 +524,8 @@ export const SettingsSchema = lazySchema(() =>
             temperature: z.number().min(0).max(2).optional(),
             thinking: z.enum(['on', 'off']).optional(),
             notes: z.string().optional(),
+            prompt: z.enum(['lean', 'full']).optional(),
+            warmUp: z.boolean().optional(),
           }),
         )
         .optional()

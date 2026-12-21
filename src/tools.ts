@@ -1,4 +1,6 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
+import { MultiEditTool } from '@claude-code-best/builtin-tools/tools/MultiEditTool/MultiEditTool.js'
+import { SessionSearchTool } from '@claude-code-best/builtin-tools/tools/SessionSearchTool/SessionSearchTool.js'
 import { toolMatchesName, type Tool, type Tools } from './Tool.js'
 import { AgentTool } from '@claude-code-best/builtin-tools/tools/AgentTool/AgentTool.js'
 import { SkillTool } from '@claude-code-best/builtin-tools/tools/SkillTool/SkillTool.js'
@@ -233,6 +235,7 @@ export function getAllBaseTools(): Tools {
     ExitPlanModeV2Tool,
     FileReadTool,
     FileEditTool,
+    MultiEditTool,
     FileWriteTool,
     NotebookEditTool,
     ArtifactTool,
@@ -260,6 +263,7 @@ export function getAllBaseTools(): Tools {
       ? [LSPTool, ImpactAnalysisTool]
       : []),
     WikiSearchTool,
+    SessionSearchTool,
     ...(isWorktreeModeEnabled() ? [EnterWorktreeTool, ExitWorktreeTool] : []),
     getSendMessageTool(),
     ...(ListPeersTool ? [ListPeersTool] : []),

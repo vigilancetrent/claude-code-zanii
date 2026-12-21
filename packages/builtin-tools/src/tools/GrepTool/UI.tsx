@@ -151,7 +151,7 @@ export function getToolUseSummary(
         path?: string;
         glob?: string;
         type?: string;
-        output_mode?: 'content' | 'files_with_matches' | 'count';
+        output_mode?: 'content' | 'files_with_matches' | 'count' | 'outline';
         head_limit?: number;
       }>
     | undefined,

@@ -1,4 +1,6 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
+import { getLeanMemorySection, LEAN_SYSTEM_PROMPT } from './leanPrompt.js'
+import { isLeanMode } from '../utils/model/leanMode.js'
 import { getModelNotes } from './modelNotes.js'
 import { type as osType, version as osVersion, release as osRelease } from 'os'
 import { env } from '../utils/env.js'
@@ -522,6 +524,20 @@ ${CYBER_RISK_INSTRUCTION}`,
       SUMMARIZE_TOOL_RESULTS_SECTION,
       getProactiveSection(),
     ].filter(s => s !== null)
+  }
+
+  if (isLeanMode()) {
+    return [
+      LEAN_SYSTEM_PROMPT,
+      getModePersonaSection(),
+      getModelNotes(model),
+      envInfo,
+      getLeanMemorySection(),
+      getLanguageSection(settings.language),
+      getOutputStyleSection(outputStyleConfig),
+      getFocusModeSection(),
+      getScratchpadInstructions(),
+    ].filter(section => section !== null)
   }
 
   const freezeSections = isClaude5Generation(model.toLowerCase())

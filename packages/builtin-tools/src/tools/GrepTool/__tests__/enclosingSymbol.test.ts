@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'bun:test'
-import { addEnclosingSymbols, findEnclosing } from '../enclosingSymbol.js'
+import {
+  addEnclosingSymbols,
+  findEnclosing,
+  foldKnownFiles,
+  listDefinitions,
+  splitMatchLine,
+} from '../enclosingSymbol.js'
 
 const SRC = `import x from 'y'
 
@@ -76,4 +82,32 @@ describe('addEnclosingSymbols', () => {
       'C:\\r\\a.ts:3:[in] export async function load(id: string) {',
     )
   })
+})
+
+test('the outline lists definitions with their lines', () => {
+  expect(listDefinitions(SRC)).toEqual([
+    '3:export async function load(id: string) {',
+    '10:class Store {',
+    '11:  save(item: Item): void {',
+  ])
+})
+
+test('files that were already read are folded into one line', () => {
+  expect(
+    foldKnownFiles(
+      ['C:\\r\\a.ts:3:x', 'C:\\r\\b.ts:1:y', 'C:\\r\\a.ts:9:z'],
+      file => file.endsWith('a.ts'),
+    ),
+  ).toEqual([
+    'C:\\r\\b.ts:1:y',
+    'C:\\r\\a.ts: you have read this file, matches on lines 3, 9',
+  ])
+})
+
+test('a Windows path is split after the file, not after the drive', () => {
+  expect(splitMatchLine('C:\\r\\a.ts:3:x')).toEqual({
+    file: 'C:\\r\\a.ts',
+    rest: ':3:x',
+  })
+  expect(splitMatchLine('src/a.ts:3:x')?.file).toBe('src/a.ts')
 })

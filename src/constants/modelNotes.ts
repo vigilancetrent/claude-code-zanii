@@ -1,6 +1,5 @@
+import { isOpenModel } from '../utils/model/leanMode.js'
 import { activeServerProfile } from '../utils/model/serverProfile.js'
-
-const OPEN_MODEL = /qwen|glm|deepseek|llama|mistral|gemma|mimo|gpt-oss/i
 
 const OPEN_MODEL_NOTES = `# Working notes for this model
 - Call tools by their exact names and give every argument as valid JSON of the right type.
@@ -12,6 +11,6 @@ const OPEN_MODEL_NOTES = `# Working notes for this model
 
 export function getModelNotes(model: string): string | null {
   const own = activeServerProfile()?.notes?.trim()
-  const notes = OPEN_MODEL.test(model) ? OPEN_MODEL_NOTES : null
+  const notes = isOpenModel(model) ? OPEN_MODEL_NOTES : null
   return [notes, own].filter(Boolean).join('\n\n') || null
 }

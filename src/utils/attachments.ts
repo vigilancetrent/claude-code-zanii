@@ -1,4 +1,5 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
+import { isLeanMode, toLeanSkillLine } from './model/leanMode.js'
 import { takeFocusModeChange } from './focusView.js'
 import { repeatedFailureReminder } from './repeatedFailure.js'
 import type { ToolDiscoveryResult } from '../services/searchExtraTools/prefetch.js'
@@ -1559,7 +1560,7 @@ export function getAgentListingDeltaAttachment(
   toolUseContext: ToolUseContext,
   messages: Message[] | undefined,
 ): Attachment[] {
-  if (!shouldInjectAgentListInMessages()) return []
+  if (!shouldInjectAgentListInMessages() || isLeanMode()) return []
 
   // Skip if AgentTool isn't in the pool — the listing would be unactionable.
   if (
@@ -1631,7 +1632,7 @@ export function getMcpInstructionsDeltaAttachment(
   model: string,
   messages: Message[] | undefined,
 ): Attachment[] {
-  if (!isMcpInstructionsDeltaEnabled()) return []
+  if (!isMcpInstructionsDeltaEnabled() || isLeanMode()) return []
 
   // The chrome SearchExtraTools hint is client-authored and SearchExtraTools-conditional;
   // actual server `instructions` are unconditional. Decide the chrome part
@@ -2885,7 +2886,11 @@ async function getSkillListingAttachments(
     toolUseContext.options.mainLoopModel,
     getSdkBetas(),
   )
-  const content = formatCommandsWithinBudget(newSkills, contextWindowTokens)
+  const content = isLeanMode()
+    ? newSkills
+        .map(skill => toLeanSkillLine(skill.name, skill.description))
+        .join('\n')
+    : formatCommandsWithinBudget(newSkills, contextWindowTokens)
 
   return [
     {

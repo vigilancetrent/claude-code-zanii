@@ -8,6 +8,8 @@ export type ServerProfile = {
   temperature?: number
   thinking?: 'on' | 'off'
   notes?: string
+  prompt?: 'lean' | 'full'
+  warmUp?: boolean
 }
 
 type Waiter = { start: () => void; signal?: AbortSignal; cancel: () => void }

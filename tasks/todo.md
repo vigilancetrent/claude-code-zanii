@@ -467,3 +467,19 @@ Measure:
 - [x] Full-screen mode is on by default. Off with `/tui off` or `"tui": "default"`. Old Windows consoles and dumb terminals keep the old layout.
 - [x] No "while you were away" recap in a session without a user message.
 - [x] Checked in Windows Terminal: fresh start and an answer longer than the screen.
+
+## 2026-12-21: more from open models (second look at jcode)
+
+"hi" used to send about 156,000 characters to Qwen. Now it sends about 35,000.
+
+- [x] 1. Lean mode for open models: short system prompt, short tool descriptions, 14 tools instead of 26. The rest is found with SearchExtraTools. Choose with `prompt=lean|full` on a saved server or `CCZ_PROMPT`. Claude, ChatGPT and Kimi are not changed.
+- [x] 2. A tool call written as text at the end of a reply is run as a normal call, with the normal permission checks. A reply that announces a call without one is asked again.
+- [x] 3. `MultiEdit` in lean mode, and Edit shows the changed lines.
+- [x] 4. Warm-up of the user's own server when ccz opens.
+- [x] 5. Grep `outline`, matches in files already read are folded, and Windows paths are short again.
+- [x] 6. `SessionSearch`: the agent can search earlier chats of the project.
+- [x] 7. The request is repeated in long jobs, with one final check before the end in lean mode.
+- [x] 8. Harder benchmark: 6 hard tasks (`--level hard`). Claude's answers pass all 6.
+- [x] 9. Found on the way: a reply that only thinks for about 8,000 tokens is stopped and asked again without thinking.
+- [ ] Terminal-Bench itself: the runner was not downloaded (blocked by a permission check).
+- [ ] Measure lean mode on Qwen before release.

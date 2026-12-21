@@ -49,7 +49,7 @@ function getMergedEnv(): Record<string, string> {
 const USAGE = `Usage:
   /provider                       list connections
   /provider <name>                switch: claude, chatgpt, kimi or a saved server
-  /provider add <name> <url> [model] [key=<key>] [parallel=<n>] [temp=<n>] [thinking=on|off]
+  /provider add <name> <url> [model] [key=<key>] [parallel=<n>] [temp=<n>] [thinking=on|off] [prompt=lean|full]
   /provider remove <name>         forget a saved server
   /provider logout <name>         sign out of one: claude, chatgpt or kimi
   /provider fallback <a,b,c>|off  order to try when one hits its usage limit`
@@ -73,6 +73,8 @@ export function readServerOptions(
       options.temperature = Number(value)
     else if (name === 'thinking' && (value === 'on' || value === 'off'))
       options.thinking = value
+    else if (name === 'prompt' && (value === 'lean' || value === 'full'))
+      options.prompt = value
     else return `Not understood: ${word}\n\n${USAGE}`
   }
   return options

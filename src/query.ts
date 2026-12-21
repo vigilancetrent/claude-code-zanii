@@ -1,4 +1,5 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
+import { isLeanMode } from './utils/model/leanMode.js'
 import type {
   ToolResultBlockParam,
   ToolUseBlock,
@@ -49,6 +50,7 @@ import { logAntError, logForDebugging } from './utils/debug.js'
 import { classifyTurnStop, recordTurnStop } from './query/turnStop.js'
 import {
   createTurnGuards,
+  findRequest,
   findOpenTasks,
   finishedCalls,
   repeatMessage,
@@ -457,6 +459,7 @@ async function* queryLoop(
   }
   const budgetTracker = feature('TOKEN_BUDGET') ? createBudgetTracker() : null
   const turnGuards = turnGuardsApply(querySource) ? createTurnGuards() : null
+  const request = turnGuards ? findRequest(params.messages) : ''
 
   // task_budget.remaining tracking across compaction boundaries. Undefined
   // until first compact fires — while context is uncompacted the server can
@@ -1651,10 +1654,14 @@ async function* queryLoop(
               await findOpenTasks(toolUseContext),
             )
           : undefined
-      const reminder = emptyReply ?? openTasks
+      const finalCheck =
+        !emptyReply && !openTasks && isLeanMode()
+          ? turnGuards?.finalCheckReminder(assistantMessages, request)
+          : undefined
+      const reminder = emptyReply ?? openTasks ?? finalCheck
       if (reminder && !toolUseContext.abortController.signal.aborted) {
         logForDebugging(
-          `[turn-guards] ${emptyReply ? 'empty reply' : 'open tasks'}, asking the model to continue`,
+          `[turn-guards] ${emptyReply ? 'empty reply' : openTasks ? 'open tasks' : 'final check'}, asking the model to continue`,
         )
         state = {
           messages: [
@@ -2124,6 +2131,15 @@ async function* queryLoop(
       queryChainId: queryChainIdForAnalytics,
       queryDepth: queryTracking.depth,
     })
+
+    const longJob = turnGuards?.longJobReminder(request)
+    if (longJob)
+      toolResults.push(
+        createUserMessage({
+          content: `<system-reminder>\n${longJob}\n</system-reminder>`,
+          isMeta: true,
+        }),
+      )
 
     if (stalledTool) {
       logForDebugging(`[turn-guards] ${stalledTool}`)

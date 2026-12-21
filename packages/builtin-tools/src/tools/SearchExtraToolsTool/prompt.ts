@@ -1,3 +1,4 @@
+import { isHiddenInLeanMode, isLeanMode } from 'src/utils/model/leanMode.js'
 import { getFeatureValue_CACHED_MAY_BE_STALE } from 'src/services/analytics/growthbook.js'
 import type { Tool } from 'src/Tool.js'
 import { CORE_TOOLS } from 'src/constants/tools.js'
@@ -68,7 +69,9 @@ If ExecuteExtraTool fails, do NOT re-search for the same tool — it will loop. 
  */
 export function isDeferredTool(tool: Tool): boolean {
   // Explicit opt-out via _meta['anthropic/alwaysLoad']
-  if (tool.alwaysLoad === true) return false
+  if (tool.alwaysLoad === true && !isHiddenInLeanMode(tool.name)) return false
+
+  if (isLeanMode()) return isHiddenInLeanMode(tool.name)
 
   // Core tools are always loaded — never deferred
   if (CORE_TOOLS.has(tool.name)) return false

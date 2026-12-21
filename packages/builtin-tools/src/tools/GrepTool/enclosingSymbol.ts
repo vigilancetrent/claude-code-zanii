@@ -5,6 +5,45 @@ const METHOD =
 const MATCH_LINE = /^(.+?):(\d+):/
 const MAX_FILES = 50
 
+const MAX_OUTLINE_LINES = 200
+
+export function listDefinitions(lines: string[]): string[] {
+  return lines
+    .flatMap((text, index) =>
+      DEFINITION.test(text) || METHOD.test(text)
+        ? [`${index + 1}:${text.trimEnd().slice(0, 140)}`]
+        : [],
+    )
+    .slice(0, MAX_OUTLINE_LINES)
+}
+
+export function splitMatchLine(
+  line: string,
+): { file: string; rest: string } | undefined {
+  const file = /^((?:[A-Za-z]:)?[^:]+):/.exec(line)?.[1]
+  return file ? { file, rest: line.slice(file.length) } : undefined
+}
+
+export function foldKnownFiles(
+  lines: string[],
+  isKnown: (file: string) => boolean,
+): string[] {
+  const known = new Map<string, string[]>()
+  const kept = lines.filter(line => {
+    const [, file, number] = MATCH_LINE.exec(line) ?? []
+    if (!file || !number || !isKnown(file)) return true
+    known.set(file, [...(known.get(file) ?? []), number])
+    return false
+  })
+  return [
+    ...kept,
+    ...[...known].map(
+      ([file, numbers]) =>
+        `${file}: you have read this file, matches on lines ${numbers.join(', ')}`,
+    ),
+  ]
+}
+
 export function findEnclosing(
   lines: string[],
   lineNo: number,

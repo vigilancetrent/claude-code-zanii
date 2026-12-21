@@ -11,6 +11,11 @@ export const REPEAT_LAST_CHANCE_AT = 5
 export const REPEAT_STOP_AT = 6
 export const MAX_OPEN_TASK_REMINDERS = 2
 const MAX_LISTED_TASKS = 10
+const LONG_JOB_ROUNDS = 30
+const LONG_JOB_INTERVAL = 40
+const FINAL_CHECK_ROUNDS = 12
+const MAX_LOST_CALL_RETRIES = 2
+const MAX_REQUEST_CHARS = 3000
 const STALLED_TOOL_LIMIT = 3
 const FAILURE_THE_MODEL_CANNOT_FIX =
   /\b(?:401|403|429)\b|unauthori[sz]ed|forbidden|invalid api key|not authenticated|authentication (?:failed|required)|rate limit|too many requests|quota|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|could not resolve host|connection (?:refused|timed out)/i
@@ -52,6 +57,8 @@ export type TurnGuards = {
   stalledToolReminder(calls: FinishedCall[]): string | undefined
   recordCalls(calls: FinishedCall[]): RepeatVerdict
   emptyReplyReminder(reply: Message[]): string | undefined
+  longJobReminder(request: string): string | undefined
+  finalCheckReminder(reply: Message[], request: string): string | undefined
   openTaskReminder(reply: Message[], openTasks: string[]): string | undefined
   usedTaskList(): boolean
 }
@@ -70,6 +77,30 @@ function replyText(reply: Message[]): string {
     )
     .join('')
     .trim()
+}
+
+function lostToolCall(reply: Message[]): boolean {
+  const last = reply.at(-1)
+  const stopReason = (last?.message as { stop_reason?: string } | undefined)
+    ?.stop_reason
+  const hasCall = reply
+    .flatMap(blocksOf)
+    .some(block => block.type === 'tool_use')
+  return stopReason === 'tool_use' && !hasCall
+}
+
+export function findRequest(messages: Message[]): string {
+  const request = messages.findLast(
+    message =>
+      message.type === 'user' &&
+      !message.isMeta &&
+      !message.isCompactSummary &&
+      !blocksOf(message).some(block => block.type === 'tool_result'),
+  )
+  const text = request ? replyText([request]) : ''
+  return text.length > MAX_REQUEST_CHARS
+    ? `${text.slice(0, MAX_REQUEST_CHARS)}...`
+    : text
 }
 
 function callKey(call: FinishedCall): string {
@@ -103,11 +134,15 @@ export function createTurnGuards(): TurnGuards {
   let lastTools: string[] = []
   let taskListUsed = false
   let retriedEmptyReply = false
+  let lostCallRetries = 0
+  let rounds = 0
+  let checkedAtEnd = false
   let taskReminders = 0
   let calledToolsSinceReminder = true
 
   function recordCalls(calls: FinishedCall[]): RepeatVerdict {
     lastTools = calls.map(call => call.name)
+    rounds++
     calledToolsSinceReminder ||= calls.length > 0
     taskListUsed ||= lastTools.some(name => TASK_TOOLS.has(name))
 
@@ -149,7 +184,29 @@ export function createTurnGuards(): TurnGuards {
     return reminders.join('\n') || undefined
   }
 
+  function longJobReminder(request: string): string | undefined {
+    const isDue =
+      rounds >= LONG_JOB_ROUNDS &&
+      (rounds - LONG_JOB_ROUNDS) % LONG_JOB_INTERVAL === 0
+    if (!isDue || !request) return undefined
+    return `You have been working for ${rounds} steps. This is the request again:\n\n${request}\n\nCompare it with what is done. Drop work that was not asked for, correct your task list, and continue with what is missing. Do not answer this reminder.`
+  }
+
+  function finalCheckReminder(
+    reply: Message[],
+    request: string,
+  ): string | undefined {
+    if (checkedAtEnd || rounds < FINAL_CHECK_ROUNDS || !request) return
+    if (replyText(reply).endsWith('?')) return
+    checkedAtEnd = true
+    return `Before you finish, compare the result with the request, point by point:\n\n${request}\n\nIf a point is missing or was never checked, do it now. If everything is done and checked, give your final answer again without calling tools.`
+  }
+
   function emptyReplyReminder(reply: Message[]): string | undefined {
+    if (lostToolCall(reply) && lostCallRetries < MAX_LOST_CALL_RETRIES) {
+      lostCallRetries++
+      return 'You stopped to call a tool, but no tool call arrived. If you still need the tool, call it now with the normal tool call format. Do not write the call as text.'
+    }
     const answeredThroughTool = lastTools.some(name =>
       TOOLS_THAT_CAN_END_A_TURN.has(name),
     )
@@ -179,6 +236,8 @@ export function createTurnGuards(): TurnGuards {
     recordCalls,
     stalledToolReminder,
     emptyReplyReminder,
+    longJobReminder,
+    finalCheckReminder,
     openTaskReminder,
     usedTaskList: () => taskListUsed,
   }

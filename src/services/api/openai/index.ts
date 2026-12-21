@@ -1,3 +1,10 @@
+import { createThinkingLimit, ThinkingTooLongError } from './thinkingLimit.js'
+import {
+  isLeanMode,
+  toLeanTool,
+  toLeanToolList,
+} from '../../../utils/model/leanMode.js'
+import { recoverToolCallsFromText } from './textToolCalls.js'
 import { getIsNonInteractiveSession } from '../../../bootstrap/state.js'
 import { createSystemAPIErrorMessage } from '../../../utils/messages.js'
 import type {
@@ -157,13 +164,12 @@ function prependDeferredToolListIfNeeded(
     .filter(tool => deferredToolNames.has(tool.name))
     .map(formatDeferredToolLine)
     .sort()
-    .join('\n')
 
-  if (!deferredToolList) return messages
+  if (!deferredToolList.length) return messages
 
   return [
     createUserMessage({
-      content: `<available-deferred-tools>\n${deferredToolList}\n</available-deferred-tools>`,
+      content: `<available-deferred-tools>\n${(isLeanMode() ? toLeanToolList(deferredToolList) : deferredToolList).join('\n')}\n</available-deferred-tools>`,
       isMeta: true,
     }),
     ...messages,
@@ -208,13 +214,23 @@ export function assembleFinalAssistantOutputs(params: {
   } = params
   const outputs: (AssistantMessage | SystemAPIErrorMessage)[] = []
 
-  const allBlocks = Object.keys(contentBlocks)
+  const receivedBlocks = Object.keys(contentBlocks)
     .sort((a, b) => Number(a) - Number(b))
     .map(k => contentBlocks[Number(k)])
     .filter(
       block =>
         block && !(stopReason === 'refusal' && block.type === 'tool_use'),
     )
+  const recoveredBlocks =
+    stopReason === 'refusal' || stopReason === 'max_tokens'
+      ? undefined
+      : recoverToolCallsFromText(
+          receivedBlocks as Record<string, unknown>[],
+          tools,
+        )
+  if (recoveredBlocks)
+    logForDebugging('[OpenAI] a tool call written as text was recovered')
+  const allBlocks = recoveredBlocks ?? receivedBlocks
 
   if ((allBlocks.length > 0 || chatgptResponses) && partialMessage) {
     outputs.push({
@@ -296,12 +312,18 @@ export function stripImageBlocks(
 }
 
 export async function* queryModelOpenAI(
-  ...request: Parameters<typeof requestModelOpenAI>
+  messages: Message[],
+  systemPrompt: SystemPrompt,
+  tools: Tools,
+  signal: AbortSignal,
+  options: Options,
+  attempt = 0,
+  thinkingDisabled = false,
 ): AsyncGenerator<
   StreamEvent | AssistantMessage | SystemAPIErrorMessage,
   void
 > {
-  const signal = request[3]
+  let withoutThinking = thinkingDisabled
   const startedAt = Date.now()
   let answered = false
   for (let tries = 1; ; tries++) {
@@ -309,7 +331,15 @@ export async function* queryModelOpenAI(
     let release = () => {}
     try {
       release = await acquireServerSlot(undefined, signal)
-      for await (const output of requestModelOpenAI(...request)) {
+      for await (const output of requestModelOpenAI(
+        messages,
+        systemPrompt,
+        tools,
+        signal,
+        options,
+        attempt,
+        withoutThinking,
+      )) {
         if (output.type === 'assistant') answered = true
         yield output
       }
@@ -318,6 +348,13 @@ export async function* queryModelOpenAI(
       failure = error instanceof RetryableRequestError ? error.original : error
     } finally {
       release()
+    }
+    if (failure instanceof ThinkingTooLongError && !signal.aborted) {
+      logForDebugging(
+        '[OpenAI] thinking went on too long, asking again without it',
+      )
+      withoutThinking = true
+      continue
     }
     const delay =
       answered || signal.aborted
@@ -494,7 +531,9 @@ async function* requestModelOpenAI(
     const openaiMessages = useChatGPTResponses
       ? messagesWithResponsesState(messagesWithDeferredToolList, systemPrompt)
       : chatMessages
-    const openaiTools = anthropicToolsToOpenAI(standardTools)
+    const openaiTools = anthropicToolsToOpenAI(
+      isLeanMode() ? standardTools.map(toLeanTool) : standardTools,
+    )
     const openaiToolChoice = anthropicToolChoiceToOpenAI(options.toolChoice)
     const reasoningEffort = getChatGPTResponsesReasoningEffort(
       options.effortValue,
@@ -651,7 +690,14 @@ async function* requestModelOpenAI(
     let ttftMs = 0
     const start = Date.now()
 
+    const checkThinking = createThinkingLimit(
+      !kimiAuth &&
+        !useChatGPTResponses &&
+        !thinkingDisabled &&
+        Object.keys(thinkingOffFields(openaiModel)).length > 0,
+    )
     for await (const event of adaptedStream) {
+      checkThinking(event)
       switch (event.type) {
         case 'message_start': {
           partialMessage = event.message
@@ -803,6 +849,7 @@ async function* requestModelOpenAI(
       })
     }
   } catch (error) {
+    if (error instanceof ThinkingTooLongError) throw error
     const errorMessage = error instanceof Error ? error.message : String(error)
     logForDebugging(`[OpenAI] Error: ${errorMessage}`, { level: 'error' })
     // The server rejected our reasoning_effort value (per-model chat

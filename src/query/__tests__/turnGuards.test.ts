@@ -132,3 +132,41 @@ describe('a tool that cannot work now', () => {
     expect(guards.stalledToolReminder([failing('ENOTFOUND')])).toBeUndefined()
   })
 })
+
+describe('long jobs and lost calls', () => {
+  test('the request is repeated after 30 steps and then every 40', () => {
+    const guards = createTurnGuards()
+    const due: number[] = []
+    for (let i = 1; i <= 75; i++) {
+      guards.recordCalls([call({ result: String(i) })])
+      if (guards.longJobReminder('build it')) due.push(i)
+    }
+    expect(due).toEqual([30, 70])
+  })
+
+  test('the final check comes once, and only after real work', () => {
+    const guards = createTurnGuards()
+    expect(guards.finalCheckReminder(reply('done'), 'build it')).toBeUndefined()
+    for (let i = 0; i < 12; i++) guards.recordCalls([call({ result: `${i}` })])
+    expect(guards.finalCheckReminder(reply('done'), 'build it')).toContain(
+      'build it',
+    )
+    expect(guards.finalCheckReminder(reply('done'), 'build it')).toBeUndefined()
+  })
+
+  test('a reply that announces a call without one is asked again', () => {
+    const guards = createTurnGuards()
+    const lost = [
+      {
+        type: 'assistant',
+        message: {
+          stop_reason: 'tool_use',
+          content: [{ type: 'text', text: 'Reading the file.' }],
+        },
+      },
+    ] as unknown as Message[]
+    expect(guards.emptyReplyReminder(lost)).toContain('no tool call arrived')
+    expect(guards.emptyReplyReminder(lost)).toBeDefined()
+    expect(guards.emptyReplyReminder(lost)).toBeUndefined()
+  })
+})

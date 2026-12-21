@@ -1,6 +1,14 @@
 import { z } from 'zod/v4'
 import { readFile } from 'fs/promises'
-import { addEnclosingSymbols } from './enclosingSymbol.js'
+import { statSync } from 'fs'
+import type { ToolUseContext } from 'src/Tool.js'
+import { isLeanMode } from 'src/utils/model/leanMode.js'
+import {
+  addEnclosingSymbols,
+  foldKnownFiles,
+  listDefinitions,
+  splitMatchLine,
+} from './enclosingSymbol.js'
 import type { ValidationResult } from 'src/Tool.js'
 import { buildTool, type ToolDef } from 'src/Tool.js'
 import { getCwd } from 'src/utils/cwd.js'
@@ -49,10 +57,10 @@ const inputSchema = lazySchema(() =>
         'Glob pattern to filter files (e.g. "*.js", "*.{ts,tsx}") - maps to rg --glob',
       ),
     output_mode: z
-      .enum(['content', 'files_with_matches', 'count'])
+      .enum(['content', 'files_with_matches', 'count', 'outline'])
       .optional()
       .describe(
-        'Output mode: "content" shows matching lines (supports -A/-B/-C context, -n line numbers, head_limit), "files_with_matches" shows file paths (supports head_limit), "count" shows match counts (supports head_limit). Defaults to "files_with_matches".',
+        'Output mode: "outline" lists the functions, methods and classes with line numbers of the files under path that contain pattern (use pattern "." for all), without reading them. "content" shows matching lines (supports -A/-B/-C context, -n line numbers, head_limit), "files_with_matches" shows file paths (supports head_limit), "count" shows match counts (supports head_limit). Defaults to "files_with_matches".',
       ),
     '-B': semanticNumber(z.number().optional()).describe(
       'Number of lines to show before each match (rg -B). Requires output_mode: "content", ignored otherwise.',
@@ -91,6 +99,22 @@ const inputSchema = lazySchema(() =>
   }),
 )
 type InputSchema = ReturnType<typeof inputSchema>
+
+const MAX_OUTLINE_FILES = 20
+const FOLD_ABOVE_LINES = 30
+
+function isFullyRead(
+  file: string,
+  readFileState: ToolUseContext['readFileState'],
+): boolean {
+  const known = readFileState.get(expandPath(file))
+  if (!known || known.offset !== undefined || known.isPartialView) return false
+  try {
+    return statSync(file).mtimeMs <= known.timestamp + 1
+  } catch {
+    return false
+  }
+}
 
 // Version control system directories to exclude from searches
 // These are excluded automatically because they create noise in search results
@@ -327,7 +351,7 @@ export const GrepTool = buildTool({
       multiline = false,
       show_function = false,
     },
-    { abortController, getAppState },
+    { abortController, getAppState, readFileState },
   ) {
     const absolutePath = path ? expandPath(path) : getCwd()
     const args = ['--hidden']
@@ -351,7 +375,7 @@ export const GrepTool = buildTool({
     }
 
     // Add output mode flags
-    if (output_mode === 'files_with_matches') {
+    if (output_mode === 'files_with_matches' || output_mode === 'outline') {
       args.push('-l')
     } else if (output_mode === 'count') {
       args.push('-c')
@@ -443,6 +467,32 @@ export const GrepTool = buildTool({
     // so Claude knows the search didn't complete (rather than thinking there were no matches)
     const results = await ripGrep(args, absolutePath, abortController.signal)
 
+    if (output_mode === 'outline') {
+      const files = results.slice(offset, offset + MAX_OUTLINE_FILES)
+      const outlines = await Promise.all(
+        files.map(async file => {
+          const text = await readFile(file, 'utf8')
+          const definitions = listDefinitions(text.split(/\r?\n/))
+          return `${toRelativePath(file)}\n${definitions.join('\n') || '(no functions or classes found)'}`
+        }),
+      )
+      const skipped = results.length - offset - files.length
+      return {
+        data: {
+          mode: 'content' as const,
+          numFiles: files.length,
+          filenames: [],
+          content: [
+            ...outlines,
+            ...(skipped > 0
+              ? [`${skipped} more files. Use a narrower path or offset.`]
+              : []),
+          ].join('\n\n'),
+          numLines: outlines.length,
+        },
+      }
+    }
+
     if (output_mode === 'content') {
       // For content mode, results are the actual content lines
       // Convert absolute paths to relative paths to save tokens
@@ -464,15 +514,19 @@ export const GrepTool = buildTool({
             })
           : limitedResults
 
-      const finalLines = withSymbols.map(line => {
+      const shownLines =
+        isLeanMode() &&
+        show_line_numbers &&
+        withSymbols.length > FOLD_ABOVE_LINES
+          ? foldKnownFiles(withSymbols, file =>
+              isFullyRead(file, readFileState),
+            )
+          : withSymbols
+
+      const finalLines = shownLines.map(line => {
         // Lines have format: /absolute/path:line_content or /absolute/path:num:content
-        const colonIndex = line.indexOf(':')
-        if (colonIndex > 0) {
-          const filePath = line.substring(0, colonIndex)
-          const rest = line.substring(colonIndex)
-          return toRelativePath(filePath) + rest
-        }
-        return line
+        const match = splitMatchLine(line)
+        return match ? toRelativePath(match.file) + match.rest : line
       })
       const output = {
         mode: 'content' as const,

@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { HARD_TASKS } from './hardTasks'
 import { checkSource, type EvalTask, TASKS } from './tasks'
 
 const CHECK_FILE = 'hidden-check.ts'
@@ -43,6 +44,7 @@ const { values } = parseArgs({
     effort: { type: 'string' },
     label: { type: 'string', default: 'run' },
     only: { type: 'string' },
+    level: { type: 'string', default: 'normal' },
     parallel: { type: 'string', default: '1' },
     minutes: { type: 'string', default: '6' },
     out: { type: 'string', default: 'evals/results' },
@@ -176,10 +178,13 @@ async function runTask(task: EvalTask): Promise<Result> {
 }
 
 function selectTasks(): EvalTask[] {
+  const all = [...TASKS, ...HARD_TASKS]
   const names = values.only?.split(',')
-  const unknown = names?.filter(name => !TASKS.some(task => task.id === name))
+  const unknown = names?.filter(name => !all.some(task => task.id === name))
   if (unknown?.length) throw new Error(`Unknown tasks: ${unknown.join(', ')}`)
-  return TASKS.filter(task => !names || names.includes(task.id))
+  if (names) return all.filter(task => names.includes(task.id))
+  const levels = { normal: TASKS, hard: HARD_TASKS, all }
+  return levels[values.level as keyof typeof levels] ?? TASKS
 }
 
 function printResult(result: Result): void {
@@ -196,7 +201,7 @@ function printResult(result: Result): void {
   )
 }
 
-const queue = selectTasks()
+const queue = [...selectTasks()]
 const total = queue.length
 const results: Result[] = []
 

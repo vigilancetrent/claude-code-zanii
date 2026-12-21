@@ -1,4 +1,5 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
+import { shouldWarmUp, warmUpServer } from '../services/api/openai/warmUp.js';
 import { feature } from 'bun:bundle';
 import { spawnSync } from 'child_process';
 import {
@@ -1425,6 +1426,7 @@ export function REPL({
   const terminalTitleFromRename = useAppState(s => s.settings.terminalTitleFromRename) !== false;
   const sessionTitle = terminalTitleFromRename ? getCurrentSessionTitle(getSessionId()) : undefined;
   const [haikuTitle, setHaikuTitle] = useState<string>();
+  const warmUpStartedRef = useRef((initialMessages?.length ?? 0) > 0);
   // Gates the one-shot Haiku call that generates the tab title. Seeded true
   // on resume (initialMessages present) so we don't re-title a resumed
   // session from mid-conversation context.
@@ -3411,6 +3413,42 @@ export function REPL({
     },
     [setMessages, setResponseLength, setStreamMode, setStreamingToolUses, setStreamingThinking, onStreamingText],
   );
+
+  useEffect(() => {
+    if (warmUpStartedRef.current || !shouldWarmUp()) return;
+    warmUpStartedRef.current = true;
+    const context = getToolUseContext([], [], new AbortController(), mainLoopModel);
+    const { tools, mcpClients, agentDefinitions } = context.options;
+    void getSystemPrompt(
+      tools,
+      mainLoopModel,
+      Array.from(toolPermissionContext.additionalWorkingDirectories.keys()),
+      mcpClients,
+    )
+      .then(defaultSystemPrompt =>
+        warmUpServer(
+          buildEffectiveSystemPrompt({
+            mainThreadAgentDefinition,
+            toolUseContext: context,
+            customSystemPrompt,
+            defaultSystemPrompt,
+            appendSystemPrompt,
+          }),
+          tools,
+          {
+            model: mainLoopModel,
+            querySource: 'warm_up',
+            agents: agentDefinitions.activeAgents,
+            isNonInteractiveSession: false,
+            hasAppendSystemPrompt: Boolean(appendSystemPrompt),
+            mcpTools: [],
+            getToolPermissionContext: async () => store.getState().toolPermissionContext,
+          },
+        ),
+      )
+      .catch(error => logForDebugging(`[OpenAI] warm-up failed: ${String(error)}`));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const onQueryImpl = useCallback(
     async (

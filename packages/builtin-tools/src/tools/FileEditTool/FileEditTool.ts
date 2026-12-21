@@ -1,3 +1,5 @@
+import { isLeanMode } from 'src/utils/model/leanMode.js'
+import { formatChangedLines } from './changedLines.js'
 import { dirname, isAbsolute, sep } from 'path'
 import { logEvent } from 'src/services/analytics/index.js'
 import { getFeatureValue_CACHED_MAY_BE_STALE } from 'src/services/analytics/growthbook.js'
@@ -582,7 +584,7 @@ export const FileEditTool = buildTool({
     return {
       tool_use_id: toolUseID,
       type: 'tool_result',
-      content: `The file ${filePath} has been updated successfully${modifiedNote}.`,
+      content: `The file ${filePath} has been updated successfully${modifiedNote}.${isLeanMode() ? `\nThe changed lines are now:\n${formatChangedLines(data.structuredPatch)}` : ''}`,
     }
   },
 } satisfies ToolDef<ReturnType<typeof inputSchema>, FileEditOutput>)
