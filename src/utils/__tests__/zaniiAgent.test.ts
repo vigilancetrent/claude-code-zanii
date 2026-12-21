@@ -1,6 +1,15 @@
 import { afterAll, describe, expect, mock, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import {
+  batchSealId,
+  certId,
+  didOf,
+  receiptId,
+  verifyIdentity,
+  verifyV1Link,
+} from '@zanii/core/v2'
+import { generateKeypair } from '@zanii/sdk'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -11,9 +20,23 @@ const expectedFp = createHash('sha256')
   .update('deadbeefcafe1234')
   .digest('hex')
   .slice(0, 12)
+const realEnvUtils = { ...(await import('src/utils/envUtils.js')) }
 mock.module('src/utils/envUtils.js', () => ({
+  ...realEnvUtils,
   getClaudeConfigHomeDir: () => tempHome,
 }))
+
+const oldOwner = generateKeypair()
+const oldAgent = generateKeypair()
+writeFileSync(
+  join(tempHome, 'zanii-agent.json'),
+  JSON.stringify({
+    ownerDid: oldOwner.did,
+    ownerPrivateKeyHex: Buffer.from(oldOwner.privateKey).toString('hex'),
+    agentDid: oldAgent.did,
+    agentPrivateKeyHex: Buffer.from(oldAgent.privateKey).toString('hex'),
+  }),
+)
 
 interface FetchRecord {
   url: string
@@ -23,7 +46,8 @@ interface FetchRecord {
 }
 
 const fetchCalls: FetchRecord[] = []
-let proofRouteStatus = 404
+const acceptedReceipts: { target: string; ts: string }[] = []
+let rejectNextBatch = false
 
 // bun runs every test file in one process, so put the real fetch back when
 // this file is done. Left in place, this stub answers other files' requests.
@@ -51,53 +75,53 @@ globalThis.fetch = (async (
     body: typeof init?.body === 'string' ? init.body : undefined,
   }
   fetchCalls.push(rec)
-  if (url.includes('/v1/sth')) {
+  if (url.endsWith('/v2/checkpoint')) {
+    return Response.json({ size: 42, root: 'sha384:abcdef1234567890' })
+  }
+  if (url.includes('/v2/head/')) {
+    return Response.json({ head: null, seq: 0 })
+  }
+  if (url.endsWith('/v2/identities')) {
+    const { identity } = JSON.parse(rec.body!)
+    return Response.json({ status: 'accepted', did: didOf(identity) })
+  }
+  if (url.endsWith('/v2/delegations')) {
+    const { delegation, cert } = JSON.parse(rec.body!)
     return Response.json({
-      v: 1,
-      log_id: 'test-log',
-      size: 42,
-      root: 'sha256:abcdef1234567890',
-      ts: '2026-01-01T00:00:00Z',
-      sig: 'x',
+      status: 'accepted',
+      id: certId(delegation ?? cert),
     })
   }
-  if (url.includes('/v1/stats')) {
-    return Response.json({ receipts: 1234 })
-  }
-  if (url.includes('/v1/head/')) {
-    return Response.json({ head: null })
+  if (url.endsWith('/v2/receipts')) {
+    const { receipts, seal } = JSON.parse(rec.body!)
+    if (rejectNextBatch) {
+      rejectNextBatch = false
+      return Response.json(
+        {
+          results: receipts.map(() => ({
+            status: 'rejected',
+            error: 'chain: prev does not match',
+          })),
+          seal: { status: 'rejected' },
+        },
+        { status: 422 },
+      )
+    }
+    acceptedReceipts.push(...receipts)
+    return Response.json({
+      results: receipts.map((receipt: unknown) => ({
+        status: 'accepted',
+        id: receiptId(receipt),
+        index: 43,
+      })),
+      seal: { status: 'accepted', id: batchSealId(seal) },
+    })
   }
   if (url.includes('/v1/account/signup')) {
     return Response.json({ org_id: 7, admin_key: 'zk_admin_test' })
   }
   if (url.includes('/v1/account/keys')) {
     return Response.json({ api_key: 'zk_live_test' })
-  }
-  if (url.includes('/v1/receipts')) {
-    return Response.json({
-      results: [{ status: 'accepted', hash: 'sha256:deadbeef', index: 43 }],
-      sth: {
-        v: 1,
-        log_id: 'test-log',
-        size: 43,
-        root: 'sha256:abcdef1234567890',
-        ts: '2026-01-01T00:00:00Z',
-        sig: 'x',
-      },
-    })
-  }
-  if (url.includes('/v1/proof/')) {
-    if (proofRouteStatus === 404) {
-      return new Response('not found', { status: 404 })
-    }
-    // Well-formed but unverifiable payload → ProofCheck{ok:false}
-    return Response.json({
-      receipt: null,
-      hash: 'sha256:deadbeef',
-      index: 43,
-      proof: [],
-      sth: null,
-    })
   }
   return new Response('not found', { status: 404 })
 }) as unknown as typeof fetch
@@ -109,6 +133,13 @@ const {
   zaniiRecordToolCall,
   zaniiStartupProof,
 } = await import('../zaniiAgent.js')
+
+async function waitFor(done: () => boolean): Promise<void> {
+  for (let i = 0; i < 180 && !done(); i++) await Bun.sleep(100)
+  expect(done()).toBe(true)
+}
+
+const { saveUnsent, takeUnsent } = await import('../zaniiUnsent.js')
 
 describe('zaniiAgent', () => {
   test('enabled via ZANII_PROOF=1 env (runtime toggle)', () => {
@@ -163,36 +194,50 @@ describe('zaniiAgent', () => {
     expect(signupsAfter).toBe(signupsBefore)
   })
 
-  test('tool call recording creates identity and reaches the ledger', async () => {
-    process.env.ZANII_API_KEY = 'zk_live_env'
-    try {
-      zaniiRecordToolCall('Bash', false)
-      // SDK batches receipts (default 300ms flush timer); allow it to fire
-      await new Promise(resolve => setTimeout(resolve, 1200))
-      const identityPath = join(tempHome, 'zanii-agent.json')
-      const stored = JSON.parse(readFileSync(identityPath, 'utf-8'))
-      expect(stored.agentDid.startsWith('did:key:')).toBe(true)
-      expect(stored.cert.scopes).toEqual(['cli.*'])
-      expect(fetchCalls.some(c => c.url.includes('/v1/head/'))).toBe(true)
-    } finally {
-      delete process.env.ZANII_API_KEY
-    }
+  test('a tool call is recorded with a post-quantum identity linked to the old one', async () => {
+    zaniiRecordToolCall('Bash', false)
+    await waitFor(() => fetchCalls.some(c => c.url.includes('/v2/head/')))
+    const stored = JSON.parse(
+      readFileSync(join(tempHome, 'zanii-agent-v2.json'), 'utf-8'),
+    )
+    const { identity } = stored.agent
+    expect(didOf(identity)).toStartWith('did:zanii:')
+    expect(identity.succeeds).toBe(oldAgent.did)
+    expect(stored.owner.identity.succeeds).toBe(oldOwner.did)
+    expect(verifyIdentity(identity).ok && verifyV1Link(identity)).toBe(true)
+    expect(verifyV1Link(stored.owner.identity)).toBe(true)
+    expect(stored.certificate.scopes).toEqual(['cli.*'])
+    expect(stored.registeredWith).toBe('https://ledger.zanii.agency')
   })
 
-  test('startup proof records a session receipt and verifies chain state', async () => {
-    process.env.ZANII_PROOF = '1'
-    // Proof route 404s → inclusion check unavailable → falls back to public
-    // STH read, but the session receipt itself was still recorded.
+  test('startup shows the ledger and records the session', async () => {
     const status = await zaniiStartupProof()
-    expect(['live', 'verified']).toContain(status.kind)
-    if (status.kind === 'live') {
-      expect(status.size).toBe(42)
-      expect(status.root).toBe('abcdef12')
-      expect(status.receipts).toBe(1234)
-    }
-    expect(fetchCalls.some(c => c.url.includes('/v1/session_start'))).toBe(
-      false,
+    expect(status).toEqual({ kind: 'live', size: 42, root: 'abcdef12' })
+  })
+
+  test('receipts refused because another window wrote first are recorded again', async () => {
+    rejectNextBatch = true
+    await waitFor(() => acceptedReceipts.length === 2)
+    expect(rejectNextBatch).toBe(false)
+    expect(acceptedReceipts.map(receipt => receipt.target).sort()).toEqual([
+      'cli.session',
+      'cli.tool.Bash',
+    ])
+    const last = JSON.parse(
+      readFileSync(join(tempHome, 'zanii-last-receipt.json'), 'utf-8'),
     )
-    expect(fetchCalls.some(c => c.url.includes('/v1/sth'))).toBe(true)
+    expect(last.id).toStartWith('sha384:')
+    expect(fetchCalls.some(c => c.url.includes('/v1/receipts'))).toBe(false)
+    expect(
+      fetchCalls.filter(c => c.url.endsWith('/v2/identities')).length,
+    ).toBe(2)
+  }, 20_000)
+
+  test('receipts that could not be sent are kept for the next session', () => {
+    const fields = { target: 'cli.tool.Read', payload: { ok: true } }
+    saveUnsent([{ fields, id: 'sha384:1' }])
+    saveUnsent([{ fields }])
+    expect(takeUnsent()).toEqual([{ fields, id: 'sha384:1' }, { fields }])
+    expect(takeUnsent()).toEqual([])
   })
 })

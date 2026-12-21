@@ -18,13 +18,15 @@ There is no account form. On first launch CCZ:
 1. Derives a hardware fingerprint — SMBIOS product UUID (set at manufacture, survives OS reinstalls), falling back to `/etc/machine-id` or NIC MACs
 2. Signs up an org named `zaniicode-<fingerprint>` via `POST /v1/account/signup`
 3. Issues a `zk_live_` ingest key against the admin key
-4. Generates an Ed25519 agent identity (`did:key`) plus an owner-signed delegation cert scoped to `cli.*`
+4. Generates a post-quantum agent identity (`did:zanii`, ML-DSA-87 and SLH-DSA keys) plus an owner-signed delegation certificate scoped to `cli.*`, and publishes both. An identity from an older CCZ is linked to the new one, so its history stays with the same agent
 5. Stores everything under `~/.zaniicode/`:
 
 ```
 ~/.zaniicode/
 ├── zanii-account.json   # org id, admin key, zk_live_ ingest key  (mode 600)
-├── zanii-agent.json     # agent keys + delegation certificate    (mode 600)
+├── zanii-agent-v2.json  # agent keys + delegation certificate    (mode 600)
+├── zanii-agent.json     # version 1 keys, only if CCZ was used before 2.14.30
+├── zanii-unsent.jsonl   # receipts that wait for the next session, if any
 └── …                    # sessions, settings, cache — same layout as ~/.claude elsewhere
 ```
 
@@ -36,18 +38,20 @@ The API has no email/password login; the admin key plays that role and lives in 
 zanii ✓ proof verified · log #6156 · root 54874cc8
 ```
 
-On every launch CCZ records a `session_start` receipt, fetches its Merkle inclusion proof, and verifies it client-side: signature → delegation chain → scope → inclusion → signed tree head. If the network is down or no key is available, it degrades to a public read-only status line (`zanii ledger live · N receipts · root …`), or disappears entirely. Startup is never blocked by ledger state.
+On every launch CCZ records a `session_start` receipt and verifies the one from the previous session on this machine: identity, signature, delegation, scope, batch seal, inclusion and signed checkpoint. The new receipt cannot be checked at once, because the log signs a checkpoint about once a minute. If there is no earlier receipt, it shows a public status line (`zanii ledger live · N records · root …`). If the network is down the line is not shown. Startup is never blocked by ledger state.
+
+Receipts are sent in batches every 5 seconds and when CCZ closes. A receipt that is refused because another window wrote first is recorded again. What cannot be sent before CCZ closes is kept and sent in the next session, after checking that the log does not have it already.
 
 ## Auditing
 
 Everything reads are public:
 
 - **One action**: open `/verify/<hash>` on the ledger for a human-readable proof page with QR
-- **Full history**: `GET /v1/export/<agent DID>` returns a complete audit bundle; `verifyAuditBundle()` checks it offline
+- **Full history**: `GET /v2/export/<agent DID>` returns a complete audit bundle; `verifyBundleV2()` checks it offline
 - **Live view**: [ledger.zanii.agency/dashboard](https://ledger.zanii.agency/dashboard) streams receipts as they land
-- **This machine's agent DID**: printed in the banner area / stored in `~/.zaniicode/zanii-agent.json`
+- **This machine's agent DID**: printed in the banner area / stored in `~/.zaniicode/zanii-agent-v2.json`, and shown by `/memory-audit`
 
-Verification needs only the public protocol — see [`@zanii/core`](https://www.npmjs.com/package/@zanii/core) (`fetchAndVerifyProof`, `verifyAuditBundle`). No trust in the server is required at any step.
+Verification needs only the public protocol — see [`@zanii/core`](https://www.npmjs.com/package/@zanii/core) (`@zanii/core/v2`). No trust in the server is required at any step.
 
 ## Configuration
 
@@ -55,7 +59,7 @@ Verification needs only the public protocol — see [`@zanii/core`](https://www.
 |---|---|---|
 | `ZANII_PROOF` | on | `0` disables all ledger activity |
 | `ZANII_API_KEY` | auto-provisioned | use your own ingest key instead |
-| `ZANII_SERVER_URL` | `https://ledger.zanii.agency` | self-hosted or alternative log |
+| `ZANII_SERVER_URL` | `https://ledger.zanii.agency` | self-hosted or alternative log; it must serve version 2 |
 
 Build-time flag: `ZANII_PROOF` in [`scripts/defines.ts`](../../scripts/defines.ts).
 
@@ -63,7 +67,9 @@ Build-time flag: `ZANII_PROOF` in [`scripts/defines.ts`](../../scripts/defines.t
 
 | Concern | Location |
 |---|---|
-| Identity, provisioning, receipts | [`src/utils/zaniiAgent.ts`](../../src/utils/zaniiAgent.ts) |
+| Provisioning, receipts | [`src/utils/zaniiAgent.ts`](../../src/utils/zaniiAgent.ts) |
+| Post-quantum identity | [`src/utils/zaniiIdentity.ts`](../../src/utils/zaniiIdentity.ts) |
+| Receipts kept for the next session | [`src/utils/zaniiUnsent.ts`](../../src/utils/zaniiUnsent.ts) |
 | Banner line | [`src/components/LogoV2/ZaniiLine.tsx`](../../src/components/LogoV2/ZaniiLine.tsx) |
 | Tool-call hook (single canonical site) | [`src/services/tools/toolExecution.ts`](../../src/services/tools/toolExecution.ts) |
 | Protocol skill for agents | [`skills/zanii/SKILL.md`](../../skills/zanii/SKILL.md) |

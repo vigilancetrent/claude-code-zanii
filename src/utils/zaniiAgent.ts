@@ -4,23 +4,32 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { networkInterfaces, platform } from 'node:os'
 import { join } from 'node:path'
 import { feature } from 'bun:bundle'
-import {
-  createCert,
-  fetchAndVerifyProof,
-  generateKeypair,
-  ZaniiAgent,
-  type DelegationCert,
-} from '@zanii/sdk'
+import type { RecordFieldsV2, ZaniiAgentV2 } from '@zanii/sdk/v2'
+import { registerCleanup } from './cleanupRegistry.js'
+import { logForDebugging } from './debug.js'
+import { sleep } from './sleep.js'
 import { getClaudeConfigHomeDir } from './envUtils.js'
+import { saveUnsent, takeUnsent, type UnsentRecord } from './zaniiUnsent.js'
+import {
+  loadOrCreateIdentity,
+  markRegistered,
+  signersOf,
+  type StoredIdentity,
+} from './zaniiIdentity.js'
 
 const DEFAULT_SERVER = 'https://ledger.zanii.agency'
-const CERT_EXP = '2036-01-01T00:00:00Z'
 const FETCH_TIMEOUT_MS = 5000
+const FLUSH_INTERVAL_MS = 5000
+const RECORD_AGAIN_MS = 1000
+const MAX_RESEND_WAIT_MS = 150
+const EXIT_BUDGET_MS = 1500
+const MAX_RECORD_ATTEMPTS = 8
+const RECONNECT_AFTER_MS = 60_000
 
 export type ZaniiStartupStatus =
   | { kind: 'off' }
-  | { kind: 'live'; size: number; root: string; receipts?: number }
-  | { kind: 'verified'; index?: number; size: number; root: string }
+  | { kind: 'live'; size: number; root: string }
+  | { kind: 'verified'; size: number; root: string }
 
 export function isZaniiEnabled(): boolean {
   if (process.env.ZANII_PROOF === '0') return false
@@ -32,99 +41,181 @@ function zaniiServerUrl(): string {
   return process.env.ZANII_SERVER_URL ?? DEFAULT_SERVER
 }
 
-interface StoredIdentity {
-  ownerDid: string
-  ownerPrivateKeyHex: string
-  agentDid: string
-  agentPrivateKeyHex: string
-  cert: DelegationCert
-}
-
-function toHex(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString('hex')
-}
-
-function fromHex(hex: string): Uint8Array {
-  return new Uint8Array(Buffer.from(hex, 'hex'))
-}
-
-let cachedIdentity: StoredIdentity | null | undefined
 let cachedAccount: StoredAccount | null | undefined
 let cachedFingerprint: string | null | undefined
 
 /** Test hook: clears all module-level caches. */
 export function _resetZaniiForTesting(): void {
-  cachedIdentity = undefined
   cachedAccount = undefined
   cachedFingerprint = undefined
-  cachedAgent = undefined
+  unsentRecords.clear()
+  agentConnection = undefined
 }
 
-function identityFilePath(): string {
-  return join(getClaudeConfigHomeDir(), 'zanii-agent.json')
+let agentConnection: { agent: Promise<ZaniiAgentV2>; at: number } | undefined
+
+async function registerIdentity(
+  agent: ZaniiAgentV2,
+  stored: StoredIdentity,
+  server: string,
+  apiKey: string,
+): Promise<void> {
+  if (stored.registeredWith === server) return
+  await postJson(
+    `${server}/v2/identities`,
+    { identity: stored.owner.identity },
+    apiKey,
+  )
+  await agent.register()
+  await agent.publishDelegation(stored.certificate)
+  markRegistered(stored, server)
 }
 
-function loadOrCreateIdentity(): StoredIdentity | null {
-  if (cachedIdentity !== undefined) return cachedIdentity
+async function connectAgent(apiKey: string): Promise<ZaniiAgentV2> {
+  const server = zaniiServerUrl()
+  const [{ certId }, { ZaniiAgentV2 }, stored] = await Promise.all([
+    import('@zanii/core/v2'),
+    import('@zanii/sdk/v2'),
+    loadOrCreateIdentity(),
+  ])
+  const agent = new ZaniiAgentV2({
+    serverUrl: server,
+    apiKey,
+    identity: stored.agent.identity,
+    ...(await signersOf(stored.agent)),
+    delegation: [certId(stored.certificate)],
+    flushMs: FLUSH_INTERVAL_MS,
+    onDelivered: ({ id, status, reason }) => {
+      const pending = pendingRecords.get(id)
+      pendingRecords.delete(id)
+      if (!pending) return
+      if (status === 'rejected') return recordAgain(pending, reason)
+      unsentRecords.delete(pending)
+      pending.onAccepted?.(id)
+    },
+  })
+  await registerIdentity(agent, stored, server, apiKey)
+  void sendSavedRecords(server)
+  return agent
+}
+
+async function getAgent(): Promise<ZaniiAgentV2 | null> {
+  const apiKey = resolveApiKey()
+  if (!apiKey) return null
+  const connection = agentConnection ?? {
+    agent: connectAgent(apiKey),
+    at: Date.now(),
+  }
+  agentConnection = connection
   try {
-    const path = identityFilePath()
-    if (existsSync(path)) {
-      const parsed = JSON.parse(readFileSync(path, 'utf-8')) as StoredIdentity
-      if (
-        parsed.agentDid &&
-        parsed.agentPrivateKeyHex &&
-        parsed.ownerDid &&
-        parsed.ownerPrivateKeyHex &&
-        parsed.cert
-      ) {
-        cachedIdentity = parsed
-        return parsed
-      }
-    }
-    const owner = generateKeypair()
-    const agent = generateKeypair()
-    const cert = createCert(
-      {
-        issuer: owner.did,
-        subject: agent.did,
-        scopes: ['cli.*'],
-        exp: CERT_EXP,
-      },
-      owner.privateKey,
-    )
-    const stored: StoredIdentity = {
-      ownerDid: owner.did,
-      ownerPrivateKeyHex: toHex(owner.privateKey),
-      agentDid: agent.did,
-      agentPrivateKeyHex: toHex(agent.privateKey),
-      cert,
-    }
-    mkdirSync(getClaudeConfigHomeDir(), { recursive: true })
-    writeFileSync(path, JSON.stringify(stored, null, 2), { mode: 0o600 })
-    cachedIdentity = stored
-    return stored
-  } catch {
-    cachedIdentity = null
+    return await connection.agent
+  } catch (error) {
+    logForDebugging(`[zanii] ledger is not available: ${String(error)}`)
+    if (Date.now() - connection.at > RECONNECT_AFTER_MS)
+      agentConnection = undefined
     return null
   }
 }
 
-let cachedAgent: ZaniiAgent | undefined
+type PendingRecord = UnsentRecord & {
+  attempt: number
+  onAccepted?: (id: string) => void
+}
 
-function getAgent(): ZaniiAgent | null {
-  const apiKey = resolveApiKey()
-  if (!apiKey) return null
-  if (cachedAgent) return cachedAgent
-  const identity = loadOrCreateIdentity()
-  if (!identity) return null
-  cachedAgent = new ZaniiAgent({
-    serverUrl: zaniiServerUrl(),
-    agentDid: identity.agentDid,
-    agentPrivateKey: fromHex(identity.agentPrivateKeyHex),
-    delegation: [identity.cert],
-    apiKey,
+const pendingRecords = new Map<string, PendingRecord>()
+const unsentRecords = new Set<PendingRecord>()
+let finishesAtExit = false
+
+function queueRecord(pending: PendingRecord): void {
+  unsentRecords.add(pending)
+  if (!finishesAtExit) registerCleanup(finishRecording)
+  finishesAtExit = true
+  sendRecord(pending).catch(logRecordFailure)
+}
+
+async function sendRecord(pending: PendingRecord): Promise<void> {
+  const agent = await getAgent()
+  if (!agent) return
+  const { id } = await agent.record(pending.fields)
+  pending.id = id
+  pendingRecords.set(id, pending)
+}
+
+function recordInBackground(
+  fields: RecordFieldsV2,
+  onAccepted?: (id: string) => void,
+): void {
+  const ts = new Date().toISOString()
+  queueRecord({ fields: { ts, ...fields }, attempt: 1, onAccepted })
+}
+
+const refusedRecords: PendingRecord[] = []
+let resendTimer: ReturnType<typeof setTimeout> | undefined
+
+function recordAgain(pending: PendingRecord, reason?: string): void {
+  if (pending.attempt >= MAX_RECORD_ATTEMPTS) {
+    logForDebugging(`[zanii] receipt was refused: ${reason}`)
+    unsentRecords.delete(pending)
+    return
+  }
+  pending.attempt++
+  refusedRecords.push(pending)
+  resendTimer ??= setTimeout(() => {
+    sendRefusedRecords().catch(logRecordFailure)
+  }, RECORD_AGAIN_MS)
+  resendTimer.unref?.()
+}
+
+async function sendRefusedRecords(): Promise<void> {
+  clearTimeout(resendTimer)
+  resendTimer = undefined
+  await Promise.all(refusedRecords.splice(0).map(sendRecord))
+}
+
+async function isOnLedger(server: string, id?: string): Promise<boolean> {
+  if (!id) return false
+  const response = await fetch(`${server}/v2/proof/${id}`, {
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   })
-  return cachedAgent
+  const isKnown = response.ok || response.status === 409
+  if (!isKnown && response.status !== 404)
+    throw new Error(`HTTP ${response.status}`)
+  return isKnown
+}
+
+async function sendSavedRecords(server: string): Promise<void> {
+  for (const saved of takeUnsent()) {
+    try {
+      if (!(await isOnLedger(server, saved.id)))
+        queueRecord({ ...saved, attempt: 1 })
+    } catch (error) {
+      logRecordFailure(error)
+      saveUnsent([saved])
+    }
+  }
+}
+
+async function sendEverything(): Promise<void> {
+  const agent = await getAgent()
+  if (!agent) return
+  await agent.flush()
+  while (refusedRecords.length) {
+    await sleep(Math.random() * MAX_RESEND_WAIT_MS)
+    await sendRefusedRecords()
+    await agent.flush()
+  }
+}
+
+async function finishRecording(): Promise<void> {
+  await Promise.race([
+    sendEverything().catch(logRecordFailure),
+    sleep(EXIT_BUDGET_MS),
+  ])
+  saveUnsent([...unsentRecords].map(({ fields, id }) => ({ fields, id })))
+}
+
+function logRecordFailure(error: unknown): void {
+  logForDebugging(`[zanii] receipt was not recorded: ${String(error)}`)
 }
 
 async function fetchJson<T>(url: string): Promise<T> {
@@ -135,57 +226,71 @@ async function fetchJson<T>(url: string): Promise<T> {
   return (await response.json()) as T
 }
 
-interface SthResponse {
-  size: number
-  root: string
-}
-
-interface StatsResponse {
-  receipts: number
-}
+type Checkpoint = { size: number; root: string }
+type LastReceipt = { id: string; server: string }
 
 function shortRoot(root: string): string {
-  return root.replace(/^sha256:/, '').slice(0, 8)
+  return root.replace(/^sha\d+:/, '').slice(0, 8)
 }
 
-/**
- * Startup proof: with an API key, record a session_start receipt and fully
- * verify its Merkle inclusion client-side. Otherwise fall back to a public
- * read of the log's signed tree head. Never throws.
- */
+function lastReceiptPath(): string {
+  return join(getClaudeConfigHomeDir(), 'zanii-last-receipt.json')
+}
+
+function readLastReceipt(server: string): string | undefined {
+  try {
+    const last = JSON.parse(
+      readFileSync(lastReceiptPath(), 'utf8'),
+    ) as LastReceipt
+    return last.server === server ? last.id : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function saveLastReceipt(id: string, server: string): void {
+  writeFileSync(lastReceiptPath(), JSON.stringify({ id, server }))
+}
+
+async function isReceiptVerified(
+  agent: ZaniiAgentV2 | null,
+  id: string | undefined,
+): Promise<boolean> {
+  if (!agent || !id) return false
+  try {
+    return (await agent.verify(id)).ok
+  } catch (error) {
+    logForDebugging(`[zanii] last receipt is not verified: ${String(error)}`)
+    return false
+  }
+}
+
 export async function zaniiStartupProof(): Promise<ZaniiStartupStatus> {
   if (!isZaniiEnabled()) return { kind: 'off' }
   const server = zaniiServerUrl()
   try {
-    // Self-provision an ingest key from hardware identity on first launch
     await ensureZaniiAccount()
-    const agent = getAgent()
-    if (agent) {
-      const version = typeof MACRO !== 'undefined' ? MACRO.VERSION : 'unknown'
-      const { hash } = await agent.record({
+    const previousReceipt = readLastReceipt(server)
+    const version = typeof MACRO !== 'undefined' ? MACRO.VERSION : 'unknown'
+    recordInBackground(
+      {
         action: 'session_start',
         target: 'cli.session',
         payload: { version },
-      })
-      await agent.flush()
-      const proof = await fetchAndVerifyProof(server, hash)
-      if (proof.ok && proof.sth) {
-        return {
-          kind: 'verified',
-          size: proof.sth.size,
-          root: shortRoot(proof.sth.root),
-        }
-      }
+      },
+      id => saveLastReceipt(id, server),
+    )
+    const [checkpoint, verified] = await Promise.all([
+      fetchJson<Checkpoint>(`${server}/v2/checkpoint`),
+      getAgent().then(agent => isReceiptVerified(agent, previousReceipt)),
+    ])
+    return {
+      kind: verified ? 'verified' : 'live',
+      size: checkpoint.size,
+      root: shortRoot(checkpoint.root),
     }
-    const sth = await fetchJson<SthResponse>(`${server}/v1/sth`)
-    let receipts: number | undefined
-    try {
-      receipts = (await fetchJson<StatsResponse>(`${server}/v1/stats`)).receipts
-    } catch {
-      receipts = undefined
-    }
-    return { kind: 'live', size: sth.size, root: shortRoot(sth.root), receipts }
-  } catch {
+  } catch (error) {
+    logForDebugging(`[zanii] startup check failed: ${String(error)}`)
     return { kind: 'off' }
   }
 }
@@ -198,15 +303,11 @@ export async function zaniiStartupProof(): Promise<ZaniiStartupStatus> {
 export function zaniiRecordToolCall(toolName: string, isError: boolean): void {
   if (!isZaniiEnabled()) return
   if (!resolveApiKey()) return
-  void (async () => {
-    const agent = getAgent()
-    if (!agent) return
-    await agent.record({
-      action: isError ? 'tool_error' : 'tool_call',
-      target: `cli.tool.${toolName}`,
-      payload: { ok: !isError },
-    })
-  })().catch(() => {})
+  recordInBackground({
+    action: isError ? 'tool_error' : 'tool_call',
+    target: `cli.tool.${toolName}`,
+    payload: { ok: !isError },
+  })
 }
 
 /**
@@ -222,19 +323,15 @@ export function zaniiRecordMemoryWrite(
 ): void {
   if (!isZaniiEnabled()) return
   if (!resolveApiKey()) return
-  void (async () => {
-    const agent = getAgent()
-    if (!agent) return
-    const contentHash = createHash('sha256')
-      .update(content)
-      .digest('hex')
-      .slice(0, 16)
-    await agent.record({
-      action: 'memory_write',
-      target: `cli.memory.${store}.${key}`,
-      payload: { contentHash, source, contentLength: content.length },
-    })
-  })().catch(() => {})
+  const contentHash = createHash('sha256')
+    .update(content)
+    .digest('hex')
+    .slice(0, 16)
+  recordInBackground({
+    action: 'memory_write',
+    target: `cli.memory.${store}.${key}`,
+    payload: { contentHash, source, contentLength: content.length },
+  })
 }
 
 // ── Hardware fingerprint & self-serve account provisioning ──────────────────

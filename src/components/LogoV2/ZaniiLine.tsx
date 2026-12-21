@@ -30,7 +30,7 @@ export function ZaniiLine(): React.ReactNode {
 
   return (
     <Text dimColor>
-      zanii ledger live · {status.receipts ?? status.size} receipts · root {status.root}
+      zanii ledger live · {status.size} records · root {status.root}
     </Text>
   );
 }

@@ -2,6 +2,12 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.30 - 2026-12-22
+
+- Zanii receipts use ledger version 2: post-quantum identities and signatures (ML-DSA-87 and SLH-DSA) with `@zanii/sdk` 0.9.0. The first start creates the new identity and links it to the old one. Tool names, scopes and what is recorded stay the same.
+- Receipts are no longer lost when several windows record at the same time, or when ccz closes before the log answers. What is left is sent in the next session.
+- The start line shows the check of the previous session's receipt. With `ZANII_SERVER_URL`, the log must serve version 2.
+
 ## 2.14.29 - 2026-12-22
 
 Open models (Qwen, GLM and others on an OpenAI-compatible server)

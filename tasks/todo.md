@@ -508,3 +508,12 @@ Not checked live: a file conflict between real agents, the idle stop, a provider
 - [x] `ccz work <config>` starts without loading the rest of ccz: 172 MB to 80 MB idle, ready in 0.2 s instead of 1.1 s. With a proxy or own certificates it still uses the full start.
 - [x] The npm package leaves out the debug maps: 114 MB to 44 MB on disk.
 - [x] Long session check: 400 turns against a fake model server in `-p` mode, live data 112 MB to 131 MB, no leak found. The interactive screen was not part of this test.
+
+## 2026-12-22: ledger version 2 with post-quantum keys
+
+- [x] The zanii skill puts version 2 first, with code tested against a local log.
+- [x] ccz records on ledger version 2 with `@zanii/sdk` 0.9.0. The old identity is linked. Version 1 writes are planned to stop on 31 December.
+- [x] Checked with a local log: 16 rounds of three sessions ending together, 153 of 153 receipts, none twice.
+- [ ] Not checked: the first start against the production ledger.
+- [ ] Copies of the skill in the ledger project, v1_blue, Zanii Underwrite and zanii-ads still have the old text.
+- [ ] `@zanii/mcp-proxy` and `@zanii/gateway` need a release with version 2 support.

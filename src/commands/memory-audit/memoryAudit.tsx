@@ -3,6 +3,7 @@ import { Box, Text } from '@anthropic/ink';
 import type { LocalJSXCommandCall } from '../../types/command.js';
 import { isZaniiEnabled, zaniiStartupProof } from '../../utils/zaniiAgent.js';
 import { getClaudeConfigHomeDir } from '../../utils/envUtils.js';
+import { type StoredIdentity, identityPath } from '../../utils/zaniiIdentity.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -11,11 +12,6 @@ type AccountInfo = {
   api_key: string;
   hw_name: string;
   created_at: string;
-};
-
-type IdentityInfo = {
-  agentDid: string;
-  ownerDid: string;
 };
 
 function readJson<T>(path: string): T | null {
@@ -35,13 +31,13 @@ const call: LocalJSXCommandCall = async onDone => {
 
   const configHome = getClaudeConfigHomeDir();
   const account = readJson<AccountInfo>(join(configHome, 'zanii-account.json'));
-  const identity = readJson<IdentityInfo>(join(configHome, 'zanii-agent.json'));
+  const identity = readJson<StoredIdentity>(identityPath());
 
   const lines: string[] = ['Zanii Memory Audit', ''];
 
   if (identity) {
-    lines.push(`Agent DID:  ${identity.agentDid}`);
-    lines.push(`Owner DID:  ${identity.ownerDid}`);
+    lines.push(`Agent DID:  ${identity.certificate.subject}`);
+    lines.push(`Owner DID:  ${identity.certificate.issuer}`);
   } else {
     lines.push('Agent DID:  (not provisioned yet)');
   }
@@ -62,9 +58,6 @@ const call: LocalJSXCommandCall = async onDone => {
       lines.push(`Status:     verified (log size: ${status.size}, root: ${status.root})`);
     } else if (status.kind === 'live') {
       lines.push(`Status:     live (log size: ${status.size}, root: ${status.root})`);
-      if (status.receipts !== undefined) {
-        lines.push(`Receipts:   ${status.receipts}`);
-      }
     } else {
       lines.push('Status:     offline or disabled');
     }
