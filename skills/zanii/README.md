@@ -12,8 +12,9 @@ Progressive disclosure: `SKILL.md` (short, always considered) points to
 ```
 skills/zanii/
   SKILL.md                 # mental model, workflow, what-to-use-when table, the rules
-  reference/typescript.md  # @zanii/sdk (journals, paged export, errors) · core · runtime · mcp-proxy
-  reference/python.md      # zanii · zanii.aio · zanii.errors · zanii.sql_journal · runtime · mcp_proxy
+  reference/v2.md          # version 2, for all new code: setup, record, verify, rules, moving from version 1
+  reference/typescript.md  # version 1: @zanii/sdk (journals, paged export, errors) · core · runtime · mcp-proxy
+  reference/python.md      # version 1: zanii · zanii.aio · zanii.errors · zanii.sql_journal · runtime · mcp_proxy
   reference/api.md         # the ledger HTTP API (incl. revocations, paged export, read policies)
   reference/patterns.md    # patterns + gotchas models get wrong
   reference/ecosystem.md   # optional packages; Certify / Blackbox / Underwrite and this release
@@ -39,13 +40,10 @@ context (system prompt / tool docs) and load `reference/*.md` on demand.
 
 ## Keep it accurate
 
-The skill is written for the **published SDKs** released 2026-10-29: `@zanii/sdk` 0.6.0 or later
-(with `@zanii/core` ^0.5.6, `@zanii/runtime` 0.4.0, `@zanii/cli` 0.3.0) and `zanii` 0.27.0 or later
-— except the **Regulator Hub** modules, which need `zanii` **0.28.0** (same 2026-10-29 date), threat
-signatures (`zanii` 0.29.0) and role CVs (`zanii` 0.31.0), both 2026-11-01. Two opt-in additions from
-2026-12-06 need newer packages: post-quantum co-signatures (`@zanii/pq` 0.6.0, `@zanii/sdk` 0.7.0,
-`zanii` 0.41.0 for receipts; `@zanii/pq` 0.8.0, `@zanii/sdk` 0.8.0, `zanii` 0.43.0 for interactions and
-certificates) and Version 2 (`@zanii/core` 0.6.0, `@zanii/sdk` 0.9.0, `zanii` 0.44.0).
+The skill puts **version 2** first: `@zanii/sdk` 0.9.0, `@zanii/core` 0.6.0 and `zanii` 0.44.0, released 2026-12-06.
+Version 1 is still described for old records, and needs `@zanii/sdk` 0.6.0 or `zanii` 0.27.0 or later (single modules
+name their own minimum in `SKILL.md`). When `@zanii/mcp-proxy` or `@zanii/gateway` is released with version 2 support,
+remove them from the exceptions in `SKILL.md` and `reference/v2.md`.
 If the SDK API or the HTTP API changes, update `SKILL.md` and the matching `reference/*.md` in
 the same change: the whole value of a skill is that it's *correct*. Run each new snippet against a
 local log (the reference server or `services/log-server`), never the production ledger.

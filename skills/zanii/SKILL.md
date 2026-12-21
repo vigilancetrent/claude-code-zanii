@@ -1,7 +1,7 @@
 ---
 name: zanii
 description: >-
-  Build, instrument, or audit AI agents with Zanii: verifiable did:key identity,
+  Build, instrument, or audit AI agents with Zanii (version 2, post-quantum, for new code): verifiable identity,
   scoped delegation and revocation, signed hash-chained proof-of-action receipts,
   offline verification (including payload checks and paged exports), durable
   receipt journals, typed error codes, the deterministic runtime, and the MCP proxy. Use
@@ -18,29 +18,33 @@ anchored on-chain. Anyone can verify *who did what, under whose authority*,
 **offline, without trusting the server**. The ledger stores only a hash of each
 payload, so business data never leaves the caller's systems.
 
-Written for **`@zanii/sdk` 0.6.0 or later** (`@zanii/runtime` 0.4.0, `@zanii/cli` 0.3.0) and
-**`zanii` 0.27.0 or later** (PyPI), released 2026-10-29 — but the **Regulator Hub** modules
-below need **`zanii` 0.28.0**, so `pip install "zanii>=0.28"` if a task touches those; threat signatures in
-`zanii.status_feed` need **0.29.0**, and role CVs and league tables in `zanii.cv` need **0.31.0**. Install
-`npm i @zanii/sdk@^0.6.0` and `pip install "zanii>=0.27"`: under 0.x semver an existing `^0.5.x`
-range never picks up 0.6.
+## Use version 2 for new code
 
-Two later additions (2026-12-06) need newer packages, and both are opt-in:
-- **Post-quantum co-signatures** on version 1 records: `@zanii/pq` 0.6.0, `@zanii/sdk` 0.7.0 and
-  `zanii` 0.41.0 for receipts; `@zanii/pq` 0.8.0, `@zanii/sdk` 0.8.0 and `zanii` 0.43.0 for
-  interactions, delegation certificates and revocations. They work only against a log that has
-  them enabled. Recipes are in `reference/typescript.md` and `reference/python.md`.
-- **Version 2** (a separate, post-quantum native record format served at `/v2/...` beside
-  version 1): `@zanii/core` 0.6.0, `@zanii/sdk` 0.9.0, `zanii` 0.44.0. Read the Version 2
-  section of `reference/patterns.md` before writing any version 2 code.
-Everything else in this skill is version 1 and is unchanged by either.
+**Write every new integration in version 2.** Read `reference/v2.md` first: it has tested TypeScript and Python code,
+the rules, and how to move a version 1 agent. Version 2 is live at ledger.zanii.agency under `/v2/...`, uses the same API
+keys, and signs with post-quantum keys.
+
+- Install `npm i @zanii/sdk@^0.9.0 @zanii/core@^0.6.0` or `pip install "zanii>=0.44"`.
+- Import from `@zanii/sdk/v2` and `@zanii/core/v2`, or `zanii.v2`. The client is `ZaniiAgentV2`. The plain imports
+  `@zanii/sdk` and `zanii` are version 1.
+- In a project that already uses version 1, say so and suggest the move. Do not mix the two in one agent.
+- Use version 1 only for reading old records, for a log without version 2, or for an add-on whose published release does
+  not support version 2 yet (`@zanii/mcp-proxy` 0.2.5 and `@zanii/gateway` 0.1.4 do not).
+
+**The rest of this file and the other references describe version 1** unless a section says version 2. The ideas (scopes,
+salted payloads, human approval, what to record) are the same in both. The function names, ids and formats are not.
+
+Version 1 needs `@zanii/sdk` 0.6.0 or later, or `zanii` 0.27.0 or later. Some Python modules need a newer one: the
+Regulator Hub 0.28.0, threat signatures in `zanii.status_feed` 0.29.0, role CVs and league tables in `zanii.cv` 0.31.0.
+Under 0.x semver a `^0.6.0` range does not pick up 0.9, so raise it by hand. Post-quantum co-signatures on version 1
+records (`@zanii/pq` 0.8.0, `zanii` 0.43.0) are for agents that cannot move to version 2 yet.
 
 ## Which package to use
 
 | Need | npm | Python |
 |---|---|---|
 | Pure protocol + **verify** offline (no I/O) | `@zanii/core` | `zanii.core` |
-| **Instrument an agent** (identity, delegation, record, verify) — start here | `@zanii/sdk` | `zanii` |
+| **Instrument an agent** (identity, delegation, record, verify) — start here | `@zanii/sdk/v2` | `zanii.v2` |
 | **Deterministic rails** (propose→gate→record; enforce authority/status/human-gate) | `@zanii/runtime` | `zanii.runtime` |
 | **Receipt every MCP tool call**, zero agent changes — and, opt-in, the server's sampling/elicitation/roots requests back to the client | `@zanii/mcp-proxy` | `zanii.mcp_proxy` (`zanii[mcp]`) |
 | **Instrument framework tools** in one line (Vercel AI SDK / any Python tools) | `@zanii/ai` | `zanii.ai` |
@@ -133,7 +137,7 @@ stable core is `@zanii/{core,sdk,runtime,mcp-proxy}` + `zanii` (PyPI), and the r
 add-ons (npm packages, and Python modules inside `zanii` with extras like `zanii[langchain]`).
 Server: `https://ledger.zanii.agency` (supports paged exports, `GET /v1/export/{did}?limit=&offset=&size=`).
 
-## What to use when (0.6.0 / 0.27.0)
+## What to use when (version 1)
 
 | Task | TypeScript (`@zanii/sdk`) | Python (`zanii`) |
 |---|---|---|
@@ -154,7 +158,9 @@ Server: `https://ledger.zanii.agency` (supports paged exports, `GET /v1/export/{
 
 Recipes: `reference/typescript.md`, `reference/python.md`; patterns: `reference/patterns.md`.
 
-## The core workflow (memorize this)
+## The core workflow in version 1
+
+For new code use the version 2 workflow in `reference/v2.md`.
 
 1. **Identity**: `generateKeypair()` → an Ed25519 `did:key`. The DID *is* the public key (no lookup to verify).
 2. **Delegation**: the owner signs a scoped, expiring cert granting the agent authority (revocable on the log).
@@ -241,8 +247,10 @@ assert fetch_and_verify_proof("https://ledger.zanii.agency", h,
 
 ## Load these references when the task needs depth
 
+- `reference/v2.md`: version 2, for all new code. Setup, recording, verifying, rules and moving from version 1.
+
 - `reference/typescript.md`: full TS: SDK, revocation, payload checks, journals, paged export, errors, runtime, MCP proxy, A2A.
 - `reference/python.md`: full Python equivalents (incl. `zanii.aio`, `zanii.errors`, `zanii.sql_journal`, `zanii.runtime`, `zanii.mcp_proxy`).
 - `reference/api.md`: the ledger HTTP API (accounts, keys, webhooks, proofs, revocations, paged export, read policies).
-- `reference/patterns.md`: common patterns (scope exit, journal ownership, paged verification, retries), the mistakes models make, post-quantum co-signature ordering, and Version 2.
+- `reference/patterns.md`: common patterns (scope exit, journal ownership, paged verification, retries), the mistakes models make, post-quantum co-signature ordering, and more version 2 notes.
 - `reference/ecosystem.md`: how Certify, Blackbox and Underwrite relate to this release, and the optional packages (all published): `@zanii/{ai,webhooks,testing,monitor,react}`, the ten standalone (`cli,gateway,compliance,kms,witness,policy,otel,payments,embed,connectors`), the framework/privacy set (`langchain,openai-agents,retention,redact` + `zanii.crewai`), the standards-landing set (`a2a-directory,x402,erc8004`), the UAE-compliance set (`consent,admissibility,fta,walls`), `memory` (provable hash-chained agent memory), and the trust-boundary set (`kya,attest,swarm`; swarm has the on-ledger authority layer for `POST /v1/swarm`).

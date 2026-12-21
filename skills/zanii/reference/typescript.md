@@ -1,4 +1,6 @@
-# Zanii: TypeScript reference
+# Zanii: TypeScript reference (version 1)
+
+For new code use version 2: `reference/v2.md`.
 
 Packages (npm): `@zanii/sdk` **0.6.0 or later** (with `@zanii/core` ^0.5.6), `@zanii/runtime` 0.4.0,
 `@zanii/mcp-proxy` 0.2.5. Install: `npm i @zanii/sdk@^0.6.0` (under 0.x semver `^0.5.4` does NOT pick up 0.6).

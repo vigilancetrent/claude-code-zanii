@@ -1,4 +1,6 @@
-# Zanii: Python reference
+# Zanii: Python reference (version 1)
+
+For new code use version 2: `reference/v2.md`.
 
 Package (PyPI): `zanii` **0.27.0 or later** (`pip install "zanii>=0.27"`; Python 3.10+; `zanii.__version__`
 reports the installed version). The Regulator Hub submodules - `zanii.regulator`,
