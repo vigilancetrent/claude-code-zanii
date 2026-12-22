@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>ccz in Chrome</title>
+    <style>
+      body { font: 15px/1.5 system-ui, sans-serif; max-width: 560px; margin: 32px auto; padding: 0 16px; color: #1f1d1a; }
+      h1 { font-size: 20px; margin: 0 0 8px; }
+      label { display: block; font-weight: 600; margin: 24px 0 8px; }
+      textarea { width: 100%; min-height: 140px; padding: 8px; font: 14px/1.4 ui-monospace, monospace; box-sizing: border-box; }
+      button { margin-top: 12px; min-height: 44px; padding: 0 20px; font: inherit; background: #d77757; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
+      button:focus-visible, textarea:focus-visible { outline: 3px solid #5769f7; outline-offset: 2px; }
+      p { margin: 8px 0; }
+      #saved { margin-left: 12px; color: #2e6b3a; }
+    </style>
+  </head>
+  <body>
+    <h1>ccz in Chrome</h1>
+    <p>ccz works only in tabs inside the orange "ccz" tab group. It cannot open browser settings pages, local files or the Chrome Web Store.</p>
+    <label for="blocked">Sites ccz must never open (one per line)</label>
+    <textarea id="blocked" placeholder="mybank.com"></textarea>
+    <p>A line blocks that site and everything under it, so mybank.com also blocks login.mybank.com.</p>
+    <button id="save" type="button">Save</button><span id="saved" role="status"></span>
+    <script src="options.js"></script>
+  </body>
+</html>

@@ -128,6 +128,17 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (args[0] === 'chrome-extension') {
+    const { distRoot } = await import('../utils/distRoot.js');
+    const { basename, dirname, join } = await import('path');
+    const packageRoot = basename(distRoot) === 'dist' ? dirname(distRoot) : distRoot;
+    console.log(join(packageRoot, 'chrome-extension'));
+    console.log(
+      'Load it once in Chrome: open chrome://extensions, turn on Developer mode, click "Load unpacked" and choose that folder. Then start ccz --chrome.',
+    );
+    return;
+  }
+
   if (args[0] === 'work') {
     const { needsNetworkSetup, parseWorkerStart, readSettingsEnv } = await import('../cli/directWorkerStart.js');
     const start = parseWorkerStart(args);

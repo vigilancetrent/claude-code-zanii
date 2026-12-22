@@ -1,4 +1,4 @@
-import { readdirSync } from 'fs'
+import { existsSync, readdirSync } from 'fs'
 import { stat } from 'fs/promises'
 import { homedir, platform, tmpdir, userInfo } from 'os'
 import { join } from 'path'
@@ -472,7 +472,7 @@ export async function openInChrome(url: string): Promise<boolean> {
  * Get the socket directory path (Unix only)
  */
 export function getSocketDir(): string {
-  return `/tmp/claude-mcp-browser-bridge-${getUsername()}`
+  return `/tmp/${bridgeName()}`
 }
 
 /**
@@ -512,7 +512,7 @@ export function getAllSocketPaths(): string[] {
   }
 
   // Legacy fallback paths
-  const legacyName = `claude-mcp-browser-bridge-${getUsername()}`
+  const legacyName = bridgeName()
   const legacyTmpdir = join(tmpdir(), legacyName)
   const legacyTmp = `/tmp/${legacyName}`
 
@@ -528,7 +528,47 @@ export function getAllSocketPaths(): string[] {
 
 function getSocketName(): string {
   // NOTE: This must match the one used in the Claude in Chrome MCP
-  return `claude-mcp-browser-bridge-${getUsername()}`
+  return bridgeName()
+}
+
+export const CCZ_EXTENSION_ID = 'nbeaolfmjgaomjlgfhjlngpajaofifkd'
+const OWN_EXTENSION_ENV = 'CCZ_OWN_BROWSER_EXTENSION'
+
+export function useOwnExtensionSockets(): void {
+  process.env[OWN_EXTENSION_ENV] = '1'
+}
+
+export function isUsingOwnExtension(): boolean {
+  return process.env[OWN_EXTENSION_ENV] === '1'
+}
+
+function ownBridgeName(): string {
+  return `ccz-browser-bridge-${getUsername()}`
+}
+
+function bridgeName(): string {
+  return isUsingOwnExtension()
+    ? ownBridgeName()
+    : `claude-mcp-browser-bridge-${getUsername()}`
+}
+
+export function isOwnExtensionConnected(): boolean {
+  try {
+    if (platform() === 'win32')
+      return existsSync(`\\\\.\\pipe\\${ownBridgeName()}`)
+    return readdirSync(`/tmp/${ownBridgeName()}`).some(file =>
+      file.endsWith('.sock'),
+    )
+  } catch {
+    return false
+  }
+}
+
+export function pickOwnExtension(): boolean {
+  const wanted = process.env.CCZ_BROWSER_EXTENSION
+  if (wanted === 'ccz') return true
+  if (wanted === 'claude') return false
+  return isOwnExtensionConnected()
 }
 
 function getUsername(): string {

@@ -22,7 +22,13 @@ import { enableConfigs, getGlobalConfig, saveGlobalConfig } from '../config.js'
 import { logForDebugging } from '../debug.js'
 import { getClaudeConfigHomeDir, isEnvTruthy } from '../envUtils.js'
 import { sideQuery } from '../sideQuery.js'
-import { getAllSocketPaths, getSecureSocketPath } from './common.js'
+import {
+  getAllSocketPaths,
+  getSecureSocketPath,
+  isUsingOwnExtension,
+  pickOwnExtension,
+  useOwnExtensionSockets,
+} from './common.js'
 
 const EXTENSION_DOWNLOAD_URL = 'https://claude.ai/chrome'
 const BUG_REPORT_URL =
@@ -53,6 +59,7 @@ function isPermissionMode(raw: string): raw is PermissionMode {
  */
 function getChromeBridgeUrl(): string | undefined {
   const bridgeEnabled =
+    !isUsingOwnExtension() &&
     process.env.CCZ_CHROME_BRIDGE !== '0' &&
     (process.env.USER_TYPE === 'ant' ||
       getFeatureValue_CACHED_MAY_BE_STALE('tengu_copper_bridge', false) ||
@@ -91,6 +98,7 @@ export function createChromeContext(
   env?: Record<string, string>,
 ): ClaudeForChromeContext {
   const logger = new DebugLogger()
+  if (pickOwnExtension()) useOwnExtensionSockets()
   const chromeBridgeUrl = getChromeBridgeUrl()
   logger.info(`Bridge URL: ${chromeBridgeUrl ?? 'none (using native socket)'}`)
   const rawPermissionMode =

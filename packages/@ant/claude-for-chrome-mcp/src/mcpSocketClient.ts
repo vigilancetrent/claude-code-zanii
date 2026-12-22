@@ -424,7 +424,9 @@ class McpSocketClient {
       // (not /tmp itself, which has mode 1777 for legacy single-socket paths)
       const dirPath = dirname(socketPath)
       const dirBasename = dirPath.split('/').pop() || ''
-      const isSocketDir = dirBasename.startsWith('claude-mcp-browser-bridge-')
+      const isSocketDir =
+        dirBasename.startsWith('claude-mcp-browser-bridge-') ||
+        dirBasename.startsWith('ccz-browser-bridge-')
       if (isSocketDir) {
         try {
           const dirStats = await fsPromises.stat(dirPath)
