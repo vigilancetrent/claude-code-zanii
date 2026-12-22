@@ -2,6 +2,10 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.31 - 2026-12-22
+
+- The short start screen now shows the Zanii line too. Before, ccz only checked the ledger and recorded the session start when it showed the full logo, which is only after an update or during onboarding.
+
 ## 2.14.30 - 2026-12-22
 
 - Zanii receipts use ledger version 2: post-quantum identities and signatures (ML-DSA-87 and SLH-DSA) with `@zanii/sdk` 0.9.0. The first start creates the new identity and links it to the old one. Tool names, scopes and what is recorded stay the same.

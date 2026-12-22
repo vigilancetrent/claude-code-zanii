@@ -17,6 +17,7 @@ import {
   OverageCreditUpsell,
   useShowOverageCreditUpsell,
 } from './OverageCreditUpsell.js';
+import { ZaniiLine } from './ZaniiLine.js';
 
 export function CondensedLogo(): ReactNode {
   const { columns } = useTerminalSize();
@@ -91,6 +92,7 @@ export function CondensedLogo(): ReactNode {
             </Text>
           )}
           <Text dimColor>{agentName ? `@${agentName} · ${truncatedCwd}` : truncatedCwd}</Text>
+          <ZaniiLine />
           {showGuestPassesUpsell && <GuestPassesUpsell />}
           {!showGuestPassesUpsell && showOverageCreditUpsell && <OverageCreditUpsell maxWidth={textWidth} twoLine />}
         </Box>
