@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { parseChord, pressKeys } from '../keys.js'
+import { parseChord, pressKeys } from '../../chrome-extension/keys.js'
 
 describe('key names', () => {
   test('a chord becomes a key with modifier bits', () => {

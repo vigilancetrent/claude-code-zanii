@@ -12,6 +12,9 @@ const MAX_SCRIPT_RESULT_CHARS = 20_000
 const MAX_WAIT_SECONDS = 30
 const NAVIGATION_TIMEOUT_MS = 30_000
 const SCREENSHOT_QUALITY = 60
+const MAX_SCREENSHOT_WIDTH = 1568
+const WINDOW_WIDTH = 1366
+const WINDOW_HEIGHT = 900
 const SCROLL_STEP_PX = 100
 const BLOCKED_SCHEMES =
   /^(chrome|chrome-extension|edge|brave|devtools|file|view-source|javascript|data):/i
@@ -99,19 +102,30 @@ async function groupTabs() {
 }
 
 async function createGroupTab() {
-  const tab = await chrome.tabs.create({ url: 'about:blank', active: true })
   const existing = await groupId()
+  if (existing !== undefined) {
+    const { windowId } = await chrome.tabGroups.get(existing)
+    const tab = await chrome.tabs.create({
+      url: 'about:blank',
+      active: true,
+      windowId,
+    })
+    await chrome.tabs.group({ tabIds: [tab.id], groupId: existing })
+    return tab
+  }
+  const createdWindow = await chrome.windows.create({
+    url: 'about:blank',
+    width: WINDOW_WIDTH,
+    height: WINDOW_HEIGHT,
+    focused: true,
+  })
+  const tab = createdWindow.tabs[0]
   const id = await chrome.tabs.group({
     tabIds: [tab.id],
-    ...(existing === undefined ? {} : { groupId: existing }),
+    createProperties: { windowId: createdWindow.id },
   })
-  if (existing === undefined) {
-    await chrome.tabGroups.update(id, {
-      title: GROUP_TITLE,
-      color: GROUP_COLOR,
-    })
-    await chrome.storage.session.set({ cczGroupId: id })
-  }
+  await chrome.tabGroups.update(id, { title: GROUP_TITLE, color: GROUP_COLOR })
+  await chrome.storage.session.set({ cczGroupId: id })
   return tab
 }
 
@@ -250,24 +264,34 @@ async function navigate({ tabId, url }) {
 async function viewport(tabId) {
   const { result } = await cdp(tabId, 'Runtime.evaluate', {
     expression:
-      'JSON.stringify({width: innerWidth, height: innerHeight, ratio: devicePixelRatio})',
+      'JSON.stringify({width: innerWidth, height: innerHeight, ratio: devicePixelRatio, scrollX, scrollY})',
     returnByValue: true,
   })
-  return JSON.parse(result.value)
+  const size = JSON.parse(result.value)
+  if (!size.width || !size.height)
+    throw new Error(
+      'The tab has no visible area yet. Wait a second and try again.',
+    )
+  return { ...size, scale: Math.min(1, MAX_SCREENSHOT_WIDTH / size.width) }
+}
+
+function toPagePixels(values, scale) {
+  return Array.isArray(values) ? values.map(value => value / scale) : values
 }
 
 async function screenshot(tabId, region) {
-  const { width, height, ratio } = await viewport(tabId)
+  const { width, height, ratio, scale, scrollX, scrollY } =
+    await viewport(tabId)
   const [x0, y0, x1, y1] = region ?? [0, 0, width, height]
   const { data } = await cdp(tabId, 'Page.captureScreenshot', {
     format: 'jpeg',
     quality: SCREENSHOT_QUALITY,
     clip: {
-      x: x0,
-      y: y0,
+      x: x0 + scrollX,
+      y: y0 + scrollY,
       width: x1 - x0,
       height: y1 - y0,
-      scale: region ? 1 : 1 / ratio,
+      scale: region ? 1 : scale / ratio,
     },
   })
   return {
@@ -275,8 +299,8 @@ async function screenshot(tabId, region) {
       {
         type: 'text',
         text: region
-          ? `Zoomed region ${region.join(', ')}`
-          : `Screenshot ${width}x${height}. Image pixels are click coordinates.`,
+          ? 'Zoomed region, shown larger than in the screenshot.'
+          : `Screenshot ${Math.round(width * scale)}x${Math.round(height * scale)}. Image pixels are click coordinates.`,
       },
       {
         type: 'image',
@@ -307,9 +331,7 @@ async function click(tabId, args, button, clickCount) {
     await mouse(tabId, 'mousePressed', x, y, { button, clickCount: count })
     await mouse(tabId, 'mouseReleased', x, y, { button, clickCount: count })
   }
-  return text(
-    `Clicked at (${Math.round(x)}, ${Math.round(y)}).${note ? ` ${note}` : ''}`,
-  )
+  return text(`Clicked.${note ? ` ${note}` : ''}`)
 }
 
 async function drag(tabId, { start_coordinate: start, coordinate: end }) {
@@ -343,9 +365,16 @@ async function scroll(tabId, args) {
   return text(`Scrolled ${args.scroll_direction ?? 'down'}.`)
 }
 
-async function computer(args) {
-  const { tabId, action } = args
+async function computer(modelArgs) {
+  const { tabId, action } = modelArgs
   await requireTab(tabId)
+  const { scale } = await viewport(tabId)
+  const args = {
+    ...modelArgs,
+    coordinate: toPagePixels(modelArgs.coordinate, scale),
+    start_coordinate: toPagePixels(modelArgs.start_coordinate, scale),
+    region: toPagePixels(modelArgs.region, scale),
+  }
   switch (action) {
     case 'screenshot':
       return screenshot(tabId)

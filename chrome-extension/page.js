@@ -55,6 +55,8 @@ export function pageAgent(command, payload) {
   }
   const MAX_NAME_CHARS = 100
   const MAX_FIND_RESULTS = 20
+  const MAX_SCREENSHOT_WIDTH = 1568
+  const screenshotScale = Math.min(1, MAX_SCREENSHOT_WIDTH / innerWidth)
 
   const registry = (window.__cczRefs ??= {
     byRef: new Map(),
@@ -176,7 +178,7 @@ export function pageAgent(command, payload) {
       throw new Error(
         `The page tree is ${body.length} characters, over the limit of ${maxChars}. Use filter "interactive", a smaller depth, or ref_id to read one part.`,
       )
-    return `${body || 'No matching elements.'}\n\nViewport: ${innerWidth}x${innerHeight}`
+    return `${body || 'No matching elements.'}\n\nViewport: ${Math.round(innerWidth * screenshotScale)}x${Math.round(innerHeight * screenshotScale)}`
   }
 
   function find(query) {
@@ -198,7 +200,7 @@ export function pageAgent(command, payload) {
         box.right < 0 ||
         box.left > innerWidth
       matches.push(
-        `${lineOf(element, isInteractive)} at (${Math.round(box.left + box.width / 2)}, ${Math.round(box.top + box.height / 2)})${isOffscreen ? ' [OFF-VIEWPORT]' : ''}`,
+        `${lineOf(element, isInteractive)} at (${Math.round((box.left + box.width / 2) * screenshotScale)}, ${Math.round((box.top + box.height / 2) * screenshotScale)})${isOffscreen ? ' [OFF-VIEWPORT]' : ''}`,
       )
     }
     if (matches.length === 0)

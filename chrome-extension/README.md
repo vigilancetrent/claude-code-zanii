@@ -13,7 +13,7 @@ The extension ID is always `nbeaolfmjgaomjlgfhjlngpajaofifkd`, so there is nothi
 
 ## What it can do
 
-ccz works only in tabs inside the orange "ccz" tab group. It can open pages, read them, find elements, fill forms, click, type, scroll, take screenshots, run JavaScript, and read the console and network log. Chrome shows a "debugging this browser" bar while ccz is attached to a tab.
+ccz opens its own browser window and works only in tabs inside the orange "ccz" tab group there. It can open pages, read them, find elements, fill forms, click, type, scroll, take screenshots, run JavaScript, and read the console and network log. Chrome shows a "debugging this browser" bar while ccz is attached to a tab.
 
 It cannot open browser settings pages, local files or the Chrome Web Store. Add sites it must never open on the extension's options page.
 
@@ -28,4 +28,4 @@ Not supported: GIF recording, shortcuts and image upload.
 | `keys.js` | Turns key names such as `ctrl+a` into key events |
 | `options.html`, `options.js` | The block list |
 
-Tests: `bun test chrome-extension`.
+Tests: `bun test tests/chrome-extension`.

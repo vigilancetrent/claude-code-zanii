@@ -164,6 +164,33 @@ describe('ExecuteTool', () => {
     })
   })
 
+  test('a screenshot from the target tool reaches the model as an image', async () => {
+    const image = {
+      type: 'image',
+      source: { type: 'base64', media_type: 'image/jpeg', data: 'abc' },
+    }
+    const shot = [{ type: 'text', text: 'Screenshot' }, image] as never[]
+    const ctx = makeContext([makeMockTool('TestTool', shot)])
+    const result = await ExecuteTool.call(
+      { tool_name: 'TestTool', params: {} },
+      ctx,
+      async () => ({ behavior: 'allow' as const }),
+      {} as never,
+      undefined,
+    )
+    const block = ExecuteTool.mapToolResultToToolResultBlockParam(
+      result.data as never,
+      'id-1',
+    )
+    expect(block.content).toEqual(shot)
+
+    const textOnly = ExecuteTool.mapToolResultToToolResultBlockParam(
+      { result: 'done', tool_name: 'T' },
+      'id-2',
+    )
+    expect(textOnly.content).toBe('{"result":"done","tool_name":"T"}')
+  })
+
   test('returns error when tool not found', async () => {
     const ctx = makeContext([])
 

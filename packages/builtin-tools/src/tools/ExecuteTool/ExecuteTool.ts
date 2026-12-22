@@ -1,4 +1,5 @@
 import { z } from 'zod/v4'
+import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import {
   buildTool,
   findToolByName,
@@ -37,10 +38,32 @@ type InputSchema = ReturnType<typeof inputSchema>
 export const outputSchema = lazySchema(() =>
   z.object({
     result: z.unknown(),
+    blocks: z.unknown().optional(),
     tool_name: z.string(),
   }),
 )
 type OutputSchema = ReturnType<typeof outputSchema>
+type ToolResultBlocks = Exclude<
+  ToolResultBlockParam['content'],
+  string | undefined
+>
+
+function contentBlocksOf(
+  tool: Tools[number],
+  data: unknown,
+): ToolResultBlocks | undefined {
+  try {
+    const { content } = tool.mapToolResultToToolResultBlockParam(
+      data as never,
+      '',
+    )
+    const hasImage =
+      Array.isArray(content) && content.some(block => block.type === 'image')
+    return hasImage ? content : undefined
+  } catch {
+    return undefined
+  }
+}
 
 export type Output = z.infer<OutputSchema>
 
@@ -209,11 +232,13 @@ export const ExecuteTool = buildTool({
       onProgress,
     )
 
+    const blocks = contentBlocksOf(targetTool, targetResult.data)
     return {
       ...targetResult,
       data: {
         result: targetResult.data,
         tool_name: input.tool_name,
+        ...(blocks && { blocks }),
       },
     }
   },
@@ -281,10 +306,12 @@ export const ExecuteTool = buildTool({
     return 'ExecuteExtraTool'
   },
   mapToolResultToToolResultBlockParam(content, toolUseID) {
+    const { blocks, ...textResult } = content
     return {
       tool_use_id: toolUseID,
       type: 'tool_result',
-      content: JSON.stringify(content),
+      content:
+        (blocks as ToolResultBlocks | undefined) ?? JSON.stringify(textResult),
     }
   },
   // Output shape: { result: <inner tool output>, tool_name: string }.
