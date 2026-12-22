@@ -114,6 +114,7 @@ export interface ClaudeForChromeContext {
   // When provided, a socket pool connects to all sockets and routes by tab ID.
   getSocketPaths?: () => string[]
   clientTypeId: string // "desktop" | "claude-code"
+  siteNotesDir?: string
   onToolCallDisconnected: () => string
   onAuthenticationError: () => void
   isDisabled?: () => boolean

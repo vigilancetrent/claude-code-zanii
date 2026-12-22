@@ -9,6 +9,11 @@ Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 - The worker passes a model and effort level to its jobs: set `"model"` and `"effort"` in the worker config.
 - Worker jobs are told to check their work before reporting, and are given the project check command when `test_commands` has one.
 - The main agent is told to put four things in every sub-agent brief: goal, context, when it is done, and what to send back.
+- Browser work in Chrome needs fewer round trips: the new `browser_batch` tool runs up to 20 browser actions in one call and stops at the first one that fails.
+- ccz remembers what it learned about a website. `site_notes_save` stores short notes per site in `~/.zaniicode/browser-notes`, and they come back when the agent opens that site again.
+- Reading a page costs less: `read_page` returns interactive elements only and at most 20,000 characters unless asked for more. The agent is told to click by element reference and to take a screenshot only when it needs to see the page.
+- When the connection to the browser drops during an action, the agent is told the action may already have run, so it checks before repeating it.
+- Chrome control works with any model and provider. It no longer needs a claude.ai subscription in ccz. The Chrome extension itself still asks for its own sign-in.
 
 ## 2.14.32 - 2026-12-22
 

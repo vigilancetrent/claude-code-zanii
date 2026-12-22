@@ -119,7 +119,7 @@ function ClaudeInChromeMenu({
     },
   );
 
-  const isDisabled = isWSL || ((process.env.USER_TYPE as string) !== 'ant' && !isClaudeAISubscriber);
+  const isDisabled = isWSL;
 
   return (
     <Dialog title="Claude in Chrome (Beta)" onCancel={() => onDone()} color="chromeYellow">
@@ -131,10 +131,6 @@ function ClaudeInChromeMenu({
         </Text>
 
         {isWSL && <Text color="error">Claude in Chrome is not supported in WSL at this time.</Text>}
-
-        {(process.env.USER_TYPE as string) !== 'ant' && !isClaudeAISubscriber && (
-          <Text color="error">Claude in Chrome requires a claude.ai subscription.</Text>
-        )}
 
         {!isDisabled && (
           <>

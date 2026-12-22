@@ -1,6 +1,13 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 
+import { runBatch } from './batch.js'
 import { SocketConnectionError } from './mcpSocketClient.js'
+import {
+  notesReminder,
+  readSiteNotes,
+  saveSiteNotes,
+  siteOf,
+} from './siteNotes.js'
 import type {
   ClaudeForChromeContext,
   PermissionMode,
@@ -26,6 +33,23 @@ export const handleToolCall = async (
     return handleSwitchBrowser(context, socketClient)
   }
 
+  if (name === 'browser_batch') {
+    return runBatch(args.actions, (stepName, stepArgs) =>
+      handleToolCall(
+        context,
+        socketClient,
+        stepName,
+        stepArgs,
+        permissionOverrides,
+      ),
+    )
+  }
+
+  if (name === 'site_notes_save') {
+    return handleSaveSiteNotes(context, args)
+  }
+
+  let wasSent = false
   try {
     const isConnected = await socketClient.ensureConnected()
 
@@ -34,13 +58,15 @@ export const handleToolCall = async (
     )
 
     if (isConnected) {
-      return await handleToolCallConnected(
+      wasSent = true
+      const result = await handleToolCallConnected(
         context,
         socketClient,
         name,
-        args,
+        withCheaperReadDefaults(name, args),
         permissionOverrides,
       )
+      return withSiteNotes(context, name, args, result)
     }
 
     return handleToolCallDisconnected(context)
@@ -49,6 +75,18 @@ export const handleToolCall = async (
       `[${context.serverName}] Error calling tool:`,
       toLoggerDetail(error),
     )
+
+    if (wasSent) {
+      return {
+        content: [
+          {
+            type: 'text',
+            text: `The connection to the browser dropped while ${name} was running. The action may already have run. Check the page before you repeat it.`,
+          },
+        ],
+        isError: true,
+      }
+    }
 
     if (error instanceof SocketConnectionError) {
       return handleToolCallDisconnected(context)
@@ -59,6 +97,66 @@ export const handleToolCall = async (
         {
           type: 'text',
           text: `Error calling tool, please try again. : ${error instanceof Error ? error.message : String(error)}`,
+        },
+      ],
+      isError: true,
+    }
+  }
+}
+
+const DEFAULT_READ_PAGE_CHARS = 20_000
+
+export function withCheaperReadDefaults(
+  name: string,
+  args: Record<string, unknown>,
+): Record<string, unknown> {
+  if (name !== 'read_page') return args
+  return {
+    ...args,
+    filter: args.filter ?? (args.ref_id ? 'all' : 'interactive'),
+    max_chars: args.max_chars ?? DEFAULT_READ_PAGE_CHARS,
+  }
+}
+
+function withSiteNotes(
+  context: ClaudeForChromeContext,
+  name: string,
+  args: Record<string, unknown>,
+  result: CallToolResult,
+): CallToolResult {
+  if (name !== 'navigate' || result.isError || !context.siteNotesDir)
+    return result
+  const url = String(args.url ?? '')
+  const site = siteOf(url)
+  const notes = readSiteNotes(context.siteNotesDir, url)
+  if (!site || !notes) return result
+  return {
+    ...result,
+    content: [
+      ...result.content,
+      { type: 'text', text: notesReminder(site, notes) },
+    ],
+  }
+}
+
+function handleSaveSiteNotes(
+  context: ClaudeForChromeContext,
+  args: Record<string, unknown>,
+): CallToolResult {
+  try {
+    if (!context.siteNotesDir) throw new Error('site notes are not set up')
+    const site = saveSiteNotes(
+      context.siteNotesDir,
+      String(args.url ?? ''),
+      String(args.notes ?? ''),
+    )
+    return { content: [{ type: 'text', text: `Saved notes for ${site}.` }] }
+  } catch (error) {
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Notes were not saved: ${error instanceof Error ? error.message : String(error)}`,
         },
       ],
       isError: true,
