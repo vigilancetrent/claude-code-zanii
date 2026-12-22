@@ -13,6 +13,7 @@ Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 - ccz remembers what it learned about a website. `site_notes_save` stores short notes per site in `~/.zaniicode/browser-notes`, and they come back when the agent opens that site again.
 - Reading a page costs less: `read_page` returns interactive elements only and at most 20,000 characters unless asked for more. The agent is told to click by element reference and to take a screenshot only when it needs to see the page.
 - When the connection to the browser drops during an action, the agent is told the action may already have run, so it checks before repeating it.
+- When the extension is connected in several browsers on your account, ccz uses the one on this computer without asking, if there is exactly one. This needs a claude.ai login saved in ccz. Set `CCZ_CHROME_BRIDGE=0` to go back to the local connection only.
 - Chrome control works with any model and provider. It no longer needs a claude.ai subscription in ccz. The Chrome extension itself still asks for its own sign-in.
 
 ## 2.14.32 - 2026-12-22

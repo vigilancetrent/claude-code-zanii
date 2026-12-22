@@ -34,14 +34,17 @@ export const handleToolCall = async (
   }
 
   if (name === 'browser_batch') {
-    return runBatch(args.actions, (stepName, stepArgs) =>
-      handleToolCall(
-        context,
-        socketClient,
-        stepName,
-        stepArgs,
-        permissionOverrides,
-      ),
+    return runBatch(
+      args.actions,
+      (stepName, stepArgs) =>
+        handleToolCall(
+          context,
+          socketClient,
+          stepName,
+          stepArgs,
+          permissionOverrides,
+        ),
+      args.tabId,
     )
   }
 

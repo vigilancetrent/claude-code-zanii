@@ -57,6 +57,27 @@ describe('browser batch', () => {
     ])
   })
 
+  test('accepts the shapes models send and fills in the tab', async () => {
+    const calls: [string, Record<string, unknown>][] = []
+    await runBatch(
+      [
+        { tool: 'navigate', params: { url: 'a' } },
+        { name: 'find', query: 'login' },
+        { name: 'read_page', arguments: { tabId: 9 } },
+      ],
+      async (name, args) => {
+        calls.push([name, args])
+        return ok('done')
+      },
+      7,
+    )
+    expect(calls).toEqual([
+      ['navigate', { url: 'a', tabId: 7 }],
+      ['find', { query: 'login', tabId: 7 }],
+      ['read_page', { tabId: 9 }],
+    ])
+  })
+
   test('refuses nested batches, permission changes and oversized lists', async () => {
     const never = async () => ok('ran')
     const nested = [{ name: 'browser_batch', arguments: {} }]

@@ -550,10 +550,15 @@ export const BROWSER_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
+        tabId: {
+          type: 'number',
+          description:
+            'Optional. The tab for every action that does not name its own tabId.',
+        },
         actions: {
           type: 'array',
           description:
-            'The actions, at most 20. Each is another tool of this server with its usual arguments.',
+            'The actions, at most 20. Each is another tool of this server with its usual arguments, for example [{"name": "navigate", "arguments": {"url": "https://example.com"}}, {"name": "read_page", "arguments": {}}].',
           items: {
             type: 'object',
             properties: {

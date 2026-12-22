@@ -346,6 +346,17 @@ export class BridgeClient implements SocketClient {
       }
     }
 
+    const onThisPlatform = extensions.filter(ext => this.isLocalExtension(ext))
+    if (onThisPlatform.length === 1) {
+      const local = onThisPlatform[0]!
+      logger.info(
+        `[${serverName}] ${extensions.length} browsers connected, using the only one on ${localPlatformLabel()}`,
+      )
+      this.selectExtension(local.deviceId)
+      this.context.onExtensionPaired?.(local.deviceId, local.name ?? '')
+      return
+    }
+
     // Multiple extensions, no valid persisted selection: broadcast and fail fast
     this.broadcastPairingRequest()
     this.pairingInProgress = true

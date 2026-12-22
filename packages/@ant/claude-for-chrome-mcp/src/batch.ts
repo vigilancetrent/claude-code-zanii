@@ -17,22 +17,35 @@ function failure(text: string): CallToolResult {
   return { content: [{ type: 'text', text }], isError: true }
 }
 
-function parseActions(raw: unknown): BatchAction[] | string {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function argumentsOf(action: Record<string, unknown>): Record<string, unknown> {
+  const nested = action.arguments ?? action.params ?? action.input
+  if (isRecord(nested)) return nested
+  const { name: _name, tool: _tool, ...inline } = action
+  return inline
+}
+
+function parseActions(raw: unknown, tabId: unknown): BatchAction[] | string {
   if (!Array.isArray(raw) || raw.length === 0)
     return 'actions must be a list with at least one action'
   if (raw.length > MAX_BATCH_ACTIONS)
     return `a batch holds at most ${MAX_BATCH_ACTIONS} actions, this one has ${raw.length}`
   const actions: BatchAction[] = []
   for (const [index, item] of raw.entries()) {
-    const action = item as Partial<BatchAction> | null
-    if (!action || typeof action.name !== 'string')
-      return `action ${index + 1} has no tool name`
-    if (NOT_BATCHABLE.has(action.name))
-      return `action ${index + 1}: ${action.name} cannot run inside a batch`
-    const args = action.arguments ?? {}
-    if (typeof args !== 'object' || Array.isArray(args))
-      return `action ${index + 1}: arguments must be an object`
-    actions.push({ name: action.name, arguments: args })
+    const name = isRecord(item) ? (item.name ?? item.tool) : undefined
+    if (!isRecord(item) || typeof name !== 'string')
+      return `action ${index + 1} has no tool name. Each action is {"name": "navigate", "arguments": {...}}`
+    if (NOT_BATCHABLE.has(name))
+      return `action ${index + 1}: ${name} cannot run inside a batch`
+    const args = argumentsOf(item)
+    actions.push({
+      name,
+      arguments:
+        tabId === undefined || 'tabId' in args ? args : { ...args, tabId },
+    })
   }
   return actions
 }
@@ -40,8 +53,9 @@ function parseActions(raw: unknown): BatchAction[] | string {
 export async function runBatch(
   rawActions: unknown,
   callTool: ToolCaller,
+  tabId?: unknown,
 ): Promise<CallToolResult> {
-  const actions = parseActions(rawActions)
+  const actions = parseActions(rawActions, tabId)
   if (typeof actions === 'string') return failure(actions)
   const content: CallToolResult['content'] = []
   for (const [index, action] of actions.entries()) {
