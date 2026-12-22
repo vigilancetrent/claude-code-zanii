@@ -485,8 +485,12 @@ async function computer(modelArgs) {
 
 async function runScript({ tabId, text: code }) {
   await requireTab(tabId)
+  if (!code)
+    throw new Error(
+      'No JavaScript given. Put the code in the "text" parameter.',
+    )
   const { result, exceptionDetails } = await cdp(tabId, 'Runtime.evaluate', {
-    expression: String(code ?? ''),
+    expression: String(code),
     awaitPromise: true,
     returnByValue: true,
     userGesture: true,

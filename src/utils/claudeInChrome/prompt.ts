@@ -59,15 +59,9 @@ Never reuse tab IDs from a previous/other session. Follow these guidelines:
  * These instruct the model to load chrome tools via SearchExtraTools before using them.
  * Only injected when tool search is actually enabled (not just optimistically possible).
  */
-export const CHROME_SEARCH_EXTRA_TOOLS_INSTRUCTIONS = `**IMPORTANT: Before using any chrome browser tools, you MUST first load them using SearchExtraTools.**
+export const CHROME_SEARCH_EXTRA_TOOLS_INSTRUCTIONS = `**The main Chrome browser tools are already loaded.** Call these directly, without SearchExtraTools: tabs_context_mcp, tabs_create_mcp, navigate, read_page, find, form_input, computer, get_page_text and browser_batch (all named mcp__claude-in-chrome__<tool>). Clicking, typing, pressing keys, scrolling and screenshots are all actions of the one computer tool.
 
-Chrome browser tools are MCP tools that require loading before use. Before calling any mcp__claude-in-chrome__* tool:
-1. Use SearchExtraTools with \`select:mcp__claude-in-chrome__<tool_name>\` to load the specific tool
-2. Then call the tool
-
-For example, to get tab context:
-1. First: SearchExtraTools with query "select:mcp__claude-in-chrome__tabs_context_mcp"
-2. Then: Call mcp__claude-in-chrome__tabs_context_mcp`
+The other browser tools (javascript_tool, read_console_messages, read_network_requests, file_upload, tabs_close_mcp, site_notes_save, resize_window) load on demand. Load all the ones you need in ONE SearchExtraTools call, with a comma-separated select query, for example "select:mcp__claude-in-chrome__javascript_tool,mcp__claude-in-chrome__read_console_messages". The result lists each tool's parameters. Use those names exactly.`
 
 /**
  * Get the base chrome system prompt (without tool search instructions).

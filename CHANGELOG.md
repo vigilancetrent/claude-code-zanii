@@ -2,6 +2,15 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.34 - 2026-12-22
+
+- Browser tasks take far fewer steps on open models. The same form task on Qwen went from 57 turns and 187 seconds to 9 turns and 20 seconds.
+- When a tool is loaded on demand, ccz now shows the model its parameters. Before, it showed only the name, so models guessed.
+- The main browser tools are loaded from the start with `--chrome`, so no search step is needed for them.
+- Browser tools accept the argument names models commonly send: `tab_id`, a tab number sent as text, `checked` for a checkbox, `script` or `code` for JavaScript, and `click` or `screenshot` as a tool name.
+- A failed step in `browser_batch` now says why it failed.
+- The ccz extension refuses an empty form value or empty JavaScript with a clear message, where it used to untick the box or return "undefined".
+
 ## 2.14.33 - 2026-12-22
 
 - Sub-agents now think before answering, with the same thinking setting as the conversation. Set `"subagentThinking": false` in settings to turn it off and save output tokens.

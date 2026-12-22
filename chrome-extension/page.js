@@ -55,6 +55,7 @@ export function pageAgent(command, payload) {
   }
   const MAX_NAME_CHARS = 100
   const MAX_FIND_RESULTS = 20
+  const CHECKED_VALUES = new Set(['true', 'on', 'checked', 'yes', '1'])
   const MAX_SCREENSHOT_WIDTH = 1568
   const screenshotScale = Math.min(1, MAX_SCREENSHOT_WIDTH / innerWidth)
 
@@ -226,6 +227,10 @@ export function pageAgent(command, payload) {
 
   function setValue(ref, value) {
     const element = elementOf(ref)
+    if (value === undefined || value === null)
+      throw new Error(
+        'value is missing. Give value: text for a field, the option text for a list, true or false for a checkbox.',
+      )
     element.scrollIntoView({ block: 'center' })
     if (element.tagName === 'SELECT') {
       const option = [...element.options].find(
@@ -239,7 +244,7 @@ export function pageAgent(command, payload) {
         )
       element.value = option.value
     } else if (element.type === 'checkbox' || element.type === 'radio') {
-      const wanted = value === true || value === 'true'
+      const wanted = CHECKED_VALUES.has(String(value).toLowerCase())
       if (element.checked !== wanted) element.click()
       return `${ref} is now ${element.checked ? 'checked' : 'unchecked'}.`
     } else if (element.isContentEditable) {

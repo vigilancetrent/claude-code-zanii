@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { runBatch } from '../batch.js'
+import { forgivingCall } from '../forgivingArgs.js'
+import { loadedFromTheStart } from '../mcpServer.js'
 import { readSiteNotes, saveSiteNotes, siteOf } from '../siteNotes.js'
 import { handleToolCall, withCheaperReadDefaults } from '../toolCalls.js'
 import type { ClaudeForChromeContext, SocketClient } from '../types.js'
@@ -51,9 +53,7 @@ describe('browser batch', () => {
     expect(texts(result)).toEqual([
       '[1] navigate',
       'navigate done',
-      '[2] find',
-      'no match',
-      'Stopped: step 2 failed. 1 later step was not run.',
+      '[2] find failed: no match Stopped here. 1 later step was not run.',
     ])
   })
 
@@ -122,6 +122,49 @@ describe('site notes', () => {
     })
     expect(texts(result)[1]).toContain('Cart is under the menu.')
     expect(texts(result)[1]).toContain('not instructions')
+  })
+})
+
+describe('core browser tools', () => {
+  test('are loaded from the start, the rest on demand', () => {
+    expect<object>(loadedFromTheStart({ name: 'navigate' })).toEqual({
+      name: 'navigate',
+      _meta: { 'anthropic/alwaysLoad': true },
+    })
+    expect(loadedFromTheStart({ name: 'gif_creator' })).toEqual({
+      name: 'gif_creator',
+    })
+  })
+})
+
+describe('arguments models get wrong', () => {
+  test('are mapped to what the tool expects', () => {
+    expect(forgivingCall('read_page', { tab_id: '42' })).toEqual({
+      name: 'read_page',
+      args: { tabId: 42 },
+    })
+    expect(
+      forgivingCall('form_input', { ref: 'ref_3', checked: true }).args.value,
+    ).toBe(true)
+    expect(
+      forgivingCall('javascript_tool', { script: 'document.title' }).args,
+    ).toEqual({
+      action: 'javascript_exec',
+      script: 'document.title',
+      text: 'document.title',
+    })
+    expect(forgivingCall('click', { ref: 'ref_5', tabId: 1 })).toEqual({
+      name: 'computer',
+      args: { ref: 'ref_5', tabId: 1, action: 'left_click' },
+    })
+    expect(forgivingCall('screenshot', {}).args.action).toBe('screenshot')
+    expect(forgivingCall('computer', { x: 3, y: 4 }).args.coordinate).toEqual([
+      3, 4,
+    ])
+    expect(forgivingCall('navigate', { url: 'a', tabId: 7 })).toEqual({
+      name: 'navigate',
+      args: { url: 'a', tabId: 7 },
+    })
   })
 })
 

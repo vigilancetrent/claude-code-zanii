@@ -27,6 +27,24 @@ export function createChromeSocketClient(
       : createMcpSocketClient(context)
 }
 
+const CORE_BROWSER_TOOLS = new Set([
+  'tabs_context_mcp',
+  'tabs_create_mcp',
+  'navigate',
+  'read_page',
+  'find',
+  'form_input',
+  'computer',
+  'get_page_text',
+  'browser_batch',
+])
+
+export function loadedFromTheStart<T extends { name: string }>(tool: T): T {
+  return CORE_BROWSER_TOOLS.has(tool.name)
+    ? { ...tool, _meta: { 'anthropic/alwaysLoad': true } }
+    : tool
+}
+
 export function createClaudeForChromeMcpServer(
   context: ClaudeForChromeContext,
   existingSocketClient?: SocketClient,
@@ -53,11 +71,10 @@ export function createClaudeForChromeMcpServer(
     if (context.isDisabled?.()) {
       return { tools: [] }
     }
-    return {
-      tools: context.bridgeConfig
-        ? BROWSER_TOOLS
-        : BROWSER_TOOLS.filter(t => t.name !== 'switch_browser'),
-    }
+    const tools = context.bridgeConfig
+      ? BROWSER_TOOLS
+      : BROWSER_TOOLS.filter(t => t.name !== 'switch_browser')
+    return { tools: tools.map(loadedFromTheStart) }
   })
 
   server.setRequestHandler(

@@ -24,7 +24,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function argumentsOf(action: Record<string, unknown>): Record<string, unknown> {
   const nested = action.arguments ?? action.params ?? action.input
   if (isRecord(nested)) return nested
-  const { name: _name, tool: _tool, ...inline } = action
+  const { name: _name, tool: _tool, type: _type, ...inline } = action
   return inline
 }
 
@@ -35,7 +35,9 @@ function parseActions(raw: unknown, tabId: unknown): BatchAction[] | string {
     return `a batch holds at most ${MAX_BATCH_ACTIONS} actions, this one has ${raw.length}`
   const actions: BatchAction[] = []
   for (const [index, item] of raw.entries()) {
-    const name = isRecord(item) ? (item.name ?? item.tool) : undefined
+    const name = isRecord(item)
+      ? (item.name ?? item.tool ?? item.type)
+      : undefined
     if (!isRecord(item) || typeof name !== 'string')
       return `action ${index + 1} has no tool name. Each action is {"name": "navigate", "arguments": {...}}`
     if (NOT_BATCHABLE.has(name))
@@ -61,13 +63,19 @@ export async function runBatch(
   for (const [index, action] of actions.entries()) {
     const step = index + 1
     const result = await callTool(action.name, action.arguments)
-    content.push({ type: 'text', text: `[${step}] ${action.name}` })
-    content.push(...result.content)
-    if (!result.isError) continue
+    if (!result.isError) {
+      content.push({ type: 'text', text: `[${step}] ${action.name}` })
+      content.push(...result.content)
+      continue
+    }
     const skipped = actions.length - step
+    const reason = result.content
+      .map(item => (item.type === 'text' ? item.text : ''))
+      .join(' ')
+      .trim()
     content.push({
       type: 'text',
-      text: `Stopped: step ${step} failed. ${skipped} later step${skipped === 1 ? ' was' : 's were'} not run.`,
+      text: `[${step}] ${action.name} failed: ${reason} Stopped here. ${skipped} later step${skipped === 1 ? ' was' : 's were'} not run.`,
     })
     return { content, isError: true }
   }

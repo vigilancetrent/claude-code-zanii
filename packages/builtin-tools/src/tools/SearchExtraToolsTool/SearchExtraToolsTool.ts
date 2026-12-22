@@ -16,6 +16,7 @@ import { logForDebugging } from 'src/utils/debug.js'
 import { lazySchema } from 'src/utils/lazySchema.js'
 import { escapeRegExp } from 'src/utils/stringUtils.js'
 import { isSearchExtraToolsEnabledOptimistic } from 'src/utils/searchExtraTools.js'
+import { describeToolParams } from './toolSignature.js'
 import {
   getPrompt,
   isDeferredTool,
@@ -61,6 +62,18 @@ export const outputSchema = lazySchema(() =>
   }),
 )
 type OutputSchema = ReturnType<typeof outputSchema>
+
+let searchedTools: Tools = []
+
+function signaturesOf(names: string[]): string {
+  const lines = names
+    .map(name => searchedTools.find(tool => tool.name === name))
+    .filter(tool => tool !== undefined)
+    .map(describeToolParams)
+  return lines.length === 0
+    ? ''
+    : `\nParameters, exactly as each tool expects them ("?" marks an optional one):\n${lines.join('\n')}`
+}
 
 export type Output = z.infer<OutputSchema>
 
@@ -349,6 +362,7 @@ export const SearchExtraToolsTool = buildTool({
   },
   async call(input, { options: { tools }, getAppState }) {
     const { query, max_results = 5 } = input
+    searchedTools = tools
 
     const deferredTools = tools.filter(isDeferredTool)
     maybeInvalidateCache(deferredTools)
@@ -587,7 +601,8 @@ export const SearchExtraToolsTool = buildTool({
     if (deferredNames.length > 0) {
       parts.push(
         `Found ${deferredNames.length} deferred tool(s): ${deferredNames.join(', ')}.` +
-          `\nUse ExecuteExtraTool with {"tool_name": "<name>", "params": {...}} to invoke any of these deferred tools.`,
+          `\nUse ExecuteExtraTool with {"tool_name": "<name>", "params": {...}} to invoke any of these deferred tools.` +
+          signaturesOf(deferredNames),
       )
     }
 

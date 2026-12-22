@@ -1,6 +1,7 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 
 import { runBatch } from './batch.js'
+import { forgivingCall } from './forgivingArgs.js'
 import { SocketConnectionError } from './mcpSocketClient.js'
 import {
   notesReminder,
@@ -19,10 +20,11 @@ import { toLoggerDetail } from './types.js'
 export const handleToolCall = async (
   context: ClaudeForChromeContext,
   socketClient: SocketClient,
-  name: string,
-  args: Record<string, unknown>,
+  requestedName: string,
+  requestedArgs: Record<string, unknown>,
   permissionOverrides?: PermissionOverrides,
 ): Promise<CallToolResult> => {
+  const { name, args } = forgivingCall(requestedName, requestedArgs)
   // Handle permission mode changes locally (not forwarded to extension)
   if (name === 'set_permission_mode') {
     return handleSetPermissionMode(socketClient, args)
