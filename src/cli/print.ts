@@ -1,5 +1,6 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
 import { feature } from 'bun:bundle'
+import { zaniiRecordHeadlessStart } from '../utils/zaniiAgent.js'
 import { readFile, stat } from 'fs/promises'
 import { dirname } from 'path'
 import {
@@ -504,6 +505,8 @@ export async function runHeadless(
     // eslint-disable-next-line custom-rules/no-process-exit
     process.exit(0)
   }
+
+  void zaniiRecordHeadlessStart()
 
   // Fire user settings download now so it overlaps with the MCP/tool setup
   // below. Managed settings already started in main.tsx preAction; this gives

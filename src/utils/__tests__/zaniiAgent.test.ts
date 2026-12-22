@@ -46,7 +46,7 @@ interface FetchRecord {
 }
 
 const fetchCalls: FetchRecord[] = []
-const acceptedReceipts: { target: string; ts: string }[] = []
+const acceptedReceipts: { action: string; target: string; ts: string }[] = []
 let rejectNextBatch = false
 
 // bun runs every test file in one process, so put the real fetch back when
@@ -130,7 +130,9 @@ const {
   _resetZaniiForTesting,
   ensureZaniiAccount,
   isZaniiEnabled,
+  zaniiRecordAgentRun,
   zaniiRecordToolCall,
+  zaniiRecordWorkerTask,
   zaniiStartupProof,
 } = await import('../zaniiAgent.js')
 
@@ -231,6 +233,23 @@ describe('zaniiAgent', () => {
     expect(
       fetchCalls.filter(c => c.url.endsWith('/v2/identities')).length,
     ).toBe(2)
+  }, 20_000)
+
+  test('agent runs, agent labels and worker tasks are recorded', async () => {
+    zaniiRecordAgentRun('agent_start', 'Explore')
+    zaniiRecordToolCall('Grep', false, 'Explore')
+    zaniiRecordAgentRun('agent_finish', 'Explore')
+    zaniiRecordWorkerTask('17', 'handed_in')
+    const recorded = () =>
+      acceptedReceipts.map(receipt => `${receipt.action} ${receipt.target}`)
+    await waitFor(() => recorded().includes('task_handed_in cli.worker.task'))
+    expect(recorded()).toEqual(
+      expect.arrayContaining([
+        'agent_start cli.agent.Explore',
+        'tool_call cli.agent.Explore.tool.Grep',
+        'agent_finish cli.agent.Explore',
+      ]),
+    )
   }, 20_000)
 
   test('receipts that could not be sent are kept for the next session', () => {

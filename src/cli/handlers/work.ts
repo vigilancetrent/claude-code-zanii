@@ -1328,9 +1328,26 @@ export async function work(
     return null
   }
 
+  const recordOnLedger = async (
+    orderId: string,
+    outcome: string,
+  ): Promise<void> => {
+    try {
+      const { zaniiRecordWorkerTask } = await import(
+        '../../utils/zaniiAgent.js'
+      )
+      zaniiRecordWorkerTask(orderId, outcome)
+    } catch (error) {
+      log(
+        `ledger record failed: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+  }
+
   const run = async (order: Order): Promise<void> => {
     const oid = String(order.id)
     log(`work order #${oid} (${order.project}): ${order.title}`)
+    void recordOnLedger(oid, 'received')
     let outcome: string
     try {
       outcome = await runOrder(cfg, server, order, running.get(oid)!)
@@ -1340,6 +1357,7 @@ export async function work(
       running.delete(oid)
     }
     log(`  -> #${oid} ${outcome}`)
+    void recordOnLedger(oid, outcome.split(':')[0])
     if (outcome === 'gave_back' || outcome === 'limit') {
       fails += 1
       const delay =

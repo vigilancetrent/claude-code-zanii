@@ -1447,7 +1447,7 @@ async function checkPermissionsAndCallTool(
     })
 
     // Zanii proof-of-action receipt (fire-and-forget; no-op without API key)
-    zaniiRecordToolCall(tool.name, false)
+    zaniiRecordToolCall(tool.name, false, toolUseContext.agentType)
 
     // Map the tool result to API format once and cache it. This block is reused
     // by addToolResult (skipping the remap) and measured here for analytics.
@@ -1771,7 +1771,7 @@ async function checkPermissionsAndCallTool(
 
     // Zanii proof-of-action receipt for the failure (fire-and-forget)
     if (tool) {
-      zaniiRecordToolCall(tool.name, true)
+      zaniiRecordToolCall(tool.name, true, toolUseContext.agentType)
     }
 
     // Handle MCP auth errors by updating the client status to 'needs-auth'

@@ -1,4 +1,5 @@
 import { endAgentClaims, startAgentClaims } from 'src/utils/fileClaims.js'
+import { zaniiRecordAgentRun } from 'src/utils/zaniiAgent.js'
 import { watchForIdleAgent } from './idleWatch.js'
 import { feature } from 'bun:bundle'
 import type { UUID } from 'crypto'
@@ -791,6 +792,8 @@ export async function* runAgent({
     isAsync ? agentAbortController : undefined,
     agentDefinition.agentType,
   )
+  zaniiRecordAgentRun('agent_start', agentDefinition.agentType)
+  let hasFinished = false
 
   try {
     for await (const message of query({
@@ -862,7 +865,12 @@ export async function* runAgent({
     if (isBuiltInAgent(agentDefinition) && agentDefinition.callback) {
       agentDefinition.callback()
     }
+    hasFinished = true
   } finally {
+    zaniiRecordAgentRun(
+      hasFinished ? 'agent_finish' : 'agent_stopped',
+      agentDefinition.agentType,
+    )
     idleWatch.stop()
     endAgentClaims(agentId)
     // End Langfuse sub-agent trace (no-op if not configured)

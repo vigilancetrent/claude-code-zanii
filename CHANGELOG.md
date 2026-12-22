@@ -2,6 +2,11 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.32 - 2026-12-22
+
+- More agent activity is recorded on the Zanii ledger: session start and end in headless runs (`ccz -p`) and worker runs, sub-agent start and finish with the agent type, and worker tasks received, handed in or failed.
+- Tool calls made by a sub-agent are recorded as `cli.agent.<type>.tool.<name>`, so they can be told apart from the main agent. Content is still never recorded, only labels and hashes.
+
 ## 2.14.31 - 2026-12-22
 
 - The short start screen now shows the Zanii line too. Before, ccz only checked the ledger and recorded the session start when it showed the full logo, which is only after an update or during onboarding.

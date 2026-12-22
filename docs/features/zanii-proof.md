@@ -6,8 +6,10 @@ Claude Code Zanii (CCZ) can record every tool call as a signed receipt in a publ
 
 | Event | Receipt | Payload hash covers |
 |---|---|---|
-| CLI launch | `session_start` | CCZ version |
-| Each tool run | `tool_call` / `tool_error` | tool name + success flag |
+| Session start and end, interactive and headless (`ccz -p`) | `session_start` / `session_end` | CCZ version, mode |
+| Each tool run (target `cli.tool.<name>`, or `cli.agent.<type>.tool.<name>` for a sub-agent) | `tool_call` / `tool_error` | success flag |
+| Sub-agent run (target `cli.agent.<type>`) | `agent_start` / `agent_finish` / `agent_stopped` | agent type |
+| Worker order (target `cli.worker.task`) | `task_received`, `task_handed_in`, `task_failed` and other outcomes | order number |
 
 Receipts contain **only hashes**. File contents, commands, and file paths never leave your machine — the ledger physically cannot leak them because it never receives them.
 

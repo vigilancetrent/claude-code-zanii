@@ -50,6 +50,7 @@ export function _resetZaniiForTesting(): void {
   cachedFingerprint = undefined
   unsentRecords.clear()
   agentConnection = undefined
+  startedSession = undefined
 }
 
 let agentConnection: { agent: Promise<ZaniiAgentV2>; at: number } | undefined
@@ -206,9 +207,28 @@ async function sendEverything(): Promise<void> {
   }
 }
 
+type SessionMode = 'interactive' | 'headless'
+let startedSession: SessionMode | undefined
+
+async function recordSessionEnd(): Promise<void> {
+  if (!startedSession) return
+  const pending: PendingRecord = {
+    fields: {
+      ts: new Date().toISOString(),
+      action: 'session_end',
+      target: 'cli.session',
+      payload: { mode: startedSession },
+    },
+    attempt: 1,
+  }
+  startedSession = undefined
+  unsentRecords.add(pending)
+  await sendRecord(pending)
+}
+
 async function finishRecording(): Promise<void> {
   await Promise.race([
-    sendEverything().catch(logRecordFailure),
+    recordSessionEnd().then(sendEverything).catch(logRecordFailure),
     sleep(EXIT_BUDGET_MS),
   ])
   saveUnsent([...unsentRecords].map(({ fields, id }) => ({ fields, id })))
@@ -276,10 +296,11 @@ export async function zaniiStartupProof(): Promise<ZaniiStartupStatus> {
       {
         action: 'session_start',
         target: 'cli.session',
-        payload: { version },
+        payload: { version, mode: 'interactive' },
       },
       id => saveLastReceipt(id, server),
     )
+    startedSession = 'interactive'
     const [checkpoint, verified] = await Promise.all([
       fetchJson<Checkpoint>(`${server}/v2/checkpoint`),
       getAgent().then(agent => isReceiptVerified(agent, previousReceipt)),
@@ -300,13 +321,64 @@ export async function zaniiStartupProof(): Promise<ZaniiStartupStatus> {
  * name is hashed into payload_hash and never stored in the clear on the log.
  * No-op without an API key or when offline.
  */
-export function zaniiRecordToolCall(toolName: string, isError: boolean): void {
+export function zaniiRecordToolCall(
+  toolName: string,
+  isError: boolean,
+  agentType?: string,
+): void {
+  recordWhenEnabled({
+    action: isError ? 'tool_error' : 'tool_call',
+    target: agentType
+      ? `${agentTarget(agentType)}.tool.${toolName}`
+      : `cli.tool.${toolName}`,
+    payload: { ok: !isError },
+  })
+}
+
+function agentTarget(agentType: string): string {
+  return `cli.agent.${agentType.replace(/[^\w-]/g, '_')}`
+}
+
+function recordWhenEnabled(fields: RecordFieldsV2): void {
   if (!isZaniiEnabled()) return
   if (!resolveApiKey()) return
-  recordInBackground({
-    action: isError ? 'tool_error' : 'tool_call',
-    target: `cli.tool.${toolName}`,
-    payload: { ok: !isError },
+  recordInBackground(fields)
+}
+
+export async function zaniiRecordHeadlessStart(): Promise<void> {
+  if (!isZaniiEnabled() || startedSession) return
+  startedSession = 'headless'
+  try {
+    await ensureZaniiAccount()
+    const version = typeof MACRO !== 'undefined' ? MACRO.VERSION : 'unknown'
+    recordWhenEnabled({
+      action: 'session_start',
+      target: 'cli.session',
+      payload: { version, mode: 'headless' },
+    })
+  } catch (error) {
+    logRecordFailure(error)
+  }
+}
+
+export type AgentRunEvent = 'agent_start' | 'agent_finish' | 'agent_stopped'
+
+export function zaniiRecordAgentRun(
+  event: AgentRunEvent,
+  agentType: string,
+): void {
+  recordWhenEnabled({
+    action: event,
+    target: agentTarget(agentType),
+    payload: { agent: agentType },
+  })
+}
+
+export function zaniiRecordWorkerTask(orderId: string, outcome: string): void {
+  recordWhenEnabled({
+    action: `task_${outcome}`,
+    target: 'cli.worker.task',
+    payload: { order: orderId },
   })
 }
 
