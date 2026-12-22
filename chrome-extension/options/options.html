@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>ccz in Chrome settings</title>
+    <link rel="stylesheet" href="../shared/ui.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="header">
+        <img src="../icons/icon48.png" alt="" />
+        <h1>ccz in Chrome</h1>
+        <span class="spacer"></span>
+        <span class="chip" id="version"></span>
+      </header>
+
+      <section class="card">
+        <h2>What ccz can reach</h2>
+        <ul class="facts">
+          <li>ccz works only in tabs inside the orange "ccz" tab group.</li>
+          <li>It cannot open browser settings pages, local files or the Chrome Web Store.</li>
+          <li>You can pause it at any time from the toolbar icon.</li>
+          <li>Chrome shows a "debugging this browser" bar while ccz is working in a tab.</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <label for="blocked">Sites ccz must never open</label>
+        <textarea
+          id="blocked"
+          placeholder="mybank.com"
+          spellcheck="false"
+          aria-describedby="blocked-help"
+        ></textarea>
+        <p class="muted help" id="blocked-help">
+          One site per line. A line blocks that site and everything under it, so mybank.com also
+          blocks login.mybank.com.
+        </p>
+        <div class="row">
+          <button class="button primary fit" id="save" type="button">Save</button>
+          <span class="muted" id="saved" role="status" aria-live="polite"></span>
+        </div>
+      </section>
+    </main>
+    <script src="options.js"></script>
+  </body>
+</html>

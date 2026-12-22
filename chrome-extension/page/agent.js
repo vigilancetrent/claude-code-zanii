@@ -57,6 +57,7 @@ export function pageAgent(command, payload) {
   const MAX_FIND_RESULTS = 20
   const CHECKED_VALUES = new Set(['true', 'on', 'checked', 'yes', '1'])
   const MAX_SCREENSHOT_WIDTH = 1568
+  const isTopFrame = window === window.top
   const screenshotScale = Math.min(1, MAX_SCREENSHOT_WIDTH / innerWidth)
 
   const registry = (window.__cczRefs ??= {
@@ -113,9 +114,35 @@ export function pageAgent(command, payload) {
       .join(' ')
   }
 
+  function childrenOf(element) {
+    return element.shadowRoot
+      ? [...element.shadowRoot.children, ...element.children]
+      : [...element.children]
+  }
+
+  function allElements(root, found = []) {
+    for (const child of childrenOf(root)) {
+      found.push(child)
+      allElements(child, found)
+    }
+    return found
+  }
+
+  function labelledByText(element) {
+    const ids = element.getAttribute('aria-labelledby')
+    if (!ids) return ''
+    const scope = element.getRootNode()
+    return ids
+      .split(/\s+/)
+      .map(id => scope.getElementById?.(id)?.innerText ?? '')
+      .join(' ')
+      .trim()
+  }
+
   function nameOf(element, isInteractive) {
     const labelled =
       element.getAttribute('aria-label') ||
+      labelledByText(element) ||
       element.getAttribute('alt') ||
       element.getAttribute('title') ||
       element.getAttribute('placeholder')
@@ -170,7 +197,7 @@ export function pageAgent(command, payload) {
           `${'  '.repeat(Math.min(level, 10))}${lineOf(element, isInteractive)}`,
         )
       if (level >= depth) return
-      for (const child of element.children)
+      for (const child of childrenOf(element))
         walk(child, isShown ? level + 1 : level)
     }
     walk(root, 0)
@@ -179,13 +206,14 @@ export function pageAgent(command, payload) {
       throw new Error(
         `The page tree is ${body.length} characters, over the limit of ${maxChars}. Use filter "interactive", a smaller depth, or ref_id to read one part.`,
       )
+    if (!isTopFrame) return body
     return `${body || 'No matching elements.'}\n\nViewport: ${Math.round(innerWidth * screenshotScale)}x${Math.round(innerHeight * screenshotScale)}`
   }
 
   function find(query) {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean)
     const matches = []
-    for (const element of document.querySelectorAll('body *')) {
+    for (const element of allElements(document.body)) {
       if (matches.length >= MAX_FIND_RESULTS) break
       if (SKIPPED_TAGS.has(element.tagName.toUpperCase()) || isHidden(element))
         continue
@@ -200,12 +228,11 @@ export function pageAgent(command, payload) {
         box.top > innerHeight ||
         box.right < 0 ||
         box.left > innerWidth
-      matches.push(
-        `${lineOf(element, isInteractive)} at (${Math.round((box.left + box.width / 2) * screenshotScale)}, ${Math.round((box.top + box.height / 2) * screenshotScale)})${isOffscreen ? ' [OFF-VIEWPORT]' : ''}`,
-      )
+      const place = isTopFrame
+        ? ` at (${Math.round((box.left + box.width / 2) * screenshotScale)}, ${Math.round((box.top + box.height / 2) * screenshotScale)})${isOffscreen ? ' [OFF-VIEWPORT]' : ''}`
+        : ''
+      matches.push(`${lineOf(element, isInteractive)}${place}`)
     }
-    if (matches.length === 0)
-      return `Nothing matches "${query}". Matching is by words in the role, label and text, so try simpler words, or read_page.`
     return matches.join('\n')
   }
 
@@ -213,6 +240,7 @@ export function pageAgent(command, payload) {
     const main =
       document.querySelector('article, main, [role="main"]') ?? document.body
     const body = main.innerText.replace(/\n{3,}/g, '\n\n').trim()
+    if (!isTopFrame) return body.slice(0, maxChars)
     const shown =
       body.length > maxChars
         ? `${body.slice(0, maxChars)}\n[cut at ${maxChars} of ${body.length} characters]`
@@ -267,15 +295,51 @@ export function pageAgent(command, payload) {
     return `Set ${ref}.`
   }
 
+  function deepElementAt(x, y) {
+    let found = document.elementFromPoint(x, y)
+    while (found?.shadowRoot) {
+      const inner = found.shadowRoot.elementFromPoint(x, y)
+      if (!inner || inner === found) break
+      found = inner
+    }
+    return found
+  }
+
+  function hostsOf(element) {
+    const hosts = []
+    let root = element.getRootNode()
+    while (root?.host) {
+      hosts.push(root.host)
+      root = root.host.getRootNode()
+    }
+    return hosts
+  }
+
+  function domClick(ref) {
+    const element = elementOf(ref)
+    element.scrollIntoView({ block: 'center', inline: 'center' })
+    element.focus?.()
+    element.click()
+    return true
+  }
+
+  function frameInfo() {
+    return { url: location.href, width: innerWidth, height: innerHeight }
+  }
+
   function target(ref) {
     const element = elementOf(ref)
     element.scrollIntoView({ block: 'center', inline: 'center' })
     const box = element.getBoundingClientRect()
     const x = box.left + box.width / 2
     const y = box.top + box.height / 2
-    const top = document.elementFromPoint(x, y)
+    const top = deepElementAt(x, y)
     const isReachable =
-      top && (top === element || element.contains(top) || top.contains(element))
+      top &&
+      (top === element ||
+        element.contains(top) ||
+        top.contains(element) ||
+        hostsOf(element).includes(top))
     const note = isReachable
       ? ''
       : `Warning: ${ref} is covered by another element (${top ? top.tagName.toLowerCase() : 'nothing'}), so the click may not reach it.`
@@ -307,6 +371,8 @@ export function pageAgent(command, payload) {
       target,
       markUpload,
       unmarkUpload,
+      domClick,
+      frameInfo,
     }
     return { value: commands[command](...payload) }
   } catch (error) {

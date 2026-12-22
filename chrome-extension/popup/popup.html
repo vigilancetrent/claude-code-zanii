@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>ccz in Chrome</title>
+    <link rel="stylesheet" href="../shared/ui.css" />
+    <style>
+      body {
+        width: 360px;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="header">
+      <img src="../icons/icon48.png" alt="" />
+      <h1>ccz in Chrome</h1>
+      <span class="spacer"></span>
+      <span class="chip" id="version"></span>
+    </header>
+
+    <main class="stack">
+      <section class="card">
+        <div class="status" role="status" aria-live="polite">
+          <span class="signal" id="signal" aria-hidden="true"></span>
+          <div>
+            <strong id="state">Checking</strong>
+            <p class="muted" id="detail">Asking the extension for its status.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="tabs-section" hidden>
+        <h2>Tabs ccz can use</h2>
+        <ul class="list" id="tabs"></ul>
+      </section>
+
+      <section class="card">
+        <h2>Teach ccz</h2>
+        <p class="muted" id="demo-detail"></p>
+        <div class="row">
+          <button class="button" id="demo" type="button">
+            <span class="record-dot" aria-hidden="true"></span>
+            <span id="demo-label">Record a demo</span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="actions">
+      <button class="button" id="toggle" type="button">Pause ccz</button>
+      <button class="button quiet" id="settings" type="button">Settings</button>
+    </footer>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

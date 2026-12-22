@@ -577,6 +577,12 @@ export const BROWSER_TOOLS = [
     },
   },
   {
+    name: 'demo_read',
+    description:
+      'Read the steps of the demo the user recorded in the ccz extension popup: which pages they opened and which buttons, links and fields they used, in order. Typed text is never recorded. Use it when the user says they recorded a demo, then save what helps as site notes with site_notes_save. Works with the ccz extension only.',
+    inputSchema: { type: 'object', properties: {}, required: [] },
+  },
+  {
     name: 'browser_batch',
     description:
       'Run several browser actions in one call, in order, and get all the results back together. Use it whenever you already know the next steps, for example fill three fields and click submit, or navigate and then read the page. It stops at the first step that fails and says which later steps did not run. Do not batch steps that depend on reading an earlier result first.',

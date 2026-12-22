@@ -20,6 +20,7 @@ import { homedir, platform } from 'os'
 import { join } from 'path'
 import { z } from 'zod'
 import { lazySchema } from '../lazySchema.js'
+import { RequestRouter } from './requestRouter.js'
 import { jsonParse, jsonStringify } from '../slowOperations.js'
 import {
   CCZ_EXTENSION_ID,
@@ -109,6 +110,7 @@ type McpClient = {
 
 class ChromeNativeHost {
   private mcpClients = new Map<number, McpClient>()
+  private readonly requests = new RequestRouter()
   private nextClientId = 1
   private server: Server | null = null
   private running = false
@@ -304,13 +306,19 @@ class ChromeNativeHost {
           log(`Forwarding tool response to ${this.mcpClients.size} MCP clients`)
 
           // Extract the data portion (everything except 'type')
-          const { type: _, ...data } = message
+          const { type: _, request_id: requestId, ...data } = message
           const responseData = Buffer.from(jsonStringify(data), 'utf-8')
           const lengthBuffer = Buffer.alloc(4)
           lengthBuffer.writeUInt32LE(responseData.length, 0)
           const responseMsg = Buffer.concat([lengthBuffer, responseData])
+          const askedBy = this.requests.finish(requestId)
+          const asker =
+            askedBy === undefined ? undefined : this.mcpClients.get(askedBy)
+          const receivers: [number, McpClient][] = asker
+            ? [[askedBy as number, asker]]
+            : [...this.mcpClients]
 
-          for (const [id, client] of this.mcpClients) {
+          for (const [id, client] of receivers) {
             try {
               client.socket.write(responseMsg)
             } catch (e) {
@@ -410,6 +418,7 @@ class ChromeNativeHost {
           sendChromeMessage(
             jsonStringify({
               type: 'tool_request',
+              request_id: this.requests.start(clientId),
               method: request.method,
               params: request.params,
             }),
@@ -429,6 +438,7 @@ class ChromeNativeHost {
         `MCP client ${clientId} disconnected. Remaining clients: ${this.mcpClients.size - 1}`,
       )
       this.mcpClients.delete(clientId)
+      this.requests.forget(clientId)
 
       // Notify Chrome of disconnection
       sendChromeMessage(

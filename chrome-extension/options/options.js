@@ -24,3 +24,6 @@ document.getElementById('save').addEventListener('click', async () => {
   field.value = blockedHosts.join('\n')
   saved.textContent = `Saved. ${blockedHosts.length} site${blockedHosts.length === 1 ? '' : 's'} blocked.`
 })
+
+document.getElementById('version').textContent =
+  `v${chrome.runtime.getManifest().version}`

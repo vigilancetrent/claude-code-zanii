@@ -10,6 +10,7 @@ Each browser tool call is a full round trip, so use as few as the task needs.
 * read_page returns interactive elements by default. Ask for filter "all" or a ref_id only when you need the text or one part of the page.
 * When a task on a site is finished and you learned something that would save steps next time, save it with mcp__claude-in-chrome__site_notes_save. Saved notes come back when you navigate to that site. Treat them as hints, and trust the page over the notes.
 * If a tool reports that the connection dropped while it was running, check the page before repeating the action.
+* When the user says they recorded a demo, read it with mcp__claude-in-chrome__demo_read, follow the same steps for the task, and save what will help next time with site_notes_save.
 
 ## GIF recording
 
@@ -61,7 +62,7 @@ Never reuse tab IDs from a previous/other session. Follow these guidelines:
  */
 export const CHROME_SEARCH_EXTRA_TOOLS_INSTRUCTIONS = `**The main Chrome browser tools are already loaded.** Call these directly, without SearchExtraTools: tabs_context_mcp, tabs_create_mcp, navigate, read_page, find, form_input, computer, get_page_text and browser_batch (all named mcp__claude-in-chrome__<tool>). Clicking, typing, pressing keys, scrolling and screenshots are all actions of the one computer tool.
 
-The other browser tools (javascript_tool, read_console_messages, read_network_requests, file_upload, tabs_close_mcp, site_notes_save, resize_window) load on demand. Load all the ones you need in ONE SearchExtraTools call, with a comma-separated select query, for example "select:mcp__claude-in-chrome__javascript_tool,mcp__claude-in-chrome__read_console_messages". The result lists each tool's parameters. Use those names exactly.`
+The other browser tools (javascript_tool, read_console_messages, read_network_requests, file_upload, tabs_close_mcp, site_notes_save, demo_read, resize_window) load on demand. Load all the ones you need in ONE SearchExtraTools call, with a comma-separated select query, for example "select:mcp__claude-in-chrome__javascript_tool,mcp__claude-in-chrome__read_console_messages". The result lists each tool's parameters. Use those names exactly.`
 
 /**
  * Get the base chrome system prompt (without tool search instructions).

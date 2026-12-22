@@ -2,6 +2,14 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.35 - 2026-12-22
+
+- ccz in Chrome reads elements inside web components (shadow DOM) and inside iframes, and can fill and click them. Before, they were invisible.
+- Two ccz sessions can use the browser at the same time. Each answer now goes only to the session that asked. Before, every session received every answer.
+- A tab that a page opens itself joins the ccz tab group, and ccz is told the new tab id.
+- New: record a demo. In the extension popup, "Record a demo" records the pages, buttons, links and fields you use, never what you type. The new `demo_read` tool gives the steps to ccz.
+- Element names also come from `aria-labelledby`. A screenshot that would be too large is taken again at lower quality.
+
 ## 2.14.34 - 2026-12-22
 
 - Browser tasks take far fewer steps on open models. The same form task on Qwen went from 57 turns and 187 seconds to 9 turns and 20 seconds.
