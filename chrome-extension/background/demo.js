@@ -1,3 +1,4 @@
+import { withoutQuery } from '../lib/address.js'
 import { recordSteps } from '../page/recorder.js'
 import { MAX_DEMO_STEPS } from './config.js'
 import { text } from './result.js'
@@ -23,7 +24,7 @@ export async function startDemo(tabId) {
       tabId,
       isRecording: true,
       startedAt: new Date().toISOString(),
-      steps: [`Started on ${tab.url}`],
+      steps: [`Started on ${withoutQuery(tab.url)}`],
     },
   })
 }
@@ -51,7 +52,7 @@ export function addDemoStep(step, tabId) {
 async function onTabLoaded(tabId, url) {
   const demo = await readDemo()
   if (!demo?.isRecording || demo.tabId !== tabId) return
-  await addDemoStep(`Page loaded: ${url}`, tabId)
+  await addDemoStep(`Page loaded: ${withoutQuery(url)}`, tabId)
   await injectRecorder(tabId).catch(() => {})
 }
 

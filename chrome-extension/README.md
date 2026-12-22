@@ -23,7 +23,7 @@ It reads elements inside web components (shadow DOM) and inside iframes. An elem
 
 ## Teach ccz
 
-"Record a demo" in the popup records what you do in the current tab: the pages you open and the buttons, links and fields you use. What you type is never recorded. Then tell ccz to read your demo, and it can repeat the steps and keep notes for that site.
+"Record a demo" in the popup records what you do in the current tab: the pages you open and the buttons, links and fields you use. What you type is never recorded, and page addresses are kept without the part after `?` or `#`. Then tell ccz to read your demo, and it can repeat the steps and keep notes for that site.
 
 ## Control
 
@@ -67,6 +67,7 @@ chrome-extension/
 | `page/agent.js` | Runs inside the page: element list, find, form values, click targets |
 | `page/recorder.js` | Runs inside the page while a demo is recorded |
 | `lib/keys.js` | Turns key names such as `ctrl+a` into key events |
+| `lib/address.js` | Cuts a page address down to site and path |
 
 ## Rules for changes
 
