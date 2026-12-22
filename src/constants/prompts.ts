@@ -427,6 +427,14 @@ Do not use a colon before tool calls — "Let me read the file:" should be "Let 
 These instructions do not apply to code or tool calls.`
 }
 
+export function getSubagentQualitySections(model: string): string[] {
+  return [
+    getWorkingStyleSection(),
+    getModelNotes(model),
+    getInitialSettings().repoMap ? getRepoMapSection() : null,
+  ].filter((section): section is string => Boolean(section))
+}
+
 // Upstream 2.1.217 "Corrections" + 2.1.173 "Act when ready" + 2.1.218
 // "Delivering work" + 2.1.161 exploratory-questions. Static: no runtime bits.
 function getWorkingStyleSection(): string {

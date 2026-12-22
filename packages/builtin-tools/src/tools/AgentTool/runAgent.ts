@@ -1,5 +1,6 @@
 import { endAgentClaims, startAgentClaims } from 'src/utils/fileClaims.js'
 import { zaniiRecordAgentRun } from 'src/utils/zaniiAgent.js'
+import { isSubagentThinkingOn } from './limits.js'
 import { watchForIdleAgent } from './idleWatch.js'
 import { feature } from 'bun:bundle'
 import type { UUID } from 'crypto'
@@ -11,6 +12,7 @@ import { getCommand, getSkillToolCommands, hasCommand } from 'src/commands.js'
 import {
   DEFAULT_AGENT_PROMPT,
   enhanceSystemPromptWithEnvDetails,
+  getSubagentQualitySections,
 } from 'src/constants/prompts.js'
 import type { QuerySource } from 'src/constants/querySource.js'
 import { getSystemContext, getUserContext } from 'src/context.js'
@@ -697,9 +699,10 @@ export async function* runAgent({
     // For fork children (useExactTools), inherit thinking config to match the
     // parent's API request prefix for prompt cache hits. For regular
     // sub-agents, disable thinking to control output token costs.
-    thinkingConfig: useExactTools
-      ? toolUseContext.options.thinkingConfig
-      : { type: 'disabled' as const },
+    thinkingConfig:
+      useExactTools || isSubagentThinkingOn()
+        ? toolUseContext.options.thinkingConfig
+        : { type: 'disabled' as const },
     mcpClients: mergedMcpClients,
     mcpResources: toolUseContext.options.mcpResources,
     agentDefinitions: toolUseContext.options.agentDefinitions,
@@ -930,7 +933,10 @@ async function getAgentSystemPrompt(
   const enabledToolNames = new Set(resolvedTools.map(t => t.name))
   try {
     const agentPrompt = agentDefinition.getSystemPrompt({ toolUseContext })
-    const prompts = [agentPrompt]
+    const prompts = [
+      agentPrompt,
+      ...getSubagentQualitySections(resolvedAgentModel),
+    ]
 
     return await enhanceSystemPromptWithEnvDetails(
       prompts,

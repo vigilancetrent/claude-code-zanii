@@ -565,6 +565,12 @@ export const SettingsSchema = lazySchema(() =>
         .describe(
           'Model per sub-agent type, for example {"Explore": "haiku", "code-reviewer": "opus"}. "inherit" uses the model of the conversation. A model named in the call itself still wins.',
         ),
+      subagentThinking: z
+        .boolean()
+        .optional()
+        .describe(
+          'Sub-agents think before answering, with the same thinking setting as the conversation (default true). false turns thinking off for sub-agents to save output tokens.',
+        ),
       agentIdleMinutes: z
         .number()
         .min(0)

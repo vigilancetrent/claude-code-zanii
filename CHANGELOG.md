@@ -2,6 +2,14 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.33 - 2026-12-22
+
+- Sub-agents now think before answering, with the same thinking setting as the conversation. Set `"subagentThinking": false` in settings to turn it off and save output tokens.
+- Sub-agents get the working-style rules, the notes for their model and the repo map, the same as the main agent.
+- The worker passes a model and effort level to its jobs: set `"model"` and `"effort"` in the worker config.
+- Worker jobs are told to check their work before reporting, and are given the project check command when `test_commands` has one.
+- The main agent is told to put four things in every sub-agent brief: goal, context, when it is done, and what to send back.
+
 ## 2.14.32 - 2026-12-22
 
 - More agent activity is recorded on the Zanii ledger: session start and end in headless runs (`ccz -p`) and worker runs, sub-agent start and finish with the agent type, and worker tasks received, handed in or failed.

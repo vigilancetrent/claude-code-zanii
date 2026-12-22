@@ -22,6 +22,7 @@ import {
   type Order,
   type ServerLike,
   ASK_RULES,
+  agentChoiceFlags,
   PARTNER_RULES,
   RULES,
   Server,
@@ -488,6 +489,26 @@ describe('smarter running', () => {
 })
 
 describe('small parts', () => {
+  test('the job names its check, and the worker passes model and effort', () => {
+    const prompt = buildPrompt(
+      { id: '1', project: 'P', title: 'T', instructions: 'Do X.' },
+      false,
+      undefined,
+      ['bun', 'test'],
+    )
+    expect(prompt).toContain(
+      'done when this check passes in this folder: bun test',
+    )
+    expect(prompt).toContain('Before you report, check your work')
+    expect(agentChoiceFlags({ model: 'opus', effort: 'high' })).toEqual([
+      '--model',
+      'opus',
+      '--effort',
+      'high',
+    ])
+    expect(agentChoiceFlags({})).toEqual([])
+  })
+
   test('the prompt and the progress line', () => {
     expect(
       buildPrompt({ id: '1', project: 'P', title: 'T', instructions: 'Do X.' }),

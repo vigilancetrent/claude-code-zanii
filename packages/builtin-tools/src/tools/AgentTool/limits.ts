@@ -32,3 +32,7 @@ export function getMaxConcurrentSubagents(): number {
 export function canSpawnAtDepth(parentDepth: number | undefined): boolean {
   return (parentDepth ?? 0) + 1 <= getMaxSubagentSpawnDepth()
 }
+
+export function isSubagentThinkingOn(): boolean {
+  return getSettings_DEPRECATED()?.subagentThinking !== false
+}

@@ -55,6 +55,7 @@ export const RULES = `Rules for this job:
 - Do not push, merge, deploy, publish or delete branches. A person reviews your work first.
 - Do not read or print secret files (.env files, key files, folders named secret or secrets).
 - If something you need is missing or the instructions cannot be followed, stop and say exactly what is missing. Do not guess.
+- Before you report, check your work: run the project's tests or checks for what you changed, read your own diff once, and fix what fails. If a check cannot run, say which one and why.
 - End with a short report: what you changed, in which files, and how you checked it.`
 export const ASK_RULES = `- If you need a decision or a fact that only the owner has, use the ask_owner tool and wait for the answer. Ask one clear question at a time.
 - Some actions are sent to the owner for a yes or a no. If one is refused, accept it. Do not try to reach the same result another way.`
@@ -193,6 +194,17 @@ export class Server implements ServerLike {
 }
 
 /** Read and check the local config. Throws with a plain reason when it cannot be used. */
+export function agentChoiceFlags(raw: Json): string[] {
+  return [
+    ...(typeof raw.model === 'string' && raw.model
+      ? ['--model', raw.model]
+      : []),
+    ...(typeof raw.effort === 'string' && raw.effort
+      ? ['--effort', raw.effort]
+      : []),
+  ]
+}
+
 export function loadConfig(
   path: string,
   env: Record<string, string | undefined> = process.env,
@@ -237,6 +249,7 @@ export function loadConfig(
         ? raw.command.map(String)
         : selfCommand()),
       ...(Array.isArray(raw.extra_args) ? raw.extra_args.map(String) : []),
+      ...agentChoiceFlags(raw),
     ],
     testCommands,
     maxMinutes: Number(raw.max_minutes ?? 45),
@@ -469,6 +482,7 @@ export function buildPrompt(
   order: Order,
   asks = false,
   filesDir?: string,
+  check?: string[],
 ): string {
   const later = (order.notes ?? [])
     .filter(n => n.from === 'them')
@@ -512,6 +526,10 @@ export function buildPrompt(
     lines.push('END OF BACKGROUND FROM THE PARTNER.')
     parts.push(lines.filter(Boolean).join('\n'))
   }
+  if (check?.length)
+    parts.push(
+      `The work is done when this check passes in this folder: ${check.join(' ')}\nRun it before you report. The worker runs the same check on what you hand in.`,
+    )
   const rules = [
     RULES,
     ...(asks ? [ASK_RULES] : []),
@@ -1184,7 +1202,14 @@ async function runHeld(
       resolve()
     })
     child.stdin.on('error', () => {}) // the agent may end before reading everything
-    child.stdin.end(buildPrompt(order, asks !== null, filesDir))
+    child.stdin.end(
+      buildPrompt(
+        order,
+        asks !== null,
+        filesDir,
+        cfg.testCommands[order.project.toLowerCase()],
+      ),
+    )
   })
   await Promise.all(notes)
   await asks?.close()

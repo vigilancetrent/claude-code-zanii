@@ -3,6 +3,7 @@ import {
   canSpawnAtDepth,
   getMaxConcurrentSubagents,
   getMaxSubagentSpawnDepth,
+  isSubagentThinkingOn,
 } from '../limits.js'
 // loadAgentsDir is deliberately not imported here: agentToolUtils.test.ts
 // mocks src/Tool.js process-wide and the import order is not deterministic.
@@ -22,6 +23,10 @@ afterEach(() => {
 })
 
 describe('subagent limits', () => {
+  test('sub-agents think unless the setting turns it off', () => {
+    expect(isSubagentThinkingOn()).toBe(true)
+  })
+
   test('defaults mirror upstream (depth 3, concurrency 20)', () => {
     delete process.env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH
     delete process.env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS
