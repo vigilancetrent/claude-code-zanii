@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ccz in Chrome",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Lets Claude Code Zanii (ccz) on this computer work in this browser. Works with any model.",
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArzSLbarZ9bl4J4HO5SGh0NUBhF8Sse6pWudRTN0gXoxuxXK9m0QaZ7FPN3EJnCYHO7CfrfD7QbPd1siLE0JUDwl+5Ov/7dFEU8ex1CqfMu1KQGepFRkiLe3Pj2Mz6FNm35gYhuhtwIxpVgXo9Y+W/684HjpZwvPA03vM9u0ht54G5GXjb2A3G9aRGl4Zg6975pmU6nLXQmrm8EkZDDsVfZu4FTbdh9MXk4IHtlSKltA0d1p851XdAmph2AKUf4KCQNIlUd3pE7dFghWfBcDt8wwkC44EGqmY5zDL7c1fsbAw3aBQZwcCBYrKlX6hgRvH2UWBMq3usMRqQ/bKIivJBwIDAQAB",
@@ -21,6 +21,18 @@
   },
   "options_page": "options.html",
   "action": {
-    "default_title": "ccz in Chrome"
+    "default_title": "ccz in Chrome",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
   }
 }

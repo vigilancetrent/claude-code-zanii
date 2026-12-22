@@ -544,6 +544,39 @@ export const BROWSER_TOOLS = [
     },
   },
   {
+    name: 'tabs_close_mcp',
+    description:
+      'Close a tab in the tab group you work in. Close tabs you opened once you no longer need them.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tabId: { type: 'number', description: 'The tab to close.' },
+      },
+      required: ['tabId'],
+    },
+  },
+  {
+    name: 'file_upload',
+    description:
+      'Attach files from this computer to a file input on the page. Give the ref of the input with type=file from read_page or find, not the button that opens the file dialog. Only attach files the user asked you to upload.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        paths: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Absolute paths of the files on this computer.',
+        },
+        ref: {
+          type: 'string',
+          description: 'The ref of the file input.',
+        },
+        tabId: { type: 'number', description: 'The tab that holds the input.' },
+      },
+      required: ['paths', 'ref', 'tabId'],
+    },
+  },
+  {
     name: 'browser_batch',
     description:
       'Run several browser actions in one call, in order, and get all the results back together. Use it whenever you already know the next steps, for example fill three fields and click submit, or navigate and then read the page. It stops at the first step that fails and says which later steps did not run. Do not batch steps that depend on reading an earlier result first.',

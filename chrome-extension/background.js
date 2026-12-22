@@ -13,8 +13,10 @@ const MAX_WAIT_SECONDS = 30
 const NAVIGATION_TIMEOUT_MS = 30_000
 const SCREENSHOT_QUALITY = 60
 const MAX_SCREENSHOT_WIDTH = 1568
-const WINDOW_WIDTH = 1366
-const WINDOW_HEIGHT = 900
+const EMULATED_WIDTH = 1366
+const EMULATED_HEIGHT = 900
+const PAUSED_MESSAGE =
+  'The user paused ccz in the browser extension. Ask them to resume it from the extension popup.'
 const SCROLL_STEP_PX = 100
 const BLOCKED_SCHEMES =
   /^(chrome|chrome-extension|edge|brave|devtools|file|view-source|javascript|data):/i
@@ -27,6 +29,9 @@ const UNSUPPORTED_TOOLS = new Set([
 ])
 
 let port = null
+let sessions = 0
+let isPaused = false
+const dialogNotes = new Map()
 const attachedTabs = new Set()
 const consoleLogs = new Map()
 const networkLogs = new Map()
@@ -51,12 +56,26 @@ function connect() {
   })
 }
 
+function withDialogNotes(result, tabId) {
+  const notes = dialogNotes.get(tabId)
+  if (!notes?.length) return result
+  dialogNotes.delete(tabId)
+  return {
+    ...result,
+    content: [...result.content, { type: 'text', text: notes.join('\n') }],
+  }
+}
+
 async function onHostMessage(message) {
+  if (message?.type === 'mcp_connected') sessions += 1
+  if (message?.type === 'mcp_disconnected') sessions = Math.max(0, sessions - 1)
   if (message?.type !== 'tool_request') return
   const { tool, args } = message.params ?? {}
   let reply
   try {
-    reply = { result: await runTool(tool, args ?? {}) }
+    if (isPaused) throw new Error(PAUSED_MESSAGE)
+    const result = await runTool(tool, args ?? {})
+    reply = { result: withDialogNotes(result, args?.tabId) }
   } catch (error) {
     reply = { error: text(error?.message ?? String(error)) }
   }
@@ -103,29 +122,21 @@ async function groupTabs() {
 
 async function createGroupTab() {
   const existing = await groupId()
-  if (existing !== undefined) {
-    const { windowId } = await chrome.tabGroups.get(existing)
-    const tab = await chrome.tabs.create({
-      url: 'about:blank',
-      active: true,
-      windowId,
-    })
-    await chrome.tabs.group({ tabIds: [tab.id], groupId: existing })
-    return tab
-  }
-  const createdWindow = await chrome.windows.create({
+  const tab = await chrome.tabs.create({
     url: 'about:blank',
-    width: WINDOW_WIDTH,
-    height: WINDOW_HEIGHT,
-    focused: true,
+    active: true,
   })
-  const tab = createdWindow.tabs[0]
   const id = await chrome.tabs.group({
     tabIds: [tab.id],
-    createProperties: { windowId: createdWindow.id },
+    ...(existing === undefined ? {} : { groupId: existing }),
   })
-  await chrome.tabGroups.update(id, { title: GROUP_TITLE, color: GROUP_COLOR })
-  await chrome.storage.session.set({ cczGroupId: id })
+  if (existing === undefined) {
+    await chrome.tabGroups.update(id, {
+      title: GROUP_TITLE,
+      color: GROUP_COLOR,
+    })
+    await chrome.storage.session.set({ cczGroupId: id })
+  }
   return tab
 }
 
@@ -139,6 +150,7 @@ async function requireTab(tabId) {
       `Tab ${tabId} is not in the ccz tab group. Call tabs_context_mcp to see the tabs you can use.`,
     )
   if (tab.url && tab.url !== 'about:blank') await assertAllowedUrl(tab.url)
+  await attach(tabId)
   return tab
 }
 
@@ -170,6 +182,54 @@ async function attach(tabId) {
       method => chrome.debugger.sendCommand({ tabId }, method),
     ),
   )
+  await chrome.debugger.sendCommand(
+    { tabId },
+    'Emulation.setFocusEmulationEnabled',
+    { enabled: true },
+  )
+  await fitWideViewport(tabId)
+}
+
+async function fitWideViewport(tabId) {
+  const { result } = await chrome.debugger.sendCommand(
+    { tabId },
+    'Runtime.evaluate',
+    { expression: 'innerWidth', returnByValue: true },
+  )
+  const hasNoSize = result.value === 0
+  if (!hasNoSize && result.value <= MAX_SCREENSHOT_WIDTH) return
+  await chrome.debugger.sendCommand(
+    { tabId },
+    'Emulation.setDeviceMetricsOverride',
+    {
+      width: EMULATED_WIDTH,
+      height: hasNoSize ? EMULATED_HEIGHT : 0,
+      deviceScaleFactor: 0,
+      mobile: false,
+    },
+  )
+}
+
+async function detachAll() {
+  const tabIds = [...attachedTabs]
+  attachedTabs.clear()
+  await Promise.all(
+    tabIds.map(tabId => chrome.debugger.detach({ tabId }).catch(() => {})),
+  )
+}
+
+function answerDialog(tabId, { type, message }) {
+  const isAccepted = type === 'alert' || type === 'beforeunload'
+  chrome.debugger
+    .sendCommand({ tabId }, 'Page.handleJavaScriptDialog', {
+      accept: isAccepted,
+    })
+    .catch(() => {})
+  const notes = dialogNotes.get(tabId) ?? []
+  notes.push(
+    `The page opened a ${type} dialog: "${message}". ccz ${isAccepted ? 'accepted' : 'dismissed'} it so the page would not freeze.`,
+  )
+  dialogNotes.set(tabId, notes)
 }
 
 async function cdp(tabId, method, params = {}) {
@@ -185,7 +245,9 @@ function remember(store, tabId, entry) {
 }
 
 function onDebuggerEvent({ tabId }, method, params) {
-  if (method === 'Runtime.consoleAPICalled') {
+  if (method === 'Page.javascriptDialogOpening') {
+    answerDialog(tabId, params)
+  } else if (method === 'Runtime.consoleAPICalled') {
     const message = params.args
       .map(arg => arg.value ?? arg.description ?? '')
       .join(' ')
@@ -489,6 +551,58 @@ async function resizeWindow({ tabId, width, height }) {
   return text(`Window resized to ${width}x${height}.`)
 }
 
+async function uploadFiles({ tabId, ref, paths }) {
+  await requireTab(tabId)
+  if (!Array.isArray(paths) || paths.length === 0)
+    throw new Error('paths must list at least one file on this computer.')
+  await inPage(tabId, 'markUpload', ref)
+  try {
+    const { root } = await cdp(tabId, 'DOM.getDocument', { depth: 0 })
+    const { nodeId } = await cdp(tabId, 'DOM.querySelector', {
+      nodeId: root.nodeId,
+      selector: '[data-ccz-upload]',
+    })
+    await cdp(tabId, 'DOM.setFileInputFiles', { files: paths, nodeId })
+  } finally {
+    await inPage(tabId, 'unmarkUpload')
+  }
+  return text(
+    `Attached ${paths.length} file${paths.length === 1 ? '' : 's'} to ${ref}.`,
+  )
+}
+
+async function status() {
+  const tabs = await groupTabs()
+  return {
+    isHostConnected: Boolean(port),
+    sessions,
+    isPaused,
+    tabs: tabs.map(tab => ({
+      id: tab.id,
+      title: tab.title || tab.url || 'New tab',
+      isAttached: attachedTabs.has(tab.id),
+    })),
+  }
+}
+
+async function setPaused(paused) {
+  isPaused = paused
+  await chrome.storage.session.set({ isPaused })
+  if (paused) await detachAll()
+  return status()
+}
+
+function onPopupMessage(message, _sender, respond) {
+  const answer =
+    message?.type === 'pause'
+      ? setPaused(true)
+      : message?.type === 'resume'
+        ? setPaused(false)
+        : status()
+  answer.then(respond)
+  return true
+}
+
 async function runTool(tool, args) {
   if (UNSUPPORTED_TOOLS.has(tool))
     throw new Error(`${tool} is not supported by the ccz extension.`)
@@ -499,6 +613,12 @@ async function runTool(tool, args) {
       const tab = await createGroupTab()
       return text(`Created tab ${tab.id} in the ccz tab group.`)
     }
+    case 'tabs_close_mcp':
+      await requireTab(args.tabId)
+      await chrome.tabs.remove(args.tabId)
+      return text(`Closed tab ${args.tabId}.`)
+    case 'file_upload':
+      return uploadFiles(args)
     case 'navigate':
       return navigate(args)
     case 'read_page':
@@ -550,5 +670,8 @@ chrome.alarms.create('keepalive', { periodInMinutes: KEEPALIVE_MINUTES })
 chrome.alarms.onAlarm.addListener(connect)
 chrome.runtime.onStartup.addListener(connect)
 chrome.runtime.onInstalled.addListener(connect)
-chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage())
+chrome.runtime.onMessage.addListener(onPopupMessage)
+chrome.storage.session.get('isPaused').then(stored => {
+  isPaused = Boolean(stored.isPaused)
+})
 connect()

@@ -277,8 +277,32 @@ export function pageAgent(command, payload) {
     return { x, y, note }
   }
 
+  function markUpload(ref) {
+    const element = elementOf(ref)
+    if (element.tagName !== 'INPUT' || element.type !== 'file')
+      throw new Error(
+        `${ref} is not a file input. Find the input with type=file.`,
+      )
+    element.setAttribute('data-ccz-upload', '')
+    return true
+  }
+
+  function unmarkUpload() {
+    for (const element of document.querySelectorAll('[data-ccz-upload]'))
+      element.removeAttribute('data-ccz-upload')
+    return true
+  }
+
   try {
-    const commands = { read, find, pageText, setValue, target }
+    const commands = {
+      read,
+      find,
+      pageText,
+      setValue,
+      target,
+      markUpload,
+      unmarkUpload,
+    }
     return { value: commands[command](...payload) }
   } catch (error) {
     return { error: error?.message ?? String(error) }

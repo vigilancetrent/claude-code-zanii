@@ -22,5 +22,5 @@ document.getElementById('save').addEventListener('click', async () => {
   const blockedHosts = hostsFrom(field.value)
   await chrome.storage.local.set({ blockedHosts })
   field.value = blockedHosts.join('\n')
-  saved.textContent = 'Saved'
+  saved.textContent = `Saved. ${blockedHosts.length} site${blockedHosts.length === 1 ? '' : 's'} blocked.`
 })

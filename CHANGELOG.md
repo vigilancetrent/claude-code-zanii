@@ -14,7 +14,11 @@ Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 - Reading a page costs less: `read_page` returns interactive elements only and at most 20,000 characters unless asked for more. The agent is told to click by element reference and to take a screenshot only when it needs to see the page.
 - When the connection to the browser drops during an action, the agent is told the action may already have run, so it checks before repeating it.
 - When the extension is connected in several browsers on your account, ccz uses the one on this computer without asking, if there is exactly one. This needs a claude.ai login saved in ccz. Set `CCZ_CHROME_BRIDGE=0` to go back to the local connection only.
-- Chrome control works with any model and provider. It no longer needs a claude.ai subscription in ccz. The Chrome extension itself still asks for its own sign-in.
+- New: ccz in Chrome, our own browser extension. It needs no Anthropic sign-in, so the browser works with any model. Run `ccz chrome-extension` for the folder, load it once at `chrome://extensions` with Developer mode and "Load unpacked", then start `ccz --chrome`. ccz uses it when it is connected and falls back to the Claude extension otherwise. `CCZ_BROWSER_EXTENSION=ccz` or `=claude` forces one.
+- The extension works in your open Chrome window, in an orange "ccz" tab group. Its popup shows the connection, the tabs in use and a Pause button. It blocks browser settings pages, local files and the Chrome Web Store, and has a list for sites ccz must never open.
+- New browser tools: `tabs_close_mcp` and `file_upload`. Page dialogs are answered at once and reported to the model, so the page does not freeze.
+- Fixed: a screenshot from a tool loaded on demand reached the model as text. It now arrives as an image, for every browser extension.
+- With the Claude extension, Chrome control no longer needs a claude.ai subscription in ccz. That extension still asks for its own sign-in.
 
 ## 2.14.32 - 2026-12-22
 
