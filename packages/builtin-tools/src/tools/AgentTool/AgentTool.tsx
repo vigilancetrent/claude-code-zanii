@@ -92,7 +92,7 @@ import {
 import type { AgentDefinition } from './loadAgentsDir.js';
 import { filterAgentsByMcpRequirements, hasRequiredMcpServers, isBuiltInAgent } from './loadAgentsDir.js';
 import { getPrompt } from './prompt.js';
-import { runAgent } from './runAgent.js';
+import { agentPromptSections, runAgent } from './runAgent.js';
 import {
   renderGroupedAgentToolUse,
   renderToolResultMessage,
@@ -687,7 +687,7 @@ export const AgentTool = buildTool({
 
         // Apply environment details enhancement
         enhancedSystemPrompt = await enhanceSystemPromptWithEnvDetails(
-          [agentPrompt],
+          agentPromptSections(agentPrompt, selectedAgent, resolvedAgentModel),
           resolvedAgentModel,
           additionalWorkingDirectories,
         );

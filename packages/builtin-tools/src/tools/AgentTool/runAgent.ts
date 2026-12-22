@@ -1,6 +1,9 @@
 import { endAgentClaims, startAgentClaims } from 'src/utils/fileClaims.js'
 import { zaniiRecordAgentRun } from 'src/utils/zaniiAgent.js'
 import { isSubagentThinkingOn } from './limits.js'
+import { loadAgentMemoryPrompt } from './agentMemory.js'
+import { loadSubagentMemorySection } from 'src/memdir/subagentMemory.js'
+import { isAutoMemoryEnabled } from 'src/memdir/paths.js'
 import { watchForIdleAgent } from './idleWatch.js'
 import { feature } from 'bun:bundle'
 import type { UUID } from 'crypto'
@@ -923,6 +926,35 @@ export async function* runAgent({
   }
 }
 
+const BUILT_IN_AGENTS_WITH_MEMORY = new Set(['debugger', 'general-purpose'])
+
+function memorySectionsFor(agentDefinition: AgentDefinition): string[] {
+  if (!isAutoMemoryEnabled()) return []
+  const ownNotes =
+    isBuiltInAgent(agentDefinition) &&
+    BUILT_IN_AGENTS_WITH_MEMORY.has(agentDefinition.agentType)
+      ? loadAgentMemoryPrompt(agentDefinition.agentType, 'user')
+      : null
+  const projectNotes = agentDefinition.omitClaudeMd
+    ? null
+    : loadSubagentMemorySection()
+  return [projectNotes, ownNotes].filter((section): section is string =>
+    Boolean(section),
+  )
+}
+
+export function agentPromptSections(
+  agentPrompt: string,
+  agentDefinition: AgentDefinition,
+  model: string,
+): string[] {
+  return [
+    agentPrompt,
+    ...getSubagentQualitySections(model),
+    ...memorySectionsFor(agentDefinition),
+  ]
+}
+
 async function getAgentSystemPrompt(
   agentDefinition: AgentDefinition,
   toolUseContext: Pick<ToolUseContext, 'options'>,
@@ -933,10 +965,11 @@ async function getAgentSystemPrompt(
   const enabledToolNames = new Set(resolvedTools.map(t => t.name))
   try {
     const agentPrompt = agentDefinition.getSystemPrompt({ toolUseContext })
-    const prompts = [
+    const prompts = agentPromptSections(
       agentPrompt,
-      ...getSubagentQualitySections(resolvedAgentModel),
-    ]
+      agentDefinition,
+      resolvedAgentModel,
+    )
 
     return await enhanceSystemPromptWithEnvDetails(
       prompts,

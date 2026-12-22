@@ -20,6 +20,7 @@ export type HarnessEventName =
   | 'stalled_tool'
   | 'file_claim_conflict'
   | 'agent_idle_stop'
+  | 'subagent_unfinished'
 
 export type HarnessEvent = {
   at: string

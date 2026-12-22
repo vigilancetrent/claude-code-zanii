@@ -72,6 +72,7 @@ export function isExtractModeActive(): boolean {
   }
   return (
     !getIsNonInteractiveSession() ||
+    process.env.CCZ_HEADLESS_MEMORY !== '0' ||
     getFeatureValue_CACHED_MAY_BE_STALE('tengu_slate_thimble', false)
   )
 }

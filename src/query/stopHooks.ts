@@ -1,3 +1,5 @@
+import { unfinishedWorkReminder } from '../utils/agentEvidence.js'
+import { recordHarnessEvent } from '../utils/harnessEvents.js'
 import { feature } from 'bun:bundle'
 import { getShortcutDisplay } from '../keybindings/shortcutFormat.js'
 import { isExtractModeActive } from '../memdir/paths.js'
@@ -178,6 +180,17 @@ export async function* handleStopHooks(
       await cleanupComputerUseAfterTurn(toolUseContext)
     } catch {
       // Failures are silent — this is dogfooding cleanup, not critical path
+    }
+  }
+
+  const isOwnTranscript = toolUseContext.agentType !== 'fork'
+  if (toolUseContext.agentId && isOwnTranscript && !stopHookActive) {
+    const reminder = unfinishedWorkReminder(stopHookContext.messages)
+    if (reminder) {
+      recordHarnessEvent('subagent_unfinished', toolUseContext.agentType ?? '')
+      const userMessage = createUserMessage({ content: reminder, isMeta: true })
+      yield userMessage
+      return { blockingErrors: [userMessage], preventContinuation: false }
     }
   }
 

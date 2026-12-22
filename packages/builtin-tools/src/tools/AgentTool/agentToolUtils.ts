@@ -1,3 +1,4 @@
+import { collectEvidence, evidenceNote } from 'src/utils/agentEvidence.js'
 import { feature } from 'bun:bundle'
 import { z } from 'zod/v4'
 import { clearInvokedSkillsForAgent } from 'src/bootstrap/state.js'
@@ -338,6 +339,12 @@ export function finalizeAgentTool(
       ? { ...block, text: scanAgentOutput(block.text) }
       : block,
   )
+
+  const reportText = content
+    .map(block => (block.type === 'text' ? String(block.text ?? '') : ''))
+    .join('\n')
+  const evidence = evidenceNote(collectEvidence(agentMessages), reportText)
+  if (evidence) content = [...content, { type: 'text', text: evidence }]
 
   const totalTokens = getTokenCountFromUsage(
     lastAssistantMessage.message?.usage as Parameters<

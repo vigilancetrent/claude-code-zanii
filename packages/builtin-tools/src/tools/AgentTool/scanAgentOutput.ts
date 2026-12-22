@@ -19,6 +19,7 @@ const CONTROL_TAGS = [
   'command-message',
   'local-command-stdout',
   'active-goal',
+  'agent-evidence',
 ]
 
 const CONTROL_TAG_RE = new RegExp(

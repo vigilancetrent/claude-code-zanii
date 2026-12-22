@@ -2,6 +2,15 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.36 - 2026-12-22
+
+- A sub-agent's report now comes with evidence that ccz records itself: the files the agent edited and the commands it ran, with the ones that failed marked. It costs no extra model call.
+- ccz warns the main agent when a report says checks passed but the agent ran no commands, or a command failed, or it describes changes without having edited anything.
+- A sub-agent that edited files and stops right after a failing command is sent back once to fix it or to say what still fails.
+- Sub-agents see the project's memory index, read only. The debugger and general-purpose agents keep their own notes between runs in `~/.zaniicode/agent-memory`.
+- Memories are now also saved from `ccz -p` and worker runs. Set `CCZ_HEADLESS_MEMORY=0` to turn that off.
+- Fixed: the working-style rules, model notes and repo map added for sub-agents in 2.14.33 only reached sub-agents that run in their own work folder. Every sub-agent gets them now.
+
 ## 2.14.35 - 2026-12-22
 
 - ccz in Chrome reads elements inside web components (shadow DOM) and inside iframes, and can fill and click them. Before, they were invisible.

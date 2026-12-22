@@ -79,6 +79,7 @@ function runProcess(
       windowsHide: true,
       env: {
         ...process.env,
+        CCZ_HEADLESS_MEMORY: '0',
         ...(values.notes
           ? { CCZ_MODEL_NOTES_FILE: resolve(values.notes) }
           : {}),
