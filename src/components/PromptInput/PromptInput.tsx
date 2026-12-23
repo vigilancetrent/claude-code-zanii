@@ -220,6 +220,7 @@ type Props = {
 };
 
 // Bottom slot has maxHeight="50%"; reserve lines for footer, border, status.
+const DOUBLE_SUBMIT_GUARD_MS = 300;
 const PROMPT_FOOTER_LINES = 5;
 const MIN_INPUT_VIEWPORT_LINES = 3;
 
@@ -1124,9 +1125,22 @@ function PromptInput({
     [],
   );
 
+  const lastSubmitRef = useRef({ text: '', at: 0 });
+
   const onSubmit = useCallback(
     async (inputParam: string, isSubmittingSlashCommand = false) => {
       inputParam = inputParam.trimEnd();
+
+      const submitTrimmed = inputParam.trim();
+      const submitNow = Date.now();
+      if (
+        submitTrimmed !== '' &&
+        submitTrimmed === lastSubmitRef.current.text &&
+        submitNow - lastSubmitRef.current.at < DOUBLE_SUBMIT_GUARD_MS
+      ) {
+        return;
+      }
+      lastSubmitRef.current = { text: submitTrimmed, at: submitNow };
 
       // Don't submit if a footer indicator is being opened. Read fresh from
       // store — footer:openSelected calls selectFooterItem(null) then onSubmit

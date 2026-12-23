@@ -104,6 +104,7 @@ import {
   queryModelWithStreaming,
 } from '../api/claude.js'
 import {
+  API_TIMEOUT_ERROR_MESSAGE,
   getPromptTooLongTokenGap,
   PROMPT_TOO_LONG_ERROR_MESSAGE,
   startsWithApiErrorPrefix,
@@ -484,10 +485,14 @@ export async function compactConversation(
         cacheSafeParams: retryCacheSafeParams,
       })
       summary = getAssistantMessageText(summaryResponse)
-      if (!summary?.startsWith(PROMPT_TOO_LONG_ERROR_MESSAGE)) break
+      const isPtl = summary?.startsWith(PROMPT_TOO_LONG_ERROR_MESSAGE) ?? false
+      const isTimeout = summary?.includes(API_TIMEOUT_ERROR_MESSAGE) ?? false
+      if (!isPtl && !isTimeout) break
 
-      // CC-1180: compact request itself hit prompt-too-long. Truncate the
-      // oldest API-round groups and retry rather than leaving the user stuck.
+      // CC-1180: compact request itself hit prompt-too-long. A timeout on a
+      // slow single-request endpoint (local vLLM/llama.cpp) is also treated as
+      // retryable: a smaller request after truncation answers in time. Truncate
+      // the oldest API-round groups and retry rather than leaving the user stuck.
       ptlAttempts++
       const truncated =
         ptlAttempts <= MAX_PTL_RETRIES
@@ -905,7 +910,9 @@ export async function partialCompactConversation(
         cacheSafeParams: retryCacheSafeParams,
       })
       summary = getAssistantMessageText(summaryResponse)
-      if (!summary?.startsWith(PROMPT_TOO_LONG_ERROR_MESSAGE)) break
+      const isPtl = summary?.startsWith(PROMPT_TOO_LONG_ERROR_MESSAGE) ?? false
+      const isTimeout = summary?.includes(API_TIMEOUT_ERROR_MESSAGE) ?? false
+      if (!isPtl && !isTimeout) break
 
       ptlAttempts++
       const truncated =

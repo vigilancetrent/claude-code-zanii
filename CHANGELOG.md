@@ -2,6 +2,12 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.37 - 2026-12-23
+
+- Auto compact now works with OpenAI-compatible endpoints (Qwen, vLLM, llama.cpp, Kimi). These servers report a full context window as "request (N tokens) exceeds the available context size", not Anthropic's "prompt is too long". ccz did not recognize that, so compaction threw instead of shrinking the request, the circuit breaker tripped after three failures, and the session stuck at 100% with every message rejected. The error is now recognized as a context overflow, so the compaction retry truncates the oldest turns and succeeds, and the main loop's reactive compaction engages. The context window is still read per model, not hardcoded.
+- A compaction request that times out on a slow single-request server is now retried smaller instead of counting as a hard failure.
+- The prompt box no longer sends twice from one Enter press on terminals that deliver the key as two events.
+
 ## 2.14.36 - 2026-12-22
 
 - A sub-agent's report now comes with evidence that ccz records itself: the files the agent edited and the commands it ran, with the ones that failed marked. It costs no extra model call.
