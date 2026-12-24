@@ -1,3 +1,4 @@
+import { isAgentPanelEnabled } from '../../tasks/LocalAgentTask/LocalAgentTask.js';
 import { feature } from 'bun:bundle';
 import * as React from 'react';
 import { memo, type ReactNode, useMemo, useRef, useState } from 'react';
@@ -199,7 +200,7 @@ function PromptInputFooter({
           <BridgeStatusIndicator bridgeSelected={bridgeSelected} />
         </Box>
       </Box>
-      {process.env.USER_TYPE === 'ant' && <CoordinatorTaskPanel />}
+      {isAgentPanelEnabled() && <CoordinatorTaskPanel />}
     </>
   );
 }

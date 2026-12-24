@@ -1,3 +1,4 @@
+import { isEnvTruthy } from '../../utils/envUtils.js';
 import type { BetaUsage } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs';
 import { getSdkAgentProgressSummariesEnabled } from '../../bootstrap/state.js';
 import {
@@ -187,6 +188,10 @@ export function isLocalAgentTask(task: unknown): task is LocalAgentTaskState {
  * This is the ONE predicate that all pill/panel filters must agree on — if
  * the gate changes, change it here.
  */
+export function isAgentPanelEnabled(): boolean {
+  return process.env.USER_TYPE === 'ant' || !isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_AGENT_PANEL);
+}
+
 export function isPanelAgentTask(t: unknown): t is LocalAgentTaskState {
   return isLocalAgentTask(t) && t.agentType !== 'main-session';
 }
