@@ -37,7 +37,11 @@ export type FakeReply = {
   chunks?: number
 }
 
-export type ReplyContext = { body: ChatRequest; index: number }
+export type ReplyContext = {
+  body: ChatRequest
+  index: number
+  headers: Headers
+}
 
 export type ReplyHandler = (context: ReplyContext) => FakeReply
 
@@ -72,6 +76,8 @@ const KEY_SEQUENCES: Record<string, string> = {
   'shift+enter': '\x1b[13;2u',
   'ctrl+c': '\x03',
   'ctrl+j': '\n',
+  'ctrl+x': '\x18',
+  'ctrl+k': '\x0b',
   tab: '\t',
   backspace: '\x7f',
 }
@@ -344,7 +350,7 @@ export class CliSession {
         const body = (await request.json()) as ChatRequest
         const index = this.received.length
         this.received.push(body)
-        const reply = handler({ body, index })
+        const reply = handler({ body, index, headers: request.headers })
         if (body.stream === false) {
           return Response.json({
             id: 'chatcmpl-fake',
