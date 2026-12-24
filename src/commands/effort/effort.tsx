@@ -13,6 +13,7 @@ import {
   getEffortEnvOverride,
   getEffortValueDescription,
   isEffortLevel,
+  persistEffortLevel,
   toPersistableEffort,
 } from '../../utils/effort.js';
 import { updateSettingsForSource } from '../../utils/settings/settings.js';
@@ -26,15 +27,11 @@ type EffortCommandResult = {
 
 function setEffortValue(effortValue: EffortValue): EffortCommandResult {
   const persistable = toPersistableEffort(effortValue);
-  if (persistable !== undefined) {
-    const result = updateSettingsForSource('userSettings', {
-      effortLevel: persistable,
-    });
-    if (result.error) {
-      return {
-        message: `Failed to set effort level: ${result.error.message}`,
-      };
-    }
+  const result = persistEffortLevel(effortValue);
+  if (result.error) {
+    return {
+      message: `Failed to set effort level: ${result.error.message}`,
+    };
   }
   logEvent('tengu_effort_command', {
     effort: effortValue as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,

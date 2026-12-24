@@ -5,6 +5,11 @@ import { logEvent } from 'src/services/analytics/index.js';
 import { useDebounceCallback } from 'usehooks-ts';
 import { type Command, getCommandName } from '../commands.js';
 import { getModeFromInput, getValueFromInput } from '../components/PromptInput/inputModes.js';
+import {
+  ARGUMENT_COMPLETION_COMMANDS,
+  buildCommandArgumentInput,
+  getCommandArgumentCompletions,
+} from '../utils/suggestions/commandArgumentCompletion.js';
 import type { SuggestionItem, SuggestionType } from '../components/PromptInput/PromptInputFooterSuggestions.js';
 import { useIsModalOverlayActive, useRegisterOverlay } from '../context/overlayContext.js';
 import { KeyboardEvent, useInput } from '@anthropic/ink';
@@ -750,6 +755,25 @@ export function useTypeahead({
           return;
         }
 
+        if (
+          parsedCommand &&
+          (ARGUMENT_COMPLETION_COMMANDS as readonly string[]).includes(parsedCommand.commandName) &&
+          parsedCommand.args?.trim()
+        ) {
+          const suggestions = getCommandArgumentCompletions(parsedCommand.commandName, parsedCommand.args);
+          if (suggestions.length > 0) {
+            setSuggestionsState(prev => ({
+              suggestions,
+              selectedSuggestion: getPreservedSelection(prev.suggestions, prev.selectedSuggestion, suggestions),
+              commandArgumentHint: undefined,
+            }));
+            setSuggestionType('command-argument');
+            return;
+          }
+          clearSuggestions();
+          return;
+        }
+
         // Handle custom title completion for /resume command
         if (
           parsedCommand &&
@@ -874,6 +898,10 @@ export function useTypeahead({
         // If we have a command with arguments (no trailing space), clear any stale hint
         // This prevents the hint from flashing when transitioning between states
         setSuggestionsState(prev => (prev.commandArgumentHint ? { ...prev, commandArgumentHint: undefined } : prev));
+      }
+
+      if (suggestionType === 'command-argument') {
+        clearSuggestions();
       }
 
       if (suggestionType === 'custom-title') {
@@ -1042,6 +1070,13 @@ export function useTypeahead({
             onInputChange(replacement + input.slice(cursorOffset));
             setCursorOffset(replacement.length);
           }
+          clearSuggestions();
+        }
+      } else if (suggestionType === 'command-argument' && suggestions.length > 0) {
+        if (suggestion) {
+          const newInput = buildCommandArgumentInput(suggestion);
+          onInputChange(newInput);
+          setCursorOffset(newInput.length);
           clearSuggestions();
         }
       } else if (suggestionType === 'custom-title' && suggestions.length > 0) {
@@ -1305,6 +1340,15 @@ export function useTypeahead({
           setCursorOffset,
           onSubmit,
         );
+        debouncedFetchFileSuggestions.cancel();
+        clearSuggestions();
+      }
+    } else if (suggestionType === 'command-argument' && selectedSuggestion < suggestions.length) {
+      if (suggestion) {
+        const newInput = buildCommandArgumentInput(suggestion);
+        onInputChange(newInput);
+        setCursorOffset(newInput.length);
+        onSubmit(newInput, true);
         debouncedFetchFileSuggestions.cancel();
         clearSuggestions();
       }

@@ -202,3 +202,51 @@ export async function countConcurrentSessions(): Promise<number> {
   }
   return count
 }
+
+export type SessionPidRecord = { pid?: unknown; sessionId?: unknown }
+
+export function findOtherSessionHolder(
+  records: readonly SessionPidRecord[],
+  sessionId: string,
+  selfPid: number,
+  isAlive: (pid: number) => boolean,
+): number | undefined {
+  for (const record of records) {
+    if (record.sessionId !== sessionId) continue
+    if (typeof record.pid !== 'number' || record.pid === selfPid) continue
+    if (isAlive(record.pid)) return record.pid
+  }
+  return undefined
+}
+
+export async function findOtherWindowWithSession(
+  sessionId: string,
+): Promise<number | undefined> {
+  if (getPlatform() === 'wsl') return undefined
+  const dir = getSessionsDir()
+  let files: string[]
+  try {
+    files = await readdir(dir)
+  } catch {
+    return undefined
+  }
+  const records: SessionPidRecord[] = []
+  for (const file of files) {
+    if (!/^\d+\.json$/.test(file)) continue
+    try {
+      records.push(
+        jsonParse(await readFile(join(dir, file), 'utf8')) as SessionPidRecord,
+      )
+    } catch (e) {
+      logForDebugging(
+        `[concurrentSessions] read ${file} failed: ${errorMessage(e)}`,
+      )
+    }
+  }
+  return findOtherSessionHolder(
+    records,
+    sessionId,
+    process.pid,
+    isProcessRunning,
+  )
+}

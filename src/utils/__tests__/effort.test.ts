@@ -4,8 +4,14 @@ import { describe, expect, test, beforeEach, afterEach, mock } from 'bun:test'
 mock.module('src/utils/thinking.js', () => ({
   isUltrathinkEnabled: () => false,
 }))
+const settingsWrites: unknown[] = []
 mock.module('src/utils/settings/settings.js', () => ({
   getInitialSettings: () => ({}),
+  getSettingsForSource: () => ({}),
+  updateSettingsForSource: (_source: string, settings: unknown) => {
+    settingsWrites.push(settings)
+    return { error: null }
+  },
 }))
 mock.module('src/utils/auth.js', () => ({
   isProSubscriber: () => false,
@@ -29,6 +35,7 @@ const {
   resolvePickerEffortPersistence,
   clampEffortToMax,
   EFFORT_LEVELS,
+  persistEffortLevel,
 } = await import('src/utils/effort.js')
 
 describe('clampEffortToMax', () => {
@@ -387,5 +394,26 @@ describe('stepEffortLevel', () => {
     expect(
       stepEffortLevel('high', 1, ['low', 'medium', 'high']),
     ).toBeUndefined()
+  })
+})
+
+describe('persistEffortLevel', () => {
+  test('saves persistable levels to user settings', () => {
+    settingsWrites.length = 0
+    expect(persistEffortLevel('xhigh').error).toBeNull()
+    expect(settingsWrites).toEqual([{ effortLevel: 'xhigh' }])
+  })
+
+  test('skips session-only values', () => {
+    settingsWrites.length = 0
+    persistEffortLevel(42)
+    expect(settingsWrites).toEqual([])
+  })
+})
+
+describe('EFFORT_LEVELS for --effort', () => {
+  test('includes xhigh', () => {
+    expect(isEffortLevel('xhigh')).toBe(true)
+    expect(EFFORT_LEVELS).toContain('xhigh')
   })
 })

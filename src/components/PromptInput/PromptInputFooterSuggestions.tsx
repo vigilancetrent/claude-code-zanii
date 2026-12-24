@@ -20,6 +20,7 @@ export type SuggestionType =
   | 'agent'
   | 'shell'
   | 'custom-title'
+  | 'command-argument'
   | 'slack-channel'
   | 'none';
 
