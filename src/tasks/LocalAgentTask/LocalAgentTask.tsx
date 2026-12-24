@@ -146,6 +146,7 @@ export function createActivityDescriptionResolver(tools: Tools): ActivityDescrip
 export type LocalAgentTaskState = TaskStateBase & {
   type: 'local_agent';
   agentId: string;
+  parentAgentId?: string;
   prompt: string;
   selectedAgent?: AgentDefinition;
   agentType: string;
@@ -528,8 +529,10 @@ export function registerAsyncAgent({
   setAppState,
   parentAbortController,
   toolUseId,
+  parentAgentId,
 }: {
   agentId: string;
+  parentAgentId?: string;
   description: string;
   prompt: string;
   selectedAgent: AgentDefinition;
@@ -549,6 +552,7 @@ export function registerAsyncAgent({
     type: 'local_agent',
     status: 'running',
     agentId,
+    parentAgentId,
     prompt,
     selectedAgent,
     agentType: selectedAgent.agentType ?? 'general-purpose',
@@ -592,8 +596,10 @@ export function registerAgentForeground({
   setAppState,
   autoBackgroundMs,
   toolUseId,
+  parentAgentId,
 }: {
   agentId: string;
+  parentAgentId?: string;
   description: string;
   prompt: string;
   selectedAgent: AgentDefinition;
@@ -618,6 +624,7 @@ export function registerAgentForeground({
     type: 'local_agent',
     status: 'running',
     agentId,
+    parentAgentId,
     prompt,
     selectedAgent,
     agentType: selectedAgent.agentType ?? 'general-purpose',
