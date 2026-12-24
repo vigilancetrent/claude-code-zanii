@@ -2,6 +2,11 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.44 - 2026-12-25
+
+- The verification code tool reads Gmail messages in the format the Zanii Connect vault really returns: results inside a `result` envelope, sender and date from the message headers, and base64 plain and HTML bodies. Before, it found no email at all.
+- It searches every linked Gmail account, not only the first one.
+
 ## 2.14.43 - 2026-12-25
 
 - Zanii Connect is built in. Set `ZANII_CONNECT_API_KEY` and ccz connects to the vault, sending the key only as a request header. The `zaniiConnect.tools` setting limits which apps the model sees, for example `["gmail.*", "calendar.*"]`, and `zaniiConnect.enabled: false` turns it off.
