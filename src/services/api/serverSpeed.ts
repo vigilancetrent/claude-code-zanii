@@ -15,6 +15,9 @@ export const EXPECTED_SUMMARY_OUTPUT_TOKENS = 8_000
 export const COMPACTION_TIMEOUT_SAFETY_FRACTION = 0.5
 export const SLOW_SERVER_THRESHOLD_FLOOR_FRACTION = 0.5
 
+export const MIN_INPUT_TOKENS_FOR_SAMPLE = 8_000
+export const MIN_OUTPUT_TOKENS_FOR_SAMPLE = 64
+
 const samplesByServerAndModel = new Map<string, ServerSpeedSample>()
 const latestKeyByModel = new Map<string, string>()
 
@@ -23,8 +26,8 @@ export function computeServerSpeed(
 ): ServerSpeedSample | null {
   const generationMs = timing.totalMs - timing.timeToFirstTokenMs
   if (
-    timing.inputTokens <= 0 ||
-    timing.outputTokens <= 0 ||
+    timing.inputTokens < MIN_INPUT_TOKENS_FOR_SAMPLE ||
+    timing.outputTokens < MIN_OUTPUT_TOKENS_FOR_SAMPLE ||
     timing.timeToFirstTokenMs <= 0 ||
     generationMs <= 0
   ) {

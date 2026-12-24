@@ -42,14 +42,14 @@ describe('recordServerSpeed', () => {
 
   test('returns the latest sample for a model across base URLs', () => {
     const timing = {
-      inputTokens: 1_000,
+      inputTokens: 10_000,
       outputTokens: 100,
       timeToFirstTokenMs: 1_000,
       totalMs: 2_000,
     }
     recordServerSpeed('http://a/v1', 'muse', timing)
-    recordServerSpeed('http://b/v1', 'muse', { ...timing, outputTokens: 50 })
-    expect(getServerSpeedForModel('muse')?.outputTokensPerSecond).toBe(50)
+    recordServerSpeed('http://b/v1', 'muse', { ...timing, outputTokens: 80 })
+    expect(getServerSpeedForModel('muse')?.outputTokensPerSecond).toBe(80)
     expect(getServerSpeedForModel('other')).toBeUndefined()
   })
 })
@@ -109,5 +109,18 @@ describe('getSlowServerCompactThreshold', () => {
         600_000,
       ),
     ).toBe(500_000)
+  })
+})
+
+describe('small requests', () => {
+  test('are not used as speed samples', () => {
+    expect(
+      computeServerSpeed({
+        inputTokens: 600,
+        outputTokens: 20,
+        timeToFirstTokenMs: 900,
+        totalMs: 1_200,
+      }),
+    ).toBeNull()
   })
 })
