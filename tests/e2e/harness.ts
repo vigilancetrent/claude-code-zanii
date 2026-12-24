@@ -73,8 +73,22 @@ export const FAKE_EMAIL_SUBJECT = 'Quarterly numbers ready'
 
 const FAKE_CONNECTION_ID = 'conn_gmail_1'
 
+export type FakeEmail = {
+  id: string
+  from: string
+  subject: string
+  body: string
+  date: string
+}
+
+export type FakeZaniiOptions = {
+  emails?: FakeEmail[]
+  onToolCall?: (name: string, args: Record<string, unknown>) => void
+}
+
 const FAKE_ZANII_TOOLS = [
   'gmail.listEmails',
+  'gmail.search',
   'gmail.sendEmail',
   'calendar.listEvents',
   'sheets.readRange',
@@ -99,11 +113,14 @@ function textToolResult(id: unknown, payload: unknown): Response {
   })
 }
 
-function handleZaniiRpc(message: {
-  id?: unknown
-  method?: string
-  params?: Record<string, unknown>
-}): Response {
+function handleZaniiRpc(
+  message: {
+    id?: unknown
+    method?: string
+    params?: Record<string, unknown>
+  },
+  options: FakeZaniiOptions,
+): Response {
   const { id, method, params } = message
   if (id === undefined) return new Response(null, { status: 202 })
   switch (method) {
@@ -116,6 +133,12 @@ function handleZaniiRpc(message: {
     case 'tools/list':
       return jsonRpcResult(id, { tools: FAKE_ZANII_TOOLS })
     case 'tools/call':
+      options.onToolCall?.(
+        String(params?.name),
+        (params?.arguments ?? {}) as Record<string, unknown>,
+      )
+      if (params?.name === 'gmail.search')
+        return textToolResult(id, { messages: options.emails ?? [] })
       if (params?.name === 'gmail.listEmails')
         return textToolResult(id, {
           emails: [{ id: 'm1', subject: FAKE_EMAIL_SUBJECT }],
@@ -165,7 +188,7 @@ function handleZaniiRpc(message: {
   }
 }
 
-function startFakeZaniiConnect() {
+export function startFakeZaniiConnect(options: FakeZaniiOptions = {}) {
   return Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
@@ -174,7 +197,7 @@ function startFakeZaniiConnect() {
         return new Response('method not allowed', { status: 405 })
       if (request.headers.get('x-api-key') !== FAKE_ZANII_KEY)
         return Response.json({ detail: 'invalid api key' }, { status: 401 })
-      return handleZaniiRpc(await request.json())
+      return handleZaniiRpc(await request.json(), options)
     },
   })
 }

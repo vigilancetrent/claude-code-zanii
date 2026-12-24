@@ -98,6 +98,10 @@ const GoalTool = feature('GOAL')
   : null
 import { LocalMemoryRecallTool } from '@claude-code-best/builtin-tools/tools/LocalMemoryRecallTool/LocalMemoryRecallTool.js'
 import { VaultHttpFetchTool } from '@claude-code-best/builtin-tools/tools/VaultHttpFetchTool/VaultHttpFetchTool.js'
+import {
+  GetVerificationCodeTool,
+  isVerificationCodeToolAvailable,
+} from '@claude-code-best/builtin-tools/tools/GetVerificationCodeTool/GetVerificationCodeTool.js'
 import { TaskCreateTool } from '@claude-code-best/builtin-tools/tools/TaskCreateTool/TaskCreateTool.js'
 import { TaskGetTool } from '@claude-code-best/builtin-tools/tools/TaskGetTool/TaskGetTool.js'
 import { TaskUpdateTool } from '@claude-code-best/builtin-tools/tools/TaskUpdateTool/TaskUpdateTool.js'
@@ -388,11 +392,22 @@ export const getTools = (permissionContext: ToolPermissionContext): Tools => {
  * @param mcpTools - MCP tools from appState.mcp.tools
  * @returns Combined, deduplicated array of built-in and MCP tools
  */
+function getMcpDependentTools(mcpTools: Tools): Tool[] {
+  const names = mcpTools.map(tool => tool.name)
+  return isVerificationCodeToolAvailable(names) ? [GetVerificationCodeTool] : []
+}
+
 export function assembleToolPool(
   permissionContext: ToolPermissionContext,
   mcpTools: Tools,
 ): Tools {
-  const builtInTools = getTools(permissionContext)
+  const builtInTools = [
+    ...getTools(permissionContext),
+    ...filterToolsByDenyRules(
+      getMcpDependentTools(mcpTools),
+      permissionContext,
+    ),
+  ]
 
   // Filter out MCP tools that are in the deny list
   const allowedMcpTools = filterToolsByDenyRules(mcpTools, permissionContext)
