@@ -15,7 +15,6 @@ import type {
 } from '../types/textInputTypes.js'
 import type { PastedContent } from './config.js'
 import { extractTextContent } from './messages.js'
-import { objectGroupBy } from './objectGroupBy.js'
 import { recordQueueOperation } from './sessionStorage.js'
 import { createSignal } from './signal.js'
 
@@ -435,14 +434,15 @@ export function popAllEditable(
     return undefined
   }
 
-  const { editable = [], nonEditable = [] } = objectGroupBy(
-    [...commandQueue],
-    cmd => (isQueuedCommandEditable(cmd) ? 'editable' : 'nonEditable'),
-  )
-
-  if (editable.length === 0) {
+  const editableCommands = commandQueue.filter(isQueuedCommandEditable)
+  if (editableCommands.length === 0) {
     return undefined
   }
+
+  const plainCommands = editableCommands.filter(cmd => !isSlashCommand(cmd))
+  const editable =
+    plainCommands.length > 0 ? plainCommands : editableCommands.slice(-1)
+  const nonEditable = commandQueue.filter(cmd => !editable.includes(cmd))
 
   // Extract text from queued commands (handles both strings and ContentBlockParam[])
   const queuedTexts = editable.map(cmd => extractTextFromValue(cmd.value))
