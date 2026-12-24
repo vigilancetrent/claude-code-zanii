@@ -330,10 +330,10 @@ function stripBackslashEscapes(path: string): string {
  * @param text Text to check
  * @returns Boolean indicating if text is an image path
  */
+const URL_SCHEME_REGEX = /^[a-z][a-z0-9+.-]*:\/\//i
+
 export function isImageFilePath(text: string): boolean {
-  const cleaned = removeOuterQuotes(text.trim())
-  const unescaped = stripBackslashEscapes(cleaned)
-  return IMAGE_EXTENSION_REGEX.test(unescaped)
+  return asImageFilePath(text) !== null
 }
 
 /**
@@ -344,6 +344,10 @@ export function isImageFilePath(text: string): boolean {
 export function asImageFilePath(text: string): string | null {
   const cleaned = removeOuterQuotes(text.trim())
   const unescaped = stripBackslashEscapes(cleaned)
+
+  if (URL_SCHEME_REGEX.test(unescaped)) {
+    return null
+  }
 
   if (IMAGE_EXTENSION_REGEX.test(unescaped)) {
     return unescaped

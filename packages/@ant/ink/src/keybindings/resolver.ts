@@ -169,7 +169,12 @@ export function resolveKeyWithChordState(
   activeContexts: KeybindingContextName[],
   bindings: ParsedBinding[],
   pending: ParsedKeystroke[] | null,
+  isPasted = false,
 ): ChordResolveResult {
+  if (isPasted) {
+    return { type: 'none' }
+  }
+
   // Cancel chord on escape
   if (key.escape && pending !== null) {
     return { type: 'chord_cancelled' }

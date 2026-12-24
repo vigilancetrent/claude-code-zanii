@@ -235,7 +235,12 @@ function ChordInterceptor({
       const wasInChord = pendingChordRef.current !== null;
 
       // Check if this keystroke is part of a chord sequence
-      const result = resolveKeyWithChordState(input, key, contexts, bindings, pendingChordRef.current);
+      const isPasted = event.keypress.isPasted;
+      if (isPasted && wasInChord) {
+        setPendingChord(null);
+      }
+
+      const result = resolveKeyWithChordState(input, key, contexts, bindings, pendingChordRef.current, isPasted);
 
       switch (result.type) {
         case 'chord_started':
