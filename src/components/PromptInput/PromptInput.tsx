@@ -1141,17 +1141,6 @@ function PromptInput({
     async (inputParam: string, isSubmittingSlashCommand = false) => {
       inputParam = inputParam.trimEnd();
 
-      const submitTrimmed = inputParam.trim();
-      const submitNow = Date.now();
-      if (
-        submitTrimmed !== '' &&
-        submitTrimmed === lastSubmitRef.current.text &&
-        submitNow - lastSubmitRef.current.at < DOUBLE_SUBMIT_GUARD_MS
-      ) {
-        return;
-      }
-      lastSubmitRef.current = { text: submitTrimmed, at: submitNow };
-
       // Don't submit if a footer indicator is being opened. Read fresh from
       // store — footer:openSelected calls selectFooterItem(null) then onSubmit
       // in the same tick, and the closure value hasn't updated yet. Apply the
@@ -1255,6 +1244,17 @@ function PromptInput({
         logForDebugging(`[onSubmit] early return: suggestions showing (count=${suggestionsState.suggestions.length})`);
         return; // Don't submit, user needs to clear suggestions first
       }
+
+      const submitTrimmed = inputParam.trim();
+      const submitNow = Date.now();
+      if (
+        submitTrimmed !== '' &&
+        submitTrimmed === lastSubmitRef.current.text &&
+        submitNow - lastSubmitRef.current.at < DOUBLE_SUBMIT_GUARD_MS
+      ) {
+        return;
+      }
+      lastSubmitRef.current = { text: submitTrimmed, at: submitNow };
 
       // Log suggestion outcome if one exists
       if (promptSuggestionState.text && promptSuggestionState.shownAt > 0) {

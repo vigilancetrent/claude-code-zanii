@@ -123,3 +123,15 @@ test(
   },
   SCENARIO_TIMEOUT_MS,
 )
+
+test(
+  'Enter on a slash command argument with its completion showing runs the command',
+  async () => {
+    const cli = await readySession()
+    await cli.typeSlowly('/effort low')
+    await Bun.sleep(1000)
+    cli.press('enter')
+    await cli.waitForText('Set effort level to low')
+  },
+  SCENARIO_TIMEOUT_MS,
+)
