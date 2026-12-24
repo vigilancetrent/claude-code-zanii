@@ -2,6 +2,10 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.40 - 2026-12-24
+
+- Text typed while the rewind menu is open goes to the prompt box instead of being dropped. The j and k navigation keys still move the selection.
+
 ## 2.14.39 - 2026-12-24
 
 - The status line and /context count against the same window auto compact uses. With a smaller auto-compact window set, /context no longer draws most of the model window as buffer.

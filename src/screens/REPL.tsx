@@ -6791,6 +6791,7 @@ export function REPL({
                       });
                     }}
                     onRestoreMessage={handleRestoreMessage}
+                    onTypeAhead={(text: string) => setInputValue(inputValueRef.current + text)}
                     onClose={() => {
                       setIsMessageSelectorVisible(false);
                       setMessageSelectorPreselect(undefined);

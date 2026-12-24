@@ -16,7 +16,8 @@ import {
 } from 'src/utils/fileHistory.js';
 import { logError } from 'src/utils/log.js';
 import { useExitOnCtrlCDWithKeybindings } from '../hooks/useExitOnCtrlCDWithKeybindings.js';
-import { Box, Text, Divider } from '@anthropic/ink';
+import { Box, Text, Divider, useInput } from '@anthropic/ink';
+import { typeAheadText } from './messageSelectorTypeAhead.js';
 import { useKeybinding, useKeybindings } from '../keybindings/useKeybinding.js';
 import type { Message, PartialCompactDirection, UserMessage } from '../types/message.js';
 import { stripDisplayTags } from '../utils/displayTags.js';
@@ -64,6 +65,7 @@ type Props = {
   onRestoreCode: (message: UserMessage) => Promise<void>;
   onSummarize: (message: UserMessage, feedback?: string, direction?: PartialCompactDirection) => Promise<void>;
   onClose: () => void;
+  onTypeAhead?: (text: string) => void;
   /** Skip pick-list, land on confirm. Caller ran skip-check first. Esc closes fully (no back-to-list). */
   preselectedMessage?: UserMessage;
 };
@@ -77,6 +79,7 @@ export function MessageSelector({
   onRestoreCode,
   onSummarize,
   onClose,
+  onTypeAhead,
   preselectedMessage,
 }: Props): React.ReactNode {
   const fileHistory = useAppState(s => s.fileHistory);
@@ -335,6 +338,14 @@ export function MessageSelector({
       context: 'MessageSelector',
       isActive: !isRestoring && !error && !messageToRestore && hasMessagesToSelect,
     },
+  );
+
+  useInput(
+    (input, key) => {
+      const text = typeAheadText(input, key);
+      if (text !== undefined) onTypeAhead?.(text);
+    },
+    { isActive: Boolean(onTypeAhead) && !isRestoring && !messageToRestore },
   );
 
   const [fileHistoryMetadata, setFileHistoryMetadata] = useState<Record<number, DiffStats>>({});
