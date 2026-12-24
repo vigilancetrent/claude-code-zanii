@@ -2,6 +2,24 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.41 - 2026-12-24
+
+- The agent panel below the prompt is on for everyone. Press Down from an empty prompt, pick an agent and press Enter to watch its live transcript and message it. Press x to stop or dismiss it. Set `CLAUDE_CODE_DISABLE_AGENT_PANEL` to turn the panel off.
+- `/tasks` has an "Earlier in this session" list of finished agents, and Enter on one shows its saved transcript.
+- The footer shows "/tasks to see subagents" after an agent finishes. After you stop all agents, the model is told not to start replacements unless you ask.
+- A sub-agent can stop agents that it or its own sub-agents started, and nothing else.
+- Side requests such as titles and summaries run at low effort and compaction summaries at medium. The main turn keeps your effort. The `effortByTask` setting changes this.
+- Idle compaction: after two idle minutes above 70% of the auto-compact threshold, the conversation compacts in the background. The `idleCompact` setting changes this.
+- On a slow server, auto compact starts earlier so the summary finishes before the request times out. After three failed compactions, ccz tries again after five minutes instead of giving up for the session.
+- Tab completes arguments for `/model` and `/effort`.
+- A warning shows when the conversation is already open in another ccz window.
+- A Shift+Up or Shift+Down effort change is saved like `/effort`, and `--effort xhigh` is accepted on the command line.
+- Several Enters arriving in one input chunk send the message once.
+- Enter on a slash command picked from the suggestion list runs it the first time.
+- Effort steps from the latest level, and its notice updates on every change.
+- Agents are no longer listed twice below the prompt.
+- New terminal tests drive ccz in a real pseudo-terminal against a fake model server. Run them with `bun run test:e2e`.
+
 ## 2.14.40 - 2026-12-24
 
 - Text typed while the rewind menu is open goes to the prompt box instead of being dropped. The j and k navigation keys still move the selection.
