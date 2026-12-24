@@ -28,6 +28,7 @@ import { formatImageRef, formatPastedTextRef, getPastedTextRefNumLines, parseRef
 import type { VerificationStatus } from '../../hooks/useApiKeyVerification.js';
 import { type HistoryMode, useArrowKeyHistory } from '../../hooks/useArrowKeyHistory.js';
 import { useBackgroundAgentTasks } from '../../hooks/useBackgroundAgentTasks.js';
+import { isRepeatedSubmit } from './doubleSubmitGuard.js';
 import { useDoublePress } from '../../hooks/useDoublePress.js';
 import { useHistorySearch } from '../../hooks/useHistorySearch.js';
 import type { IDESelection } from '../../hooks/useIdeSelection.js';
@@ -231,7 +232,6 @@ type Props = {
 };
 
 // Bottom slot has maxHeight="50%"; reserve lines for footer, border, status.
-const DOUBLE_SUBMIT_GUARD_MS = 300;
 const PROMPT_FOOTER_LINES = 5;
 const MIN_INPUT_VIEWPORT_LINES = 3;
 
@@ -1143,11 +1143,7 @@ function PromptInput({
 
       const submitTrimmed = inputParam.trim();
       const submitNow = Date.now();
-      if (
-        submitTrimmed !== '' &&
-        submitTrimmed === lastSubmitRef.current.text &&
-        submitNow - lastSubmitRef.current.at < DOUBLE_SUBMIT_GUARD_MS
-      ) {
+      if (isRepeatedSubmit(lastSubmitRef.current, submitTrimmed, submitNow, isSubmittingSlashCommand)) {
         return;
       }
       lastSubmitRef.current = { text: submitTrimmed, at: submitNow };

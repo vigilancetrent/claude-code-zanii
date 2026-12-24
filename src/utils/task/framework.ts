@@ -26,7 +26,8 @@ export const POLL_INTERVAL_MS = 1000
 export const STOPPED_DISPLAY_MS = 3_000
 
 // Grace period for terminal local_agent tasks in the coordinator panel
-export const PANEL_GRACE_MS = 30_000
+export const PANEL_GRACE_MS =
+  Number(process.env.CLAUDE_CODE_TEST_PANEL_GRACE_MS) || 30_000
 
 // Attachment type for task status updates
 export type TaskAttachment = {
