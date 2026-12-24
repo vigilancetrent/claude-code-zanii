@@ -21,6 +21,22 @@ let loadedGetLanguage:
   | ((name: string) => { name?: string } | undefined)
   | undefined
 
+export const MAX_HIGHLIGHT_LINE_LENGTH = 2_000
+export const MAX_HIGHLIGHT_TOTAL_LENGTH = 200_000
+
+export function isTooLongToHighlight(code: string): boolean {
+  if (code.length > MAX_HIGHLIGHT_TOTAL_LENGTH) return true
+  if (code.length <= MAX_HIGHLIGHT_LINE_LENGTH) return false
+  let lineStart = 0
+  while (lineStart < code.length) {
+    const newline = code.indexOf('\n', lineStart)
+    const lineEnd = newline === -1 ? code.length : newline
+    if (lineEnd - lineStart > MAX_HIGHLIGHT_LINE_LENGTH) return true
+    lineStart = lineEnd + 1
+  }
+  return false
+}
+
 async function loadCliHighlight(): Promise<CliHighlight | null> {
   try {
     const cliHighlight = await import('cli-highlight')
@@ -31,7 +47,10 @@ async function loadCliHighlight(): Promise<CliHighlight | null> {
     }
     loadedGetLanguage = hljsMod.getLanguage ?? hljsMod.default?.getLanguage
     return {
-      highlight: cliHighlight.highlight,
+      highlight: (code, options) =>
+        isTooLongToHighlight(code)
+          ? code
+          : cliHighlight.highlight(code, options),
       supportsLanguage: cliHighlight.supportsLanguage,
     }
   } catch {

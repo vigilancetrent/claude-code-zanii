@@ -217,6 +217,12 @@ const bunStringWidth =
 
 const BUN_STRING_WIDTH_OPTS = { ambiguousIsNarrow: true } as const
 
+const BIDI_CONTROL_REGEX = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
+
+function withoutBidiControls(str: string): string {
+  return str.replace(BIDI_CONTROL_REGEX, '')
+}
+
 export const stringWidth: (str: string) => number = bunStringWidth
-  ? str => bunStringWidth(str, BUN_STRING_WIDTH_OPTS)
-  : stringWidthJavaScript
+  ? str => bunStringWidth(withoutBidiControls(str), BUN_STRING_WIDTH_OPTS)
+  : str => stringWidthJavaScript(withoutBidiControls(str))
