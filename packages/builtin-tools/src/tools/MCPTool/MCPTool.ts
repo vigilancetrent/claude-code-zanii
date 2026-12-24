@@ -15,15 +15,13 @@ export const inputSchema = lazySchema(() => z.object({}).passthrough())
 type InputSchema = ReturnType<typeof inputSchema>
 
 export const outputSchema = lazySchema(() =>
-  z.string().describe('MCP tool execution result'),
+  z
+    .union([z.string(), z.array(z.record(z.string(), z.unknown()))])
+    .describe('MCP tool execution result'),
 )
 type OutputSchema = ReturnType<typeof outputSchema>
 
-export const contentBlocksOutputSchema = lazySchema(() =>
-  z.union([z.string(), z.array(z.record(z.string(), z.unknown()))]),
-)
-
-export type Output = z.infer<OutputSchema>
+export type Output = string
 
 // Re-export MCPProgress from centralized types to break import cycles
 export type { MCPProgress } from 'src/types/tools.js'

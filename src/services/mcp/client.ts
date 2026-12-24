@@ -52,7 +52,6 @@ import {
 } from '../../Tool.js'
 import { ListMcpResourcesTool } from '@claude-code-best/builtin-tools/tools/ListMcpResourcesTool/ListMcpResourcesTool.js'
 import {
-  contentBlocksOutputSchema,
   type MCPProgress,
   MCPTool,
 } from '@claude-code-best/builtin-tools/tools/MCPTool/MCPTool.js'
@@ -1803,7 +1802,6 @@ export const fetchToolsForClient = memoizeWithLRU(
             mcpInfo: { serverName: client.name, toolName: tool.name },
             isMcp: true,
             ...(client.name === ZANII_CONNECT_SERVER_NAME && {
-              outputSchema: contentBlocksOutputSchema(),
               renderToolResultMessage: renderZaniiConnectToolResultMessage,
             }),
             // Collapse whitespace: _meta is open to external MCP servers, and
