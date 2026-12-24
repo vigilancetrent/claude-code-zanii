@@ -600,6 +600,16 @@ export const SettingsSchema = lazySchema(() =>
         .describe(
           "How freely the main agent spawns subagents: 'disabled' removes the Agent tool, 'explicit' only when the user asks, 'proactive' (default) whenever useful.",
         ),
+      idleCompact: z
+        .object({
+          enabled: z.boolean().optional(),
+          idleSeconds: z.number().int().positive().optional(),
+          minUsageFraction: z.number().gt(0).max(1).optional(),
+        })
+        .optional()
+        .describe(
+          'Compact in the background after the session sits idle. Defaults: enabled true, idleSeconds 120, minUsageFraction 0.7 of the auto-compact threshold.',
+        ),
       autoCompactWindow: z
         .number()
         .int()

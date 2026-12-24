@@ -433,6 +433,7 @@ import { usePostCompactSurvey } from 'src/components/FeedbackSurvey/usePostCompa
 import { FeedbackSurvey } from 'src/components/FeedbackSurvey/FeedbackSurvey.js';
 import { useInstallMessages } from 'src/hooks/notifs/useInstallMessages.js';
 import { useAwaySummary } from 'src/hooks/useAwaySummary.js';
+import { useIdleCompact } from 'src/hooks/useIdleCompact.js';
 import { useChromeExtensionNotification } from 'src/hooks/useChromeExtensionNotification.js';
 import { useOfficialMarketplaceNotification } from 'src/hooks/useOfficialMarketplaceNotification.js';
 import { usePromptsFromClaudeInChrome } from 'src/hooks/usePromptsFromClaudeInChrome.js';
@@ -3415,6 +3416,23 @@ export function REPL({
     },
     [setMessages, setResponseLength, setStreamMode, setStreamingToolUses, setStreamingThinking, onStreamingText],
   );
+
+  useIdleCompact({
+    messages,
+    isLoading,
+    inputValue,
+    mainLoopModel,
+    queryGuard,
+    getToolUseContext,
+    onStart: controller => {
+      resetTimingRefs();
+      setAbortController(controller);
+    },
+    onEnd: () => setAbortController(null),
+    onCompacted: compacted => {
+      for (const message of compacted) onQueryEvent(message);
+    },
+  });
 
   useEffect(() => {
     if (warmUpStartedRef.current || !shouldWarmUp()) return;

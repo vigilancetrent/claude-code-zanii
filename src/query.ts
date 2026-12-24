@@ -679,20 +679,21 @@ async function* queryLoop(
     )
 
     queryCheckpoint('query_autocompact_start')
-    const { compactionResult, consecutiveFailures } = await deps.autocompact(
-      messagesForQuery,
-      toolUseContext,
-      {
-        systemPrompt,
-        userContext,
-        systemContext,
+    const { compactionResult, consecutiveFailures, circuitTrippedAt } =
+      await deps.autocompact(
+        messagesForQuery,
         toolUseContext,
-        forkContextMessages: messagesForQuery,
-      },
-      querySource,
-      tracking,
-      snipTokensFreed,
-    )
+        {
+          systemPrompt,
+          userContext,
+          systemContext,
+          toolUseContext,
+          forkContextMessages: messagesForQuery,
+        },
+        querySource,
+        tracking,
+        snipTokensFreed,
+      )
     queryCheckpoint('query_autocompact_end')
 
     if (compactionResult) {
@@ -767,6 +768,7 @@ async function* queryLoop(
       tracking = {
         ...(tracking ?? { compacted: false, turnId: '', turnCounter: 0 }),
         consecutiveFailures,
+        circuitTrippedAt: circuitTrippedAt ?? tracking?.circuitTrippedAt,
       }
     }
 

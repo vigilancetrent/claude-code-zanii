@@ -264,7 +264,7 @@ function buildDisplayText(
   return chalk.dim('Compacted ' + dimmed.join('\n'))
 }
 
-async function getCacheSharingParams(
+export async function getCacheSharingParams(
   context: ToolUseContext,
   forkContextMessages: Message[],
 ): Promise<{
