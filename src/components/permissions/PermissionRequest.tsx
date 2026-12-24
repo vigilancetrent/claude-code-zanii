@@ -4,6 +4,7 @@ import { EnterPlanModeTool } from '@claude-code-best/builtin-tools/tools/EnterPl
 import { ExitPlanModeV2Tool } from '@claude-code-best/builtin-tools/tools/ExitPlanModeTool/ExitPlanModeV2Tool.js';
 import { useNotifyAfterTimeout } from '../../hooks/useNotifyAfterTimeout.js';
 import { useKeybinding } from '../../keybindings/useKeybinding.js';
+import { createPermissionInputGuard } from './permissionInputGuard.js';
 import type { AnyObject, Tool, ToolUseContext } from '../../Tool.js';
 import { AskUserQuestionTool } from '@claude-code-best/builtin-tools/tools/AskUserQuestionTool/AskUserQuestionTool.js';
 import { BashTool } from '@claude-code-best/builtin-tools/tools/BashTool/BashTool.js';
@@ -209,12 +210,26 @@ export function PermissionRequest({
 
   const PermissionComponent = permissionComponentForTool(toolUseConfirm.tool);
 
+  const shownAtMs = React.useMemo(() => Date.now(), [toolUseConfirm.toolUseID]);
+  const guarded = React.useMemo(() => {
+    const guard = createPermissionInputGuard(shownAtMs);
+    return {
+      toolUseConfirm: {
+        ...toolUseConfirm,
+        onAllow: guard(toolUseConfirm.onAllow),
+        onReject: guard(toolUseConfirm.onReject),
+      },
+      onDone: guard(onDone),
+      onReject: guard(onReject),
+    };
+  }, [shownAtMs, toolUseConfirm, onDone, onReject]);
+
   return (
     <PermissionComponent
       toolUseContext={toolUseContext}
-      toolUseConfirm={toolUseConfirm}
-      onDone={onDone}
-      onReject={onReject}
+      toolUseConfirm={guarded.toolUseConfirm}
+      onDone={guarded.onDone}
+      onReject={guarded.onReject}
       verbose={verbose}
       workerBadge={workerBadge}
       setStickyFooter={setStickyFooter}

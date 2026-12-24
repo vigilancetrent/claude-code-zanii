@@ -9,6 +9,7 @@ import {
   hasCommandsInQueue,
   isSlashCommand,
   peek,
+  popAllEditable,
   resetCommandQueue,
 } from '../messageQueueManager.js'
 
@@ -211,5 +212,24 @@ describe('messageQueueManager priority ordering', () => {
 
     expect(dequeue()!.value).toBe('next')
     expect(dequeue()!.value).toBe('later')
+  })
+})
+
+describe('messageQueueManager.popAllEditable', () => {
+  test('keeps a queued slash command out of the recalled text', () => {
+    enqueue({ value: '/compact', mode: 'prompt' } as any)
+    enqueue({ value: 'hello', mode: 'prompt' } as any)
+
+    const result = popAllEditable('', 0)
+
+    expect(result?.text).toBe('hello')
+    expect(peek()?.value).toBe('/compact')
+  })
+
+  test('recalls a lone slash command by itself', () => {
+    enqueue({ value: '/compact', mode: 'prompt' } as any)
+
+    expect(popAllEditable('', 0)?.text).toBe('/compact')
+    expect(hasCommandsInQueue()).toBe(false)
   })
 })
