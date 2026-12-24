@@ -25,6 +25,9 @@ const DATE_KEYS = [
   'received_at',
   'timestamp',
 ]
+const SENDER_KEYS = ['from', 'sender', 'From']
+const TEXT_MIME_TYPES = new Set(['text/plain', 'text/html'])
+const MAX_MIME_DEPTH = 8
 
 export class VerificationCodeError extends Error {}
 
@@ -121,18 +124,34 @@ export async function typeIntoTab(
   }
 }
 
-export async function findGmailConnectionId(client: Client): Promise<string> {
+export async function findGmailConnectionIds(
+  client: Client,
+): Promise<string[]> {
   const { resources } = await client.listResources(undefined, {
     timeout: MCP_CALL_TIMEOUT_MS,
   })
-  for (const resource of resources) {
-    const id = resource.uri.match(/^zanii:\/\/connection\/(.+)$/)?.[1]
-    if (!id) continue
-    if (/^gmail\b/i.test(resource.name)) return id
-  }
-  throw new VerificationCodeError(
-    'No Gmail account is linked in Zanii Connect.',
-  )
+  const ids = resources
+    .filter(resource => /^gmail\b/i.test(resource.name))
+    .map(resource => resource.uri.match(/^zanii:\/\/connection\/(.+)$/)?.[1])
+    .filter((id): id is string => Boolean(id))
+  if (ids.length === 0)
+    throw new VerificationCodeError(
+      'No Gmail account is linked in Zanii Connect.',
+    )
+  return ids
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null
+}
+
+export function unwrapResult(payload: unknown): unknown {
+  const record = asRecord(payload)
+  if (!record) return payload
+  if (typeof record.error === 'string') return null
+  return record.result !== undefined ? record.result : payload
 }
 
 function stringField(
@@ -147,8 +166,60 @@ function stringField(
   return null
 }
 
-function parseReceivedAt(record: Record<string, unknown>): number | null {
-  const raw = stringField(record, DATE_KEYS)
+function headerValue(
+  message: Record<string, unknown>,
+  name: string,
+): string | null {
+  const headers = asRecord(message.payload)?.headers
+  if (!Array.isArray(headers)) return null
+  for (const header of headers) {
+    const entry = asRecord(header)
+    if (
+      typeof entry?.name === 'string' &&
+      entry.name.toLowerCase() === name.toLowerCase() &&
+      typeof entry.value === 'string'
+    )
+      return entry.value
+  }
+  return null
+}
+
+export function decodeBase64Url(data: string): string {
+  try {
+    return Buffer.from(
+      data.replace(/-/g, '+').replace(/_/g, '/'),
+      'base64',
+    ).toString('utf8')
+  } catch {
+    return ''
+  }
+}
+
+function stripHtml(html: string): string {
+  return html
+    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/\s+/g, ' ')
+}
+
+function mimeTexts(part: unknown, depth = 0): string[] {
+  const record = asRecord(part)
+  if (!record || depth > MAX_MIME_DEPTH) return []
+  const texts: string[] = []
+  const mimeType = typeof record.mimeType === 'string' ? record.mimeType : ''
+  const data = asRecord(record.body)?.data
+  if (TEXT_MIME_TYPES.has(mimeType) && typeof data === 'string') {
+    const decoded = decodeBase64Url(data)
+    texts.push(mimeType === 'text/html' ? stripHtml(decoded) : decoded)
+  }
+  if (Array.isArray(record.parts))
+    for (const child of record.parts) texts.push(...mimeTexts(child, depth + 1))
+  return texts
+}
+
+function parseDate(raw: string | null): number | null {
   if (!raw) return null
   if (/^\d{12,}$/.test(raw)) return Number(raw)
   if (/^\d{9,11}$/.test(raw)) return Number(raw) * 1000
@@ -156,21 +227,40 @@ function parseReceivedAt(record: Record<string, unknown>): number | null {
   return Number.isNaN(parsed) ? null : parsed
 }
 
+export type NormalizedEmail = {
+  from: string | null
+  receivedAtMs: number | null
+  texts: string[]
+}
+
+export function normalizeEmail(raw: unknown): NormalizedEmail {
+  const message = asRecord(raw) ?? {}
+  const subject = headerValue(message, 'Subject')
+  const flatTexts = TEXT_KEYS.map(key => message[key]).filter(
+    (value): value is string => typeof value === 'string',
+  )
+  return {
+    from: stringField(message, SENDER_KEYS) ?? headerValue(message, 'From'),
+    receivedAtMs: parseDate(
+      stringField(message, DATE_KEYS) ?? headerValue(message, 'Date'),
+    ),
+    texts: [
+      ...(subject ? [subject] : []),
+      ...flatTexts,
+      ...mimeTexts(message.payload),
+    ],
+  }
+}
+
 function messageList(payload: unknown): Record<string, unknown>[] {
   if (Array.isArray(payload)) return payload as Record<string, unknown>[]
-  if (!payload || typeof payload !== 'object') return []
-  const record = payload as Record<string, unknown>
+  const record = asRecord(payload)
+  if (!record) return []
   for (const key of MESSAGE_LIST_KEYS) {
     if (Array.isArray(record[key]))
       return record[key] as Record<string, unknown>[]
   }
   return []
-}
-
-function textsOf(record: Record<string, unknown>): string[] {
-  return TEXT_KEYS.map(key => record[key]).filter(
-    (value): value is string => typeof value === 'string',
-  )
 }
 
 export function isFresh(receivedAtMs: number, nowMs: number): boolean {
@@ -187,23 +277,63 @@ export function buildGmailQuery(siteDomain: string, nowMs: number): string {
   return `from:${siteDomain} after:${afterSeconds}`
 }
 
-async function readMessageTexts(
+async function readFullEmail(
   client: Client,
   connectionId: string,
-  record: Record<string, unknown>,
-): Promise<string[]> {
-  const texts = textsOf(record)
-  const hasBody = BODY_KEYS.some(key => typeof record[key] === 'string')
-  const messageId = stringField(record, ['id', 'message_id'])
-  if (hasBody || !messageId) return texts
-  const full = parseJson(
-    await callTool(client, GMAIL_GET_MESSAGE_ACTION, {
-      connection_id: connectionId,
-      message_id: messageId,
-    }),
+  entry: Record<string, unknown>,
+): Promise<NormalizedEmail> {
+  const summary = normalizeEmail(entry)
+  const hasBody = BODY_KEYS.some(key => typeof entry[key] === 'string')
+  const messageId = stringField(entry, ['id', 'message_id'])
+  if ((summary.from && summary.receivedAtMs !== null && hasBody) || !messageId)
+    return summary
+  const full = normalizeEmail(
+    unwrapResult(
+      parseJson(
+        await callTool(client, GMAIL_GET_MESSAGE_ACTION, {
+          connection_id: connectionId,
+          message_id: messageId,
+        }),
+      ),
+    ),
   )
-  if (!full || typeof full !== 'object') return texts
-  return [...texts, ...textsOf(full as Record<string, unknown>)]
+  return {
+    from: full.from ?? summary.from,
+    receivedAtMs: full.receivedAtMs ?? summary.receivedAtMs,
+    texts: [...summary.texts, ...full.texts],
+  }
+}
+
+async function searchOneInbox(
+  client: Client,
+  connectionId: string,
+  siteDomain: string,
+  nowMs: number,
+): Promise<EmailCandidate[]> {
+  const listing = unwrapResult(
+    parseJson(
+      await callTool(client, GMAIL_SEARCH_ACTION, {
+        connection_id: connectionId,
+        query: buildGmailQuery(siteDomain, nowMs),
+        max_results: GMAIL_SEARCH_MAX_RESULTS,
+      }),
+    ),
+  )
+  const candidates: EmailCandidate[] = []
+  for (const entry of messageList(listing).slice(0, MAX_MESSAGES_TO_READ)) {
+    const email = await readFullEmail(client, connectionId, entry)
+    const senderDomain = email.from ? senderAddressDomain(email.from) : null
+    if (!senderDomain || !senderMatchesDomain(senderDomain, siteDomain))
+      continue
+    if (email.receivedAtMs === null || !isFresh(email.receivedAtMs, nowMs))
+      continue
+    candidates.push({
+      senderDomain,
+      receivedAtMs: email.receivedAtMs,
+      texts: email.texts,
+    })
+  }
+  return candidates
 }
 
 export async function findRecentVerificationEmails(
@@ -211,28 +341,15 @@ export async function findRecentVerificationEmails(
   siteDomain: string,
   nowMs: number,
 ): Promise<EmailCandidate[]> {
-  const connectionId = await findGmailConnectionId(client)
-  const payload = parseJson(
-    await callTool(client, GMAIL_SEARCH_ACTION, {
-      connection_id: connectionId,
-      query: buildGmailQuery(siteDomain, nowMs),
-      max_results: GMAIL_SEARCH_MAX_RESULTS,
-    }),
-  )
   const candidates: EmailCandidate[] = []
-  for (const record of messageList(payload)) {
-    if (candidates.length >= MAX_MESSAGES_TO_READ) break
-    const from = stringField(record, ['from', 'sender', 'From'])
-    const senderDomain = from ? senderAddressDomain(from) : null
-    if (!senderDomain || !senderMatchesDomain(senderDomain, siteDomain))
-      continue
-    const receivedAtMs = parseReceivedAt(record)
-    if (receivedAtMs === null || !isFresh(receivedAtMs, nowMs)) continue
-    candidates.push({
-      senderDomain,
-      receivedAtMs,
-      texts: await readMessageTexts(client, connectionId, record),
-    })
+  for (const connectionId of await findGmailConnectionIds(client)) {
+    try {
+      candidates.push(
+        ...(await searchOneInbox(client, connectionId, siteDomain, nowMs)),
+      )
+    } catch (error) {
+      if (!(error instanceof VerificationCodeError)) throw error
+    }
   }
   return candidates
 }

@@ -81,6 +81,40 @@ export type FakeEmail = {
   date: string
 }
 
+function base64Url(text: string): string {
+  return Buffer.from(text, 'utf8')
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')
+}
+
+function vaultGmailMessage(messageId: string, email: FakeEmail) {
+  return {
+    id: messageId,
+    threadId: `thread-${messageId}`,
+    labelIds: ['INBOX'],
+    snippet: email.body.slice(0, 80),
+    internalDate: String(Date.parse(email.date)),
+    payload: {
+      mimeType: 'multipart/alternative',
+      headers: [
+        { name: 'From', value: email.from },
+        { name: 'Subject', value: email.subject },
+        { name: 'Date', value: email.date },
+      ],
+      body: { size: 0 },
+      parts: [
+        { mimeType: 'text/plain', body: { data: base64Url(email.body) } },
+        {
+          mimeType: 'text/html',
+          body: { data: base64Url(`<p>${email.body}</p>`) },
+        },
+      ],
+    },
+  }
+}
+
 export type FakeZaniiOptions = {
   emails?: FakeEmail[]
   onToolCall?: (name: string, args: Record<string, unknown>) => void
@@ -89,6 +123,7 @@ export type FakeZaniiOptions = {
 const FAKE_ZANII_TOOLS = [
   'gmail.listEmails',
   'gmail.search',
+  'gmail.getMessage',
   'gmail.sendEmail',
   'calendar.listEvents',
   'sheets.readRange',
@@ -138,7 +173,30 @@ function handleZaniiRpc(
         (params?.arguments ?? {}) as Record<string, unknown>,
       )
       if (params?.name === 'gmail.search')
-        return textToolResult(id, { messages: options.emails ?? [] })
+        return textToolResult(id, {
+          result: {
+            messages: (options.emails ?? []).map(email => ({
+              id: email.id,
+              threadId: `thread-${email.id}`,
+            })),
+            resultSizeEstimate: options.emails?.length ?? 0,
+          },
+          execution_id: 'exec-search',
+        })
+      if (params?.name === 'gmail.getMessage') {
+        const args = (params?.arguments ?? {}) as Record<string, unknown>
+        const email = options.emails?.find(
+          entry => entry.id === args.message_id,
+        )
+        if (!email)
+          return textToolResult(id, {
+            error: 'Requested entity was not found.',
+          })
+        return textToolResult(id, {
+          result: vaultGmailMessage(String(args.message_id), email),
+          execution_id: 'exec-get',
+        })
+      }
       if (params?.name === 'gmail.listEmails')
         return textToolResult(id, {
           emails: [{ id: 'm1', subject: FAKE_EMAIL_SUBJECT }],
