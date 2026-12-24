@@ -105,7 +105,11 @@ export async function* queryModelGemini(
       thinkingConfig.type === 'enabled'
         ? thinkingConfig.budgetTokens
         : effortToGeminiThinkingBudget(
-            resolveAppliedEffort(options.model, options.effortValue),
+            resolveAppliedEffort(
+              options.model,
+              options.effortValue,
+              options.querySource,
+            ),
           )
 
     const stream = streamGeminiGenerateContent({

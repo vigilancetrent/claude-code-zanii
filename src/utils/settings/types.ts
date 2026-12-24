@@ -932,6 +932,19 @@ export const SettingsSchema = lazySchema(() =>
         .describe(
           'Cap on the effort level sent to any provider; higher /effort choices are clamped down to this.',
         ),
+      effortByTask: z
+        .object({
+          subagent: z
+            .enum(['low', 'medium', 'high', 'xhigh', 'max'])
+            .optional(),
+          side: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
+          compact: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
+        })
+        .optional()
+        .catch(undefined)
+        .describe(
+          'Effort per task class. side covers titles, summaries, classifiers, suggestions and memory extraction (default low); compact covers compaction summaries (default medium); subagent defaults to the session effort. Agent frontmatter effort still wins for sub-agents.',
+        ),
       advisorModel: z
         .string()
         .optional()
