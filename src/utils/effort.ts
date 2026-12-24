@@ -1,6 +1,9 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
 import { isUltrathinkEnabled } from './thinking.js'
-import { getInitialSettings } from './settings/settings.js'
+import {
+  getInitialSettings,
+  updateSettingsForSource,
+} from './settings/settings.js'
 import { isProSubscriber, isMaxSubscriber, isTeamSubscriber } from './auth.js'
 import { getFeatureValue_CACHED_MAY_BE_STALE } from 'src/services/analytics/growthbook.js'
 import { getAPIProvider } from './model/providers.js'
@@ -485,4 +488,12 @@ export function getDefaultEffortForModel(
   // Fallback to undefined, which means we don't set an effort level. This
   // should resolve to high effort level in the API.
   return undefined
+}
+
+export function persistEffortLevel(value: EffortValue): {
+  error: Error | null
+} {
+  const persistable = toPersistableEffort(value)
+  if (persistable === undefined) return { error: null }
+  return updateSettingsForSource('userSettings', { effortLevel: persistable })
 }

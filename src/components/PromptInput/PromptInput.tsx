@@ -70,6 +70,7 @@ import {
   getDisplayedEffortLevel,
   getSelectableEffortLevels,
   modelSupportsEffort,
+  persistEffortLevel,
   stepEffortLevel,
 } from '../../utils/effort.js';
 import { env } from '../../utils/env.js';
@@ -1783,6 +1784,7 @@ function PromptInput({
       );
       if (next === undefined) return;
       setAppState(prev => ({ ...prev, effortValue: next }));
+      persistEffortLevel(next);
     },
     [mainLoopModel, effortValue, setAppState],
   );
