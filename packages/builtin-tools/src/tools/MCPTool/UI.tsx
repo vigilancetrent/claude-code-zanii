@@ -14,6 +14,7 @@ import { formatNumber } from 'src/utils/format.js';
 
 import { getContentSizeEstimate, type MCPToolResult } from 'src/utils/mcpValidation.js';
 import { jsonParse, jsonStringify } from 'src/utils/slowOperations.js';
+import { parsePendingApproval } from 'src/services/mcp/zaniiConnect.js';
 import type { inputSchema } from './MCPTool.js';
 
 // Threshold for displaying warning about large MCP responses
@@ -98,6 +99,35 @@ export function renderToolUseProgressMessage(
   return (
     <MessageResponse height={1}>
       <Text dimColor>{progressMessage ?? `Processing… ${progress}`}</Text>
+    </MessageResponse>
+  );
+}
+
+function extractFirstText(output: string | MCPToolResult): string | null {
+  if (typeof output === 'string') return output;
+  if (!Array.isArray(output)) return null;
+  for (const item of output) {
+    if (item.type === 'text' && 'text' in item && typeof item.text === 'string') return item.text;
+  }
+  return null;
+}
+
+export function renderZaniiConnectToolResultMessage(
+  output: string | MCPToolResult,
+  progressMessagesForMessage: ProgressMessage<ToolProgressData>[],
+  options: { verbose: boolean; input?: unknown },
+): React.ReactNode {
+  const text = extractFirstText(output);
+  const pending = text === null ? null : parsePendingApproval(text);
+  if (!pending) return renderToolResultMessage(output, progressMessagesForMessage, options);
+  return (
+    <MessageResponse>
+      <Text>
+        <Text bold color="warning">
+          Needs your approval:
+        </Text>{' '}
+        <Ansi>{createHyperlink(pending.approvalUrl, pending.approvalUrl)}</Ansi>
+      </Text>
     </MessageResponse>
   );
 }

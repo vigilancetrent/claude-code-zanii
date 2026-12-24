@@ -19,6 +19,10 @@ export const outputSchema = lazySchema(() =>
 )
 type OutputSchema = ReturnType<typeof outputSchema>
 
+export const contentBlocksOutputSchema = lazySchema(() =>
+  z.union([z.string(), z.array(z.record(z.string(), z.unknown()))]),
+)
+
 export type Output = z.infer<OutputSchema>
 
 // Re-export MCPProgress from centralized types to break import cycles

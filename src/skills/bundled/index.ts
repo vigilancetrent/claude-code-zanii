@@ -19,6 +19,7 @@ import { registerLoopSkill } from './loop.js'
 import { registerDreamSkill } from './dream.js'
 import { registerUpdateConfigSkill } from './updateConfig.js'
 import { registerVerifySkill } from './verify.js'
+import { registerZaniiConnectSkill } from './zaniiConnect.js'
 import { registerPromptAuditSkill } from './promptAudit.js'
 import { registerDeepResearchSkill } from './deepResearch.js'
 import { registerHarnessImproveSkill } from './harnessImprove.js'
@@ -50,6 +51,7 @@ function initBundledSkillsUnsafe(): void {
   registerUpdateConfigSkill()
   registerKeybindingsSkill()
   registerVerifySkill()
+  registerZaniiConnectSkill()
   registerDebugSkill()
   registerLoremIpsumSkill()
   registerSkillifySkill()

@@ -62,6 +62,121 @@ export type StartOptions = {
   reply?: ReplyHandler
   args?: string[]
   env?: Record<string, string>
+  settings?: Record<string, unknown>
+  fakeZaniiConnect?: boolean
+}
+
+export const FAKE_ZANII_KEY = 'test-key'
+export const FAKE_APPROVAL_URL = 'https://vault.example.test/approve/apr_123'
+export const FAKE_GMAIL_EMAIL = 'owner@example.test'
+export const FAKE_EMAIL_SUBJECT = 'Quarterly numbers ready'
+
+const FAKE_CONNECTION_ID = 'conn_gmail_1'
+
+const FAKE_ZANII_TOOLS = [
+  'gmail.listEmails',
+  'gmail.sendEmail',
+  'calendar.listEvents',
+  'sheets.readRange',
+].map(name => ({
+  name,
+  description: `Fake ${name}`,
+  inputSchema: {
+    type: 'object',
+    properties: { connection_id: { type: 'string' } },
+    required: ['connection_id'],
+  },
+}))
+
+function jsonRpcResult(id: unknown, result: unknown): Response {
+  return Response.json({ jsonrpc: '2.0', id, result })
+}
+
+function textToolResult(id: unknown, payload: unknown): Response {
+  return jsonRpcResult(id, {
+    content: [{ type: 'text', text: JSON.stringify(payload) }],
+    isError: false,
+  })
+}
+
+function handleZaniiRpc(message: {
+  id?: unknown
+  method?: string
+  params?: Record<string, unknown>
+}): Response {
+  const { id, method, params } = message
+  if (id === undefined) return new Response(null, { status: 202 })
+  switch (method) {
+    case 'initialize':
+      return jsonRpcResult(id, {
+        protocolVersion: '2025-03-26',
+        capabilities: { tools: {}, resources: {} },
+        serverInfo: { name: 'Zanii Connect', version: 'test' },
+      })
+    case 'tools/list':
+      return jsonRpcResult(id, { tools: FAKE_ZANII_TOOLS })
+    case 'tools/call':
+      if (params?.name === 'gmail.listEmails')
+        return textToolResult(id, {
+          emails: [{ id: 'm1', subject: FAKE_EMAIL_SUBJECT }],
+        })
+      if (params?.name === 'gmail.sendEmail')
+        return textToolResult(id, {
+          status: 'pending_approval',
+          approval_id: 'apr_123',
+          approval_url: FAKE_APPROVAL_URL,
+          message: 'Share the approval_url with the user so they can confirm.',
+        })
+      return jsonRpcResult(id, {
+        content: [{ type: 'text', text: 'unknown tool' }],
+        isError: true,
+      })
+    case 'resources/list':
+      return jsonRpcResult(id, {
+        resources: [
+          {
+            uri: `zanii://connection/${FAKE_CONNECTION_ID}`,
+            name: `gmail (${FAKE_GMAIL_EMAIL})`,
+            mimeType: 'application/json',
+          },
+        ],
+      })
+    case 'resources/read':
+      return jsonRpcResult(id, {
+        contents: [
+          {
+            uri: params?.uri,
+            mimeType: 'application/json',
+            text: JSON.stringify({
+              connection_id: FAKE_CONNECTION_ID,
+              provider: 'gmail',
+              status: 'connected',
+              account_email: FAKE_GMAIL_EMAIL,
+            }),
+          },
+        ],
+      })
+    default:
+      return Response.json({
+        jsonrpc: '2.0',
+        id,
+        error: { code: -32601, message: 'Method not found' },
+      })
+  }
+}
+
+function startFakeZaniiConnect() {
+  return Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: async request => {
+      if (request.method !== 'POST')
+        return new Response('method not allowed', { status: 405 })
+      if (request.headers.get('x-api-key') !== FAKE_ZANII_KEY)
+        return Response.json({ detail: 'invalid api key' }, { status: 401 })
+      return handleZaniiRpc(await request.json())
+    },
+  })
 }
 
 const KEY_SEQUENCES: Record<string, string> = {
@@ -221,7 +336,11 @@ function buildChildEnv(
   }
 }
 
-function seedConfig(configDir: string, projectDir: string) {
+function seedConfig(
+  configDir: string,
+  projectDir: string,
+  settings: Record<string, unknown>,
+) {
   const trusted = {
     hasTrustDialogAccepted: true,
     hasCompletedProjectOnboarding: true,
@@ -244,7 +363,11 @@ function seedConfig(configDir: string, projectDir: string) {
   )
   writeFileSync(
     join(configDir, 'settings.json'),
-    JSON.stringify({ permissions: { defaultMode: 'default' } }, null, 2),
+    JSON.stringify(
+      { permissions: { defaultMode: 'default' }, ...settings },
+      null,
+      2,
+    ),
   )
 }
 
@@ -292,6 +415,7 @@ export class CliSession {
   })
   private readonly received: ChatRequest[] = []
   private server: ReturnType<typeof Bun.serve> | null = null
+  private zaniiServer: ReturnType<typeof Bun.serve> | null = null
   private pty: IPty | null = null
   private tempRoot = ''
   private exitCode: number | null = null
@@ -306,15 +430,21 @@ export class CliSession {
     const projectDir = join(this.tempRoot, 'project')
     for (const dir of [configDir, homeDir, projectDir])
       mkdirSync(dir, { recursive: true })
-    seedConfig(configDir, projectDir)
+    seedConfig(configDir, projectDir, this.options.settings ?? {})
     this.server = this.startServer()
     const baseUrl = `http://127.0.0.1:${this.server.port}/v1`
+    const extraEnv = { ...this.options.env }
+    if (this.options.fakeZaniiConnect) {
+      this.zaniiServer = startFakeZaniiConnect()
+      extraEnv.ZANII_CONNECT_API_KEY = FAKE_ZANII_KEY
+      extraEnv.ZANII_CONNECT_URL = `http://127.0.0.1:${this.zaniiServer.port}/api/v1/mcp`
+    }
     this.pty = spawn(process.execPath, bunArgs(this.options.args ?? []), {
       name: 'xterm-256color',
       cols: COLUMNS,
       rows: ROWS,
       cwd: projectDir,
-      env: buildChildEnv(baseUrl, configDir, homeDir, this.options.env ?? {}),
+      env: buildChildEnv(baseUrl, configDir, homeDir, extraEnv),
     })
     this.pty.onData(data => {
       this.pendingWrite = this.pendingWrite.then(
@@ -478,6 +608,8 @@ export class CliSession {
     this.pty = null
     this.server?.stop(true)
     this.server = null
+    this.zaniiServer?.stop(true)
+    this.zaniiServer = null
     this.terminal.dispose()
     if (this.tempRoot) {
       for (let attempt = 0; attempt < 10; attempt++) {
