@@ -1,9 +1,10 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getModeFromInput } from 'src/components/PromptInput/inputModes.js';
 import { useNotifications } from 'src/context/notifications.js';
 import { ConfigurableShortcutHint } from '../components/ConfigurableShortcutHint.js';
 import { FOOTER_TEMPORARY_STATUS_TIMEOUT } from '../components/PromptInput/Notifications.js';
 import { getHistory } from '../history.js';
+import { saveHistoryNavigation, takeHistoryNavigation } from './historyNavigationSnapshot.js';
 import { Text } from '@anthropic/ink';
 import type { PromptInputMode } from '../types/textInputTypes.js';
 import type { HistoryEntry, PastedContent } from '../utils/config.js';
@@ -78,25 +79,41 @@ export function useArrowKeyHistory(
   resetHistory: () => void;
   dismissSearchHint: () => void;
 } {
-  const [historyIndex, setHistoryIndex] = useState(0);
+  const [restored] = useState(takeHistoryNavigation);
+  const [historyIndex, setHistoryIndex] = useState(restored?.index ?? 0);
   const [lastShownHistoryEntry, setLastShownHistoryEntry] = useState<
     (HistoryEntry & { mode?: HistoryMode }) | undefined
-  >(undefined);
+  >(restored?.draft);
+  const lastShownHistoryEntryRef = useRef(lastShownHistoryEntry);
+  lastShownHistoryEntryRef.current = lastShownHistoryEntry;
   const hasShownSearchHintRef = useRef(false);
   const { addNotification, removeNotification } = useNotifications();
 
   // Cache loaded history entries
-  const historyCache = useRef<HistoryEntry[]>([]);
+  const historyCache = useRef<HistoryEntry[]>(restored?.cache ?? []);
   // Track which mode filter the cache was loaded with
-  const historyCacheModeFilter = useRef<HistoryMode | undefined>(undefined);
+  const historyCacheModeFilter = useRef<HistoryMode | undefined>(restored?.cacheModeFilter);
 
   // Synchronous tracker for history index to avoid stale closure issues
   // React state updates are async, so rapid keypresses can see stale values
-  const historyIndexRef = useRef(0);
+  const historyIndexRef = useRef(restored?.index ?? 0);
 
   // Track the mode filter that was active when history navigation started
   // This is set on the first arrow press and stays fixed until reset
-  const initialModeFilterRef = useRef<HistoryMode | undefined>(undefined);
+  const initialModeFilterRef = useRef<HistoryMode | undefined>(restored?.initialModeFilter);
+
+  useEffect(
+    () => () => {
+      saveHistoryNavigation({
+        index: historyIndexRef.current,
+        draft: lastShownHistoryEntryRef.current,
+        cache: historyCache.current,
+        cacheModeFilter: historyCacheModeFilter.current,
+        initialModeFilter: initialModeFilterRef.current,
+      });
+    },
+    [],
+  );
 
   // Refs to track current input values for draft preservation
   // These ensure we capture the draft with the latest values, not stale closure values

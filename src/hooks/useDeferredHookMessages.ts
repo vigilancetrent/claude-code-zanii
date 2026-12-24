@@ -1,5 +1,15 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { HookResultMessage, Message } from '../types/message.js'
+import { logError } from '../utils/log.js'
+
+export function settleHookMessages(
+  pending: Promise<HookResultMessage[]>,
+): Promise<HookResultMessage[]> {
+  return pending.catch(error => {
+    logError(error)
+    return []
+  })
+}
 
 /**
  * Manages deferred SessionStart hook messages so the REPL can render
@@ -13,7 +23,10 @@ export function useDeferredHookMessages(
   pendingHookMessages: Promise<HookResultMessage[]> | undefined,
   setMessages: (action: React.SetStateAction<Message[]>) => void,
 ): () => Promise<void> {
-  const pendingRef = useRef(pendingHookMessages ?? null)
+  const [settledPending] = useState(() =>
+    pendingHookMessages ? settleHookMessages(pendingHookMessages) : null,
+  )
+  const pendingRef = useRef(settledPending)
   const resolvedRef = useRef(!pendingHookMessages)
 
   useEffect(() => {
