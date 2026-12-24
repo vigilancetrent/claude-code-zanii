@@ -2,6 +2,21 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.39 - 2026-12-24
+
+- The status line and /context count against the same window auto compact uses. With a smaller auto-compact window set, /context no longer draws most of the model window as buffer.
+- A context window of 0 or unknown shows no percentage instead of 100% or NaN.
+- OpenAI-compatible servers receive `xhigh` effort, and `max` is sent as `xhigh`. A server that rejects it falls back to the nearest level it lists, or to `high`.
+- Shift+Up and Shift+Down step the effort level for the session.
+- Permission prompts ignore keys pressed in their first 400 ms, so typing that was meant for the prompt box no longer answers them.
+- Pressing Up to edit the queue keeps queued slash commands separate from queued messages, so the message is sent.
+- Pasted text is no longer swallowed while a key chord waits for its second key.
+- A pasted web link ending in an image name is treated as text, so the following Enter is no longer lost.
+- A prompt submitted while a SessionStart hook fails is no longer lost.
+- A half-written prompt saved while browsing history survives a dialog opening.
+- Table borders stay aligned when cells contain tabs, and bidi control characters take no width.
+- Syntax highlighting is skipped for very long lines or very large blocks, and diffs show at most 50 hunks, so huge output no longer freezes the terminal.
+
 ## 2.14.38 - 2026-12-24
 
 - The context window is read from a LiteLLM link. Before, a model behind LiteLLM showed 200k whatever its real size.
