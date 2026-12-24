@@ -88,7 +88,10 @@ export const MarkdownTable = React.memo(function MarkdownTable({
   function formatCell(tokens: Token[] | undefined): string {
     const cached = formatCache.get(tokens);
     if (cached !== undefined) return cached;
-    const result = tokens?.map(_ => formatToken(_, theme, 0, null, null, highlight)).join('') ?? '';
+    const result = (tokens?.map(_ => formatToken(_, theme, 0, null, null, highlight)).join('') ?? '').replace(
+      /\t/g,
+      ' ',
+    );
     formatCache.set(tokens, result);
     return result;
   }
