@@ -177,7 +177,7 @@ export function calculateContextPercentages(
 
   // Treat zero input tokens the same as no usage data — avoids flashing
   // "ctx:0%" when a third-party API omits usage from message_start.
-  if (totalInputTokens === 0) {
+  if (totalInputTokens === 0 || !(contextWindowSize > 0)) {
     return { used: null, remaining: null }
   }
 

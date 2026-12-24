@@ -30,29 +30,26 @@ import { trySessionMemoryCompaction } from './sessionMemoryCompact.js'
 // Based on p99.99 of compact summary output being 17,387 tokens.
 const MAX_OUTPUT_TOKENS_FOR_SUMMARY = 20_000
 
-// Returns the context window size minus the max output tokens for the model
+export function getAutoCompactContextWindow(model: string): number {
+  const contextWindow = getContextWindowForModel(model, getSdkBetas())
+  const autoCompactWindow =
+    getSettings_DEPRECATED()?.autoCompactWindow ??
+    process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW
+  if (!autoCompactWindow) return contextWindow
+  const parsed =
+    typeof autoCompactWindow === 'number'
+      ? autoCompactWindow
+      : parseInt(autoCompactWindow, 10)
+  if (isNaN(parsed) || parsed <= 0) return contextWindow
+  return Math.min(contextWindow, parsed)
+}
+
 export function getEffectiveContextWindowSize(model: string): number {
   const reservedTokensForSummary = Math.min(
     getMaxOutputTokensForModel(model),
     MAX_OUTPUT_TOKENS_FOR_SUMMARY,
   )
-  let contextWindow = getContextWindowForModel(model, getSdkBetas())
-
-  // /autocompact <tokens> (settings) or CLAUDE_CODE_AUTO_COMPACT_WINDOW (env)
-  const autoCompactWindow =
-    getSettings_DEPRECATED()?.autoCompactWindow ??
-    process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW
-  if (autoCompactWindow) {
-    const parsed =
-      typeof autoCompactWindow === 'number'
-        ? autoCompactWindow
-        : parseInt(autoCompactWindow, 10)
-    if (!isNaN(parsed) && parsed > 0) {
-      contextWindow = Math.min(contextWindow, parsed)
-    }
-  }
-
-  return contextWindow - reservedTokensForSummary
+  return getAutoCompactContextWindow(model) - reservedTokensForSummary
 }
 
 export type AutoCompactTrackingState = {

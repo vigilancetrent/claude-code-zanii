@@ -9,7 +9,6 @@ import {
   getKairosActive,
   getMainThreadAgentType,
   getOriginalCwd,
-  getSdkBetas,
   getSessionId,
 } from '../bootstrap/state.js';
 import { DEFAULT_OUTPUT_STYLE_NAME } from '../constants/outputStyles.js';
@@ -31,7 +30,8 @@ import type { Message } from '../types/message.js';
 import type { StatusLineCommandInput } from '../types/statusLine.js';
 import type { VimMode } from '../types/textInputTypes.js';
 import { checkHasTrustDialogAccepted } from '../utils/config.js';
-import { calculateContextPercentages, getContextWindowForModel } from '../utils/context.js';
+import { getAutoCompactContextWindow } from '../services/compact/autoCompact.js';
+import { calculateContextPercentages } from '../utils/context.js';
 import { getCwd } from '../utils/cwd.js';
 import { logForDebugging } from '../utils/debug.js';
 import { isFullscreenEnvEnabled } from '../utils/fullscreen.js';
@@ -232,7 +232,7 @@ function buildStatusLineCommandInput(
   const outputStyleName = settings?.outputStyle || DEFAULT_OUTPUT_STYLE_NAME;
 
   const currentUsage = getCurrentUsage(messages);
-  const contextWindowSize = getContextWindowForModel(runtimeModel, getSdkBetas());
+  const contextWindowSize = getAutoCompactContextWindow(runtimeModel);
   const contextPercentages = calculateContextPercentages(currentUsage, contextWindowSize);
 
   const sessionId = getSessionId();
@@ -520,7 +520,7 @@ function StatusLineInner({ messagesRef, lastAssistantMessageId, vimMode }: Props
     mainLoopModel,
     exceeds200kTokens: previousStateRef.current.exceeds200kTokens,
   });
-  const builtinContextWindowSize = getContextWindowForModel(builtinRuntimeModel, getSdkBetas());
+  const builtinContextWindowSize = getAutoCompactContextWindow(builtinRuntimeModel);
   const builtinCurrentUsage = getCurrentUsage(messagesRef.current);
   const builtinUsedTokens = builtinCurrentUsage
     ? builtinCurrentUsage.input_tokens +
