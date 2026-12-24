@@ -313,12 +313,12 @@ describe('buildOpenAIRequestBody — thinking params', () => {
 })
 
 describe('effort → OpenAI chat completions', () => {
-  test('toChatCompletionsReasoningEffort maps levels and folds xhigh/max', () => {
+  test('toChatCompletionsReasoningEffort maps levels, passes xhigh and folds max into xhigh', () => {
     expect(toChatCompletionsReasoningEffort('low')).toBe('low')
     expect(toChatCompletionsReasoningEffort('medium')).toBe('medium')
     expect(toChatCompletionsReasoningEffort('high')).toBe('high')
-    expect(toChatCompletionsReasoningEffort('xhigh')).toBe('high')
-    expect(toChatCompletionsReasoningEffort('max')).toBe('high')
+    expect(toChatCompletionsReasoningEffort('xhigh')).toBe('xhigh')
+    expect(toChatCompletionsReasoningEffort('max')).toBe('xhigh')
     expect(toChatCompletionsReasoningEffort(undefined)).toBeUndefined()
     expect(toChatCompletionsReasoningEffort(80)).toBeUndefined()
   })
@@ -366,6 +366,20 @@ describe('adaptive reasoning_effort', () => {
     expect(nearestEffort('high', ['low', 'medium', 'xhigh'])).toBe('xhigh')
     expect(nearestEffort('low', ['medium', 'xhigh'])).toBe('medium')
     expect(nearestEffort('high', [])).toBeUndefined()
+  })
+
+  test('a server without xhigh falls back to high', () => {
+    _resetEffortOverridesForTests()
+    const vllm =
+      'Unsupported reasoning_effort: xhigh. Expected one of: low, medium, high'
+    expect(isReasoningEffortRejection(vllm)).toBe(true)
+    expect(parseSupportedEfforts(vllm)).toEqual(['low', 'medium', 'high'])
+    expect(rememberEffortRejection('m1', 'xhigh', vllm)).toBe('high')
+    expect(applyEffortOverride('m1', 'xhigh')).toBe('high')
+    expect(
+      rememberEffortRejection('m2', 'xhigh', 'invalid reasoning_effort'),
+    ).toBe('high')
+    _resetEffortOverridesForTests()
   })
 
   test('remembers the per-model override; unknown set → stop sending the field', () => {

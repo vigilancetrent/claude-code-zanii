@@ -211,6 +211,30 @@ export function clampEffortToMax(
   return EFFORT_LEVELS.indexOf(value) > EFFORT_LEVELS.indexOf(max) ? max : value
 }
 
+export function getSelectableEffortLevels(model: string): EffortLevel[] {
+  const max = getInitialSettings().maxEffortLevel
+  return EFFORT_LEVELS.filter(
+    level =>
+      (level !== 'xhigh' || modelSupportsXhighEffort(model)) &&
+      (level !== 'max' || modelSupportsMaxEffort(model)) &&
+      clampEffortToMax(level, max) === level,
+  )
+}
+
+export function stepEffortLevel(
+  current: EffortLevel,
+  direction: 1 | -1,
+  allowed: readonly EffortLevel[],
+): EffortLevel | undefined {
+  if (allowed.length === 0) return undefined
+  const rank = EFFORT_LEVELS.indexOf(current)
+  const candidates =
+    direction === 1
+      ? allowed.filter(level => EFFORT_LEVELS.indexOf(level) > rank)
+      : allowed.filter(level => EFFORT_LEVELS.indexOf(level) < rank).reverse()
+  return candidates[0]
+}
+
 /**
  * Resolve the effort level to show the user. Wraps resolveAppliedEffort
  * with the 'high' fallback (what the API uses when no effort param is sent).

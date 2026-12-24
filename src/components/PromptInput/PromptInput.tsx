@@ -65,7 +65,13 @@ import { Cursor } from '../../utils/Cursor.js';
 import { getGlobalConfig, type PastedContent, saveGlobalConfig } from '../../utils/config.js';
 import { logForDebugging } from '../../utils/debug.js';
 import { parseDirectMemberMessage, sendDirectMemberMessage } from '../../utils/directMemberMessage.js';
-import type { EffortLevel } from '../../utils/effort.js';
+import {
+  type EffortLevel,
+  getDisplayedEffortLevel,
+  getSelectableEffortLevels,
+  modelSupportsEffort,
+  stepEffortLevel,
+} from '../../utils/effort.js';
 import { env } from '../../utils/env.js';
 import { errorMessage } from '../../utils/errors.js';
 import { isBilledAsExtraUsage } from '../../utils/extraUsage.js';
@@ -1766,6 +1772,27 @@ function PromptInput({
     context: 'Chat',
     isActive: !isModalOverlayActive && !isSearchingHistory,
   });
+
+  const stepEffort = useCallback(
+    (direction: 1 | -1) => {
+      if (!modelSupportsEffort(mainLoopModel)) return;
+      const next = stepEffortLevel(
+        getDisplayedEffortLevel(mainLoopModel, effortValue),
+        direction,
+        getSelectableEffortLevels(mainLoopModel),
+      );
+      if (next === undefined) return;
+      setAppState(prev => ({ ...prev, effortValue: next }));
+    },
+    [mainLoopModel, effortValue, setAppState],
+  );
+  useKeybindings(
+    {
+      'chat:effortUp': () => stepEffort(1),
+      'chat:effortDown': () => stepEffort(-1),
+    },
+    { context: 'Chat', isActive: !isModalOverlayActive && !isSearchingHistory },
+  );
 
   // Fast mode keybinding is only active when fast mode is enabled and available
   useKeybinding('chat:fastMode', handleFastModePicker, {

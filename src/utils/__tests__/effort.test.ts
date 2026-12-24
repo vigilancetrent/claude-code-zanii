@@ -367,3 +367,25 @@ describe('modelSupportsXhighEffort', () => {
     expect(modelSupportsXhighEffort('some-random-model')).toBe(true)
   })
 })
+
+describe('stepEffortLevel', () => {
+  const { stepEffortLevel } = require('../effort') as typeof import('../effort')
+  const all = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+  test('steps up and down through allowed levels', () => {
+    expect(stepEffortLevel('high', 1, all)).toBe('xhigh')
+    expect(stepEffortLevel('high', -1, all)).toBe('medium')
+  })
+  test('stops at the ends', () => {
+    expect(stepEffortLevel('max', 1, all)).toBeUndefined()
+    expect(stepEffortLevel('low', -1, all)).toBeUndefined()
+  })
+  test('skips levels the model does not allow and respects the cap', () => {
+    expect(stepEffortLevel('high', 1, ['low', 'medium', 'high', 'max'])).toBe(
+      'max',
+    )
+    expect(stepEffortLevel('max', -1, ['low', 'medium', 'high'])).toBe('high')
+    expect(
+      stepEffortLevel('high', 1, ['low', 'medium', 'high']),
+    ).toBeUndefined()
+  })
+})

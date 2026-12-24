@@ -87,7 +87,8 @@ export const DEFAULT_BINDINGS: KeybindingBlock[] = [
       [IMAGE_PASTE_KEY]: 'chat:imagePaste',
       ...(feature('MESSAGE_ACTIONS')
         ? { 'shift+up': 'chat:messageActions' as const }
-        : {}),
+        : { 'shift+up': 'chat:effortUp' as const }),
+      'shift+down': 'chat:effortDown',
       // Voice activation (hold-to-talk). Registered so getShortcutDisplay
       // finds it without hitting the fallback analytics log. To rebind,
       // add a voice:pushToTalk entry (last wins); to disable, use /voice

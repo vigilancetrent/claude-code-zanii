@@ -105,7 +105,7 @@ export function resolveOpenAIMaxTokens(
 
 /**
  * Map our effort level onto Chat Completions `reasoning_effort`. Only the
- * three classic values are universally accepted; xhigh/max fold into high.
+ * three classic values are universally accepted; max folds into xhigh.
  */
 export type ChatReasoningEffort =
   | 'minimal'
@@ -126,7 +126,7 @@ export function toChatCompletionsReasoningEffort(
 ): ChatReasoningEffort | undefined {
   if (effort === 'low' || effort === 'medium' || effort === 'high')
     return effort
-  if (effort === 'xhigh' || effort === 'max') return 'high'
+  if (effort === 'xhigh' || effort === 'max') return 'xhigh'
   return undefined
 }
 
@@ -154,9 +154,10 @@ export function isReasoningEffortRejection(message: string): boolean {
 
 /** Levels the server named in its error, in our rank order; empty if none. */
 export function parseSupportedEfforts(message: string): ChatReasoningEffort[] {
-  const m = /supported (?:types|values)?\s*(?:are|:)?\s*([^.\n]+)/i.exec(
-    message,
-  )
+  const m =
+    /(?:\bsupported (?:types|values)?|expected one of)\s*(?:are|:)?\s*([^.\n]+)/i.exec(
+      message,
+    )
   const haystack = (m?.[1] ?? '').toLowerCase()
   return EFFORT_RANK.filter(level =>
     new RegExp(`\\b${level}\\b`).test(haystack),
@@ -187,7 +188,9 @@ export function rememberEffortRejection(
   wanted: ChatReasoningEffort,
   message: string,
 ): ChatReasoningEffort | undefined {
-  const next = nearestEffort(wanted, parseSupportedEfforts(message))
+  const next =
+    nearestEffort(wanted, parseSupportedEfforts(message)) ??
+    (wanted === 'xhigh' ? 'high' : undefined)
   effortOverrideByModel.set(model, next ?? null)
   return next
 }
