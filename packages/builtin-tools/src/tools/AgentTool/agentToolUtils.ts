@@ -2,6 +2,7 @@ import { collectEvidence, evidenceNote } from 'src/utils/agentEvidence.js'
 import { feature } from 'bun:bundle'
 import { z } from 'zod/v4'
 import { clearInvokedSkillsForAgent } from 'src/bootstrap/state.js'
+import type { CanUseToolFn } from 'src/hooks/useCanUseTool.js'
 import {
   ALL_AGENT_DISALLOWED_TOOLS,
   ASYNC_AGENT_ALLOWED_TOOLS,
@@ -26,6 +27,7 @@ import {
   completeAgentTask as completeAsyncAgent,
   createActivityDescriptionResolver,
   createProgressTracker,
+  drainPendingMessages,
   enqueueAgentNotification,
   failAgentTask as failAsyncAgent,
   getProgressUpdate,
@@ -544,6 +546,42 @@ type SetAppState = (f: (prev: AppState) => AppState) => void
  * Drives a background agent from spawn to terminal notification.
  * Shared between AgentTool's async-from-start path and resumeAgentBackground.
  */
+export function joinWaitingMessages(messages: string[]): string | undefined {
+  const parts = messages.map(message => message.trim()).filter(Boolean)
+  return parts.length > 0 ? parts.join('\n\n') : undefined
+}
+
+export async function resumeAgentWithWaitingMessages({
+  taskId,
+  toolUseContext,
+  rootSetAppState,
+  canUseTool,
+}: {
+  taskId: string
+  toolUseContext: ToolUseContext
+  rootSetAppState: SetAppState
+  canUseTool: CanUseToolFn | undefined
+}): Promise<void> {
+  if (!canUseTool) return
+  const prompt = joinWaitingMessages(
+    drainPendingMessages(taskId, toolUseContext.getAppState, rootSetAppState),
+  )
+  if (!prompt) return
+  try {
+    const { resumeAgentBackground } = await import('./resumeAgent.js')
+    await resumeAgentBackground({
+      agentId: taskId,
+      prompt,
+      toolUseContext,
+      canUseTool,
+    })
+  } catch (error) {
+    logForDebugging(
+      `[AgentTool] resuming ${taskId} with waiting messages failed: ${errorMessage(error)}`,
+    )
+  }
+}
+
 export async function runAsyncAgentLifecycle({
   taskId,
   abortController,
@@ -555,6 +593,7 @@ export async function runAsyncAgentLifecycle({
   agentIdForCleanup,
   enableSummarization,
   getWorktreeResult,
+  canUseTool,
 }: {
   taskId: string
   abortController: AbortController
@@ -571,6 +610,7 @@ export async function runAsyncAgentLifecycle({
     worktreePath?: string
     worktreeBranch?: string
   }>
+  canUseTool?: CanUseToolFn
 }): Promise<void> {
   let stopSummarization: (() => void) | undefined
   const agentMessages: MessageType[] = []
@@ -673,6 +713,12 @@ export async function runAsyncAgentLifecycle({
       },
       toolUseId: toolUseContext.toolUseId,
       ...worktreeResult,
+    })
+    await resumeAgentWithWaitingMessages({
+      taskId,
+      toolUseContext,
+      rootSetAppState,
+      canUseTool,
     })
   } catch (error) {
     stopSummarization?.()

@@ -51,6 +51,12 @@ const slowThenTool: SubagentScript = afterToolResult =>
 
 const quick: SubagentScript = () => ({ text: DONE_TEXT })
 
+const slowNoTools: SubagentScript = () => ({
+  text: SLOW_TEXT,
+  chunks: 10,
+  chunkDelayMs: 1000,
+})
+
 function requestClass(context: ReplyContext): string {
   return context.headers.get('x-claude-code-request-class') ?? ''
 }
@@ -205,8 +211,22 @@ test(
   SCENARIO_TIMEOUT_MS,
 )
 
-test.todo(
-  'a message queued to an agent that then finishes without another tool round is delivered (bug: it stays "1 queued" on the finished row and is never sent)',
+test(
+  'a message queued to an agent that then finishes without another tool round is delivered',
+  async () => {
+    const { cli, server } = await spawnAgent(slowNoTools)
+    await openAgentView(cli)
+    await cli.typeSlowly(STEER_TEXT)
+    await Bun.sleep(KEY_SETTLE_MS)
+    cli.press('enter')
+    await cli.waitFor(
+      () =>
+        server.subagentRequests.some(body => requestCarries(body, STEER_TEXT)),
+      'a resumed sub-agent request carrying the queued message',
+      120_000,
+    )
+  },
+  SCENARIO_TIMEOUT_MS,
 )
 
 test(

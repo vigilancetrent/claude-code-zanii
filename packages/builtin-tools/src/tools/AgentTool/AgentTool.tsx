@@ -77,6 +77,7 @@ import {
   extractPartialResult,
   finalizeAgentTool,
   getLastToolUseName,
+  resumeAgentWithWaitingMessages,
   runAsyncAgentLifecycle,
 } from './agentToolUtils.js';
 import { GENERAL_PURPOSE_AGENT } from './built-in/generalPurposeAgent.js';
@@ -910,6 +911,7 @@ export const AgentTool = buildTool({
             agentIdForCleanup: asyncAgentId,
             enableSummarization: isCoordinator || isForkSubagentEnabled() || getSdkAgentProgressSummariesEnabled(),
             getWorktreeResult: cleanupWorktreeIfNeeded,
+            canUseTool,
           }),
         ),
       );
@@ -1182,6 +1184,12 @@ export const AgentTool = buildTool({
                         },
                         toolUseId: toolUseContext.toolUseId,
                         ...worktreeResult,
+                      });
+                      await resumeAgentWithWaitingMessages({
+                        taskId: backgroundedTaskId,
+                        toolUseContext,
+                        rootSetAppState,
+                        canUseTool,
                       });
                     } catch (error) {
                       if (error instanceof AbortError) {

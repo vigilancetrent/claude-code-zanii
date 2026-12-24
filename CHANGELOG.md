@@ -2,6 +2,10 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.42 - 2026-12-25
+
+- A message sent to a background agent that finishes before reading it is no longer stranded. The agent resumes with the waiting messages, joined into one.
+
 ## 2.14.41 - 2026-12-24
 
 - The agent panel below the prompt is on for everyone. Press Down from an empty prompt, pick an agent and press Enter to watch its live transcript and message it. Press x to stop or dismiss it. Set `CLAUDE_CODE_DISABLE_AGENT_PANEL` to turn the panel off.
