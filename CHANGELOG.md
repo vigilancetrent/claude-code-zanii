@@ -2,6 +2,16 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.43 - 2026-12-25
+
+- Zanii Connect is built in. Set `ZANII_CONNECT_API_KEY` and ccz connects to the vault, sending the key only as a request header. The `zaniiConnect.tools` setting limits which apps the model sees, for example `["gmail.*", "calendar.*"]`, and `zaniiConnect.enabled: false` turns it off.
+- `/connect` shows whether the key is set (never the key), the connection, the tool filter and your linked accounts.
+- The zanii-connect skill is bundled and offered when Zanii Connect is set up.
+- A write held for approval shows "Needs your approval" with its link. ccz cannot approve it.
+- New `GetVerificationCode` tool for email login codes in Chrome. It reads the site from the Chrome tab, looks only for mail from that site in the last 5 minutes, always asks you first in every permission mode, and types the code into the page itself so it never enters the conversation.
+- Results from every MCP server now show in the transcript. Before, the display dropped them.
+- MCP debug logs hide the `X-API-Key` header.
+
 ## 2.14.42 - 2026-12-25
 
 - A message sent to a background agent that finishes before reading it is no longer stranded. The agent resumes with the waiting messages, joined into one.
