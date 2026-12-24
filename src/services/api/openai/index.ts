@@ -4,6 +4,7 @@ import {
   createThinkingPause,
   ThinkingTooLongError,
 } from './thinkingLimit.js'
+import { recordServerSpeed } from '../serverSpeed.js'
 import { recordHarnessEvent } from '../../../utils/harnessEvents.js'
 import {
   isLeanMode,
@@ -821,6 +822,19 @@ async function* requestModelOpenAI(
               useChatGPTResponses || kimiAuth ? openaiModel : options.model,
             )
           }
+          recordServerSpeed(
+            routedProfile?.baseUrl ??
+              kimiAuth?.baseURL ??
+              process.env.OPENAI_BASE_URL,
+            options.model,
+            {
+              inputTokens:
+                usage.input_tokens + usage.cache_creation_input_tokens,
+              outputTokens: usage.output_tokens,
+              timeToFirstTokenMs: ttftMs,
+              totalMs: Date.now() - start,
+            },
+          )
           break
         }
       }

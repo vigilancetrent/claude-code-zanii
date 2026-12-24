@@ -12,6 +12,12 @@ import { hasExactErrorMessage } from '../../utils/errors.js'
 import type { CacheSafeParams } from '../../utils/forkedAgent.js'
 import { logError } from '../../utils/log.js'
 import { tokenCountWithEstimation } from '../../utils/tokens.js'
+import { createSystemMessage } from '../../utils/messages.js'
+import {
+  getRequestTimeoutMs,
+  getServerSpeedForModel,
+  getSlowServerCompactThreshold,
+} from '../api/serverSpeed.js'
 import { getFeatureValue_CACHED_MAY_BE_STALE } from '../analytics/growthbook.js'
 import { getMaxOutputTokensForModel } from '../api/claude.js'
 import { notifyCompaction } from '../api/promptCacheBreakDetection.js'
@@ -61,6 +67,7 @@ export type AutoCompactTrackingState = {
   // Used as a circuit breaker to stop retrying when the context is
   // irrecoverably over the limit (e.g., prompt_too_long).
   consecutiveFailures?: number
+  circuitTrippedAt?: number
 }
 
 export const AUTOCOMPACT_BUFFER_TOKENS = 13_000
@@ -101,12 +108,44 @@ export function estimateMaxTurnGrowth(model: string): number {
 // BQ 2026-03-10: 1,279 sessions had 50+ consecutive failures (up to 3,272)
 // in a single session, wasting ~250K API calls/day globally.
 const MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES = 3
+export const AUTOCOMPACT_CIRCUIT_COOLDOWN_MS = 5 * 60_000
+export const CIRCUIT_BREAKER_USER_MESSAGE =
+  'Auto compact failed several times in a row and will try again in 5 minutes. Run /compact to retry now, or /clear to start fresh.'
+
+let circuitBreakerNoticeShown = false
+
+export function isAutoCompactCircuitOpen(
+  tracking: AutoCompactTrackingState | undefined,
+  now: number,
+): boolean {
+  if (
+    (tracking?.consecutiveFailures ?? 0) < MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES
+  ) {
+    return false
+  }
+  if (tracking?.circuitTrippedAt === undefined) return false
+  return now - tracking.circuitTrippedAt < AUTOCOMPACT_CIRCUIT_COOLDOWN_MS
+}
+
+export function takeCircuitBreakerNotice(): string | null {
+  if (circuitBreakerNoticeShown) return null
+  circuitBreakerNoticeShown = true
+  return CIRCUIT_BREAKER_USER_MESSAGE
+}
+
+export function resetCircuitBreakerNoticeForTesting(): void {
+  circuitBreakerNoticeShown = false
+}
 
 export function getAutoCompactThreshold(model: string): number {
   const effectiveContextWindow = getEffectiveContextWindowSize(model)
 
-  const autocompactThreshold =
-    effectiveContextWindow - getAutocompactBufferTokens(model)
+  const autocompactThreshold = getSlowServerCompactThreshold(
+    effectiveContextWindow - getAutocompactBufferTokens(model),
+    effectiveContextWindow,
+    getServerSpeedForModel(model),
+    getRequestTimeoutMs(),
+  )
 
   // Override for easier testing of autocompact
   const envPercent = process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE
@@ -282,6 +321,7 @@ export async function autoCompactIfNeeded(
   wasCompacted: boolean
   compactionResult?: CompactionResult
   consecutiveFailures?: number
+  circuitTrippedAt?: number
 }> {
   if (isEnvTruthy(process.env.DISABLE_COMPACT)) {
     return { wasCompacted: false }
@@ -290,10 +330,7 @@ export async function autoCompactIfNeeded(
   // Circuit breaker: stop retrying after N consecutive failures.
   // Without this, sessions where context is irrecoverably over the limit
   // hammer the API with doomed compaction attempts on every turn.
-  if (
-    tracking?.consecutiveFailures !== undefined &&
-    tracking.consecutiveFailures >= MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES
-  ) {
+  if (isAutoCompactCircuitOpen(tracking, Date.now())) {
     return { wasCompacted: false }
   }
 
@@ -373,12 +410,25 @@ export async function autoCompactIfNeeded(
     // next query loop iteration can skip futile retry attempts.
     const prevFailures = tracking?.consecutiveFailures ?? 0
     const nextFailures = prevFailures + 1
-    if (nextFailures >= MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES) {
-      logForDebugging(
-        `autocompact: circuit breaker tripped after ${nextFailures} consecutive failures — skipping future attempts this session`,
-        { level: 'warn' },
+    if (nextFailures < MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES) {
+      return { wasCompacted: false, consecutiveFailures: nextFailures }
+    }
+    logForDebugging(
+      `autocompact: circuit breaker tripped after ${nextFailures} consecutive failures, retrying after cooldown`,
+      { level: 'warn' },
+    )
+    const notice = takeCircuitBreakerNotice()
+    if (notice) {
+      toolUseContext.appendSystemMessage?.(
+        createSystemMessage(notice, 'warning') as unknown as Parameters<
+          NonNullable<ToolUseContext['appendSystemMessage']>
+        >[0],
       )
     }
-    return { wasCompacted: false, consecutiveFailures: nextFailures }
+    return {
+      wasCompacted: false,
+      consecutiveFailures: nextFailures,
+      circuitTrippedAt: Date.now(),
+    }
   }
 }
