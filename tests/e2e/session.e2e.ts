@@ -118,7 +118,7 @@ test(
   SCENARIO_TIMEOUT_MS,
 )
 
-test.todo(
+test(
   'the rewind menu forwards typed letters to the prompt, except j and k',
   async () => {
     const cli = await readySession()

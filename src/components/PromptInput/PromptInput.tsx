@@ -1780,16 +1780,18 @@ function PromptInput({
   const stepEffort = useCallback(
     (direction: 1 | -1) => {
       if (!modelSupportsEffort(mainLoopModel)) return;
-      const next = stepEffortLevel(
-        getDisplayedEffortLevel(mainLoopModel, effortValue),
-        direction,
-        getSelectableEffortLevels(mainLoopModel),
-      );
-      if (next === undefined) return;
-      setAppState(prev => ({ ...prev, effortValue: next }));
-      persistEffortLevel(next);
+      let next: EffortLevel | undefined;
+      setAppState(prev => {
+        next = stepEffortLevel(
+          getDisplayedEffortLevel(mainLoopModel, prev.effortValue),
+          direction,
+          getSelectableEffortLevels(mainLoopModel),
+        );
+        return next === undefined ? prev : { ...prev, effortValue: next };
+      });
+      if (next !== undefined) persistEffortLevel(next);
     },
-    [mainLoopModel, effortValue, setAppState],
+    [mainLoopModel, setAppState],
   );
   useKeybindings(
     {
@@ -2153,6 +2155,7 @@ function PromptInput({
       text: effortNotificationText,
       priority: 'high',
       timeoutMs: 12_000,
+      fold: (_current, incoming) => incoming,
     });
   }, [effortNotificationText, addNotification, removeNotification]);
 

@@ -1,4 +1,5 @@
 import { isInputModeCharacter } from 'src/components/PromptInput/inputModes.js'
+import { isCoalescedEnter, stripCoalescedEnters } from './coalescedEnter.js'
 import { useNotifications } from 'src/context/notifications.js'
 import stripAnsi from 'strip-ansi'
 import { markBackslashReturnUsed } from '../commands/terminalSetup/terminalSetup.js'
@@ -398,10 +399,10 @@ export function useTextInput({
               // Shift+Enter binding (pre-#8991 /terminal-setup wrote
               // args.text "\\\r\n" to keybindings.json); keep the \r so
               // it becomes \n below (anthropics/claude-code#31316).
-              const text = stripAnsi(input)
-                // eslint-disable-next-line custom-rules/no-lookbehind-regex -- .replace(re, str) on 1-2 char keystrokes: no-match returns same string (Object.is), regex never runs
-                .replace(/(?<=[^\\\r\n])\r$/, '')
-                .replace(/\r/g, '\n')
+              const text = stripCoalescedEnters(stripAnsi(input)).replace(
+                /\r/g,
+                '\n',
+              )
               if (cursor.isAtStart() && isInputModeCharacter(input)) {
                 return cursor.insert(text).left()
               }
@@ -488,14 +489,7 @@ export function useTextInput({
       // default handler above (which stripped the trailing \r). Text with
       // exactly one trailing \r is coalesced Enter; lone \r is Alt+Enter
       // (newline); embedded \r is multi-line paste.
-      if (
-        filteredInput.length > 1 &&
-        filteredInput.endsWith('\r') &&
-        !filteredInput.slice(0, -1).includes('\r') &&
-        // Backslash+CR is a stale VS Code Shift+Enter binding, not
-        // coalesced Enter. See default handler above.
-        filteredInput[filteredInput.length - 2] !== '\\'
-      ) {
+      if (isCoalescedEnter(filteredInput)) {
         onSubmit?.(nextCursor.text)
       }
     }

@@ -111,7 +111,7 @@ test(
   SCENARIO_TIMEOUT_MS,
 )
 
-test.todo(
+test(
   'two Enter presses that reach the terminal in one chunk still send once',
   async () => {
     const cli = await readySession()
