@@ -2,6 +2,7 @@ import { z } from 'zod/v4'
 import type { TaskStateBase } from 'src/Task.js'
 import { buildTool, type ToolDef } from 'src/Tool.js'
 import { stopTask } from 'src/tasks/stopTask.js'
+import { isTaskOwnedByAgent } from 'src/tasks/taskOwnership.js'
 import { lazySchema } from 'src/utils/lazySchema.js'
 import { jsonStringify } from 'src/utils/slowOperations.js'
 import { DESCRIPTION, TASK_STOP_TOOL_NAME } from './prompt.js'
@@ -57,7 +58,7 @@ export const TaskStopTool = buildTool({
   toAutoClassifierInput(input) {
     return input.task_id ?? input.shell_id ?? ''
   },
-  async validateInput({ task_id, shell_id }, { getAppState }) {
+  async validateInput({ task_id, shell_id }, { getAppState, agentId }) {
     // Support both task_id and shell_id (deprecated KillShell compat)
     const id = task_id ?? shell_id
     if (!id) {
@@ -76,6 +77,14 @@ export const TaskStopTool = buildTool({
         result: false,
         message: `No task found with ID: ${id}`,
         errorCode: 1,
+      }
+    }
+
+    if (!isTaskOwnedByAgent(appState.tasks ?? {}, task, agentId)) {
+      return {
+        result: false,
+        message: `Task ${id} was not started by this agent or its sub-agents, so it cannot be stopped from here`,
+        errorCode: 4,
       }
     }
 

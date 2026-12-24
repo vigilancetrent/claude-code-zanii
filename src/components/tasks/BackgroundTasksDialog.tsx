@@ -11,6 +11,7 @@ import { InProcessTeammateTask } from 'src/tasks/InProcessTeammateTask/InProcess
 import type { InProcessTeammateTaskState } from 'src/tasks/InProcessTeammateTask/types.js';
 import type { LocalAgentTaskState } from 'src/tasks/LocalAgentTask/LocalAgentTask.js';
 import { LocalAgentTask } from 'src/tasks/LocalAgentTask/LocalAgentTask.js';
+import { getFinishedAgentHistory } from 'src/tasks/LocalAgentTask/finishedAgentHistory.js';
 import type { LocalShellTaskState } from 'src/tasks/LocalShellTask/guards.js';
 import { LocalShellTask } from 'src/tasks/LocalShellTask/LocalShellTask.js';
 // Type import is erased at build time — safe even though module is ant-gated.
@@ -33,11 +34,12 @@ import { Byline, Dialog, KeyboardShortcutHint } from '@anthropic/ink';
 import { AsyncAgentDetailDialog } from './AsyncAgentDetailDialog.js';
 import { BackgroundTask as BackgroundTaskComponent } from './BackgroundTask.js';
 import { DreamDetailDialog } from './DreamDetailDialog.js';
+import { FinishedAgentHistoryDialog } from './FinishedAgentTranscriptDialog.js';
 import { InProcessTeammateDetailDialog } from './InProcessTeammateDetailDialog.js';
 import { RemoteSessionDetailDialog } from './RemoteSessionDetailDialog.js';
 import { ShellDetailDialog } from './ShellDetailDialog.js';
 
-type ViewState = { mode: 'list' } | { mode: 'detail'; itemId: string };
+type ViewState = { mode: 'list' } | { mode: 'detail'; itemId: string } | { mode: 'history' };
 
 type Props = {
   onDone: (result?: string, options?: { display?: CommandResultDisplay }) => void;
@@ -100,6 +102,12 @@ type ListItem =
       type: 'leader';
       label: string;
       status: 'running';
+    }
+  | {
+      id: string;
+      type: 'history';
+      label: string;
+      status: 'completed';
     };
 
 // WORKFLOW_SCRIPTS is ant-only (build_flags.yaml). Static imports would leak
@@ -159,6 +167,7 @@ export function BackgroundTasksDialog({ onDone, toolUseContext, initialDetailTas
     return { mode: 'list' };
   });
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
+  const [finishedAgents] = useState(getFinishedAgentHistory);
 
   // Register as modal overlay so parent Chat keybindings (up/down for history)
   // are deactivated while this dialog is open
@@ -173,6 +182,7 @@ export function BackgroundTasksDialog({ onDone, toolUseContext, initialDetailTas
     workflowTasks,
     mcpMonitors,
     dreamTasks,
+    historyItems,
     allSelectableItems,
   } = useMemo(() => {
     // Filter to only show running/pending background tasks, matching the status bar count
@@ -208,7 +218,19 @@ export function BackgroundTasksDialog({ onDone, toolUseContext, initialDetailTas
             },
           ]
         : [];
+    const history: ListItem[] =
+      finishedAgents.length > 0
+        ? [
+            {
+              id: '__history__',
+              type: 'history',
+              label: `Earlier in this session (${finishedAgents.length})`,
+              status: 'completed',
+            },
+          ]
+        : [];
     return {
+      historyItems: history,
       bashTasks: bash,
       remoteSessions: remote,
       agentTasks: agent,
@@ -228,9 +250,10 @@ export function BackgroundTasksDialog({ onDone, toolUseContext, initialDetailTas
         ...agent,
         ...workflows,
         ...dreamTasks,
+        ...history,
       ],
     };
-  }, [typedTasks, foregroundedTaskId, showSpinnerTree]);
+  }, [typedTasks, foregroundedTaskId, showSpinnerTree, finishedAgents]);
 
   const currentSelection = allSelectableItems[selectedIndex] ?? null;
 
@@ -246,6 +269,8 @@ export function BackgroundTasksDialog({ onDone, toolUseContext, initialDetailTas
           if (current.type === 'leader') {
             exitTeammateView(setAppState);
             onDone('Viewing leader', { display: 'system' });
+          } else if (current.type === 'history') {
+            setViewState({ mode: 'history' });
           } else {
             setViewState({ mode: 'detail', itemId: current.id });
           }
@@ -336,7 +361,7 @@ export function BackgroundTasksDialog({ onDone, toolUseContext, initialDetailTas
   const onDoneEvent = useEffectEvent(onDone);
 
   useEffect(() => {
-    if (viewState.mode !== 'list') {
+    if (viewState.mode === 'detail') {
       const task = (typedTasks ?? {})[viewState.itemId];
       // Workflow tasks get a grace: their detail view stays open through
       // completion so the user sees the final state before eviction.
@@ -372,8 +397,12 @@ export function BackgroundTasksDialog({ onDone, toolUseContext, initialDetailTas
     }
   };
 
+  if (viewState.mode === 'history') {
+    return <FinishedAgentHistoryDialog entries={finishedAgents} onBack={() => setViewState({ mode: 'list' })} />;
+  }
+
   // If an item is selected, show the appropriate view
-  if (viewState.mode !== 'list' && typedTasks) {
+  if (viewState.mode === 'detail' && typedTasks) {
     const task = typedTasks[viewState.itemId];
     if (!task) {
       return null;
@@ -589,7 +618,7 @@ export function BackgroundTasksDialog({ onDone, toolUseContext, initialDetailTas
         color="background"
         inputGuide={renderInputGuide}
       >
-        {allSelectableItems.length === 0 ? (
+        {allSelectableItems.length === historyItems.length ? (
           <Text dimColor>No tasks currently running</Text>
         ) : (
           <Box flexDirection="column">
@@ -720,6 +749,11 @@ export function BackgroundTasksDialog({ onDone, toolUseContext, initialDetailTas
             )}
           </Box>
         )}
+        {historyItems.map(item => (
+          <Box key={item.id} marginTop={allSelectableItems.length > historyItems.length ? 1 : 0}>
+            <Item item={item} isSelected={item.id === currentSelection?.id} />
+          </Box>
+        ))}
       </Dialog>
     </Box>
   );
@@ -799,6 +833,8 @@ function Item({ item, isSelected }: { item: ListItem; isSelected: boolean }): Re
       <Text color={isSelected && !useGreyPointer ? 'suggestion' : undefined}>
         {item.type === 'leader' ? (
           <Text>@{TEAM_LEAD_NAME}</Text>
+        ) : item.type === 'history' ? (
+          <Text>{item.label}</Text>
         ) : (
           <BackgroundTaskComponent task={item.task} maxActivityWidth={maxActivityWidth} />
         )}

@@ -203,6 +203,7 @@ export async function resumeAgentBackground({
     selectedAgent,
     setAppState: rootSetAppState,
     toolUseId: toolUseContext.toolUseId,
+    parentAgentId: toolUseContext.agentId,
   })
 
   const metadata = {

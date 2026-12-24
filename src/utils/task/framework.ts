@@ -13,6 +13,7 @@ import {
   type TaskStatus,
   type TaskType,
 } from '../../Task.js'
+import { recordFinishedAgentTask } from '../../tasks/LocalAgentTask/finishedAgentHistory.js'
 import type { TaskState } from '../../tasks/types.js'
 import { enqueuePendingNotification } from '../messageQueueManager.js'
 import { enqueueSdkEvent } from '../sdkEventQueue.js'
@@ -138,6 +139,7 @@ export function evictTerminalTask(
     if ('retain' in task && (task.evictAfter ?? Infinity) > Date.now()) {
       return prev
     }
+    recordFinishedAgentTask(task)
     const { [taskId]: _, ...remainingTasks } = prev.tasks
     return { ...prev, tasks: remainingTasks }
   })
@@ -241,6 +243,7 @@ export function applyTaskOffsetsAndEvictions(
       if ('retain' in fresh && (fresh.evictAfter ?? Infinity) > Date.now()) {
         continue
       }
+      recordFinishedAgentTask(fresh)
       delete newTasks[id]
       changed = true
     }

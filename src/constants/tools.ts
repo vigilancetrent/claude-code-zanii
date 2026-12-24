@@ -48,7 +48,6 @@ export const ALL_AGENT_DISALLOWED_TOOLS = new Set([
   // AgentTool is gated by nesting depth in filterToolsForAgent
   // (CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH), not removed statically.
   ASK_USER_QUESTION_TOOL_NAME,
-  TASK_STOP_TOOL_NAME,
   // Prevent recursive workflow execution inside subagents.
   ...(feature('WORKFLOW_SCRIPTS') ? [WORKFLOW_TOOL_NAME] : []),
   // LOCAL-WIRING PR-1: keep local-memory recall on the main thread only.

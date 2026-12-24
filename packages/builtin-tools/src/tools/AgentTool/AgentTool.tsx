@@ -855,6 +855,7 @@ export const AgentTool = buildTool({
         // survive when the user presses ESC to cancel the main thread.
         // They are killed explicitly via chat:killAgents.
         toolUseId: toolUseContext.toolUseId,
+        parentAgentId: toolUseContext.agentId,
       });
 
       // Register name → agentId for SendMessage routing. Post-registerAsyncAgent
@@ -989,6 +990,7 @@ export const AgentTool = buildTool({
               selectedAgent,
               setAppState: rootSetAppState,
               toolUseId: toolUseContext.toolUseId,
+              parentAgentId: toolUseContext.agentId,
               autoBackgroundMs: getAutoBackgroundMs() || undefined,
             });
             foregroundTaskId = registration.taskId;
