@@ -69,6 +69,7 @@ export function contextLengthFromModelEntry(
   const meta = (entry.meta ?? {}) as Record<string, unknown>
   const candidates = [
     entry.max_model_len,
+    entry.max_input_tokens,
     meta.n_ctx,
     meta.n_ctx_train,
     entry.context_length,

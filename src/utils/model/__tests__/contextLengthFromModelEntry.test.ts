@@ -30,4 +30,10 @@ describe('contextLengthFromModelEntry', () => {
       contextLengthFromModelEntry({ id: 'f', max_model_len: 12 }),
     ).toBeUndefined()
   })
+
+  test('reads max_input_tokens from a LiteLLM entry', () => {
+    expect(
+      contextLengthFromModelEntry({ id: 'muse', max_input_tokens: 1048576 }),
+    ).toBe(1048576)
+  })
 })

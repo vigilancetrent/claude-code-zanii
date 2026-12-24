@@ -4,6 +4,7 @@ Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
 ## 2.14.38 - 2026-12-24
 
+- The context window is read from a LiteLLM link. Before, a model behind LiteLLM showed 200k whatever its real size.
 - A model that belongs to another saved server is sent to that server. With two saved servers, the main model can run on one and sub-agents on the other by setting `CLAUDE_CODE_SUBAGENT_MODEL` to the second server's model.
 
 ## 2.14.37 - 2026-12-23
