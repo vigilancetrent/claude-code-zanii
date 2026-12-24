@@ -252,6 +252,7 @@ import listAgents from './commands/list-agents/index.js'
 import subtask from './commands/subtask/index.js'
 import focus from './commands/focus/index.js'
 import autocompact from './commands/autocompact/index.js'
+import connect from './commands/connect/index.js'
 import importCmd from './commands/import/index.js'
 import undoCmd from './commands/undo/index.js'
 // stats/index.ts re-exports usage — /stats is now an alias of /usage
@@ -371,6 +372,7 @@ const COMMANDS = memoize((): Command[] => [
   subtask,
   focus,
   autocompact,
+  connect,
   importCmd,
   undoCmd,
   status,

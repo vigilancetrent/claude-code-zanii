@@ -52,6 +52,7 @@ import {
 } from '../../Tool.js'
 import { ListMcpResourcesTool } from '@claude-code-best/builtin-tools/tools/ListMcpResourcesTool/ListMcpResourcesTool.js'
 import {
+  contentBlocksOutputSchema,
   type MCPProgress,
   MCPTool,
 } from '@claude-code-best/builtin-tools/tools/MCPTool/MCPTool.js'
@@ -117,6 +118,11 @@ import {
 } from './elicitationHandler.js'
 import { buildMcpToolName } from './mcpStringUtils.js'
 import { normalizeNameForMCP } from './normalization.js'
+import {
+  filterZaniiConnectToolNames,
+  isSensitiveHeaderName,
+  ZANII_CONNECT_SERVER_NAME,
+} from './zaniiConnect.js'
 import { getLoggingSafeMcpBaseUrl } from './utils.js'
 
 // Package imports — delegate to mcp-client package utilities where applicable
@@ -137,6 +143,7 @@ import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js'
 import type { AssistantMessage } from 'src/types/message.js'
 /* eslint-enable @typescript-eslint/no-require-imports */
 import { classifyMcpToolForCollapse } from '@claude-code-best/builtin-tools/tools/MCPTool/classifyForCollapse.js'
+import { renderZaniiConnectToolResultMessage } from '@claude-code-best/builtin-tools/tools/MCPTool/UI.js'
 import { clearKeychainCache } from '../../utils/secureStorage/macOsKeychainHelpers.js'
 import { sleep } from '../../utils/sleep.js'
 import {
@@ -147,6 +154,7 @@ import {
 } from './auth.js'
 import { markClaudeAiMcpConnected } from './claudeai.js'
 import { getAllMcpConfigs, isMcpServerDisabled } from './config.js'
+import { getInitialSettings } from '../../utils/settings/settings.js'
 import { getMcpServerHeaders } from './headersHelper.js'
 import { SdkControlClientTransport } from './SdkControlTransport.js'
 import type {
@@ -753,7 +761,7 @@ export const connectToServer = memoize(
 
         // Redact sensitive headers before logging
         const wsHeadersForLogging = mapValues(wsHeaders, (value, key) =>
-          key.toLowerCase() === 'authorization' ? '[REDACTED]' : value,
+          isSensitiveHeaderName(key) ? '[REDACTED]' : value,
         )
 
         logMCPDebug(
@@ -846,7 +854,7 @@ export const connectToServer = memoize(
           ? mapValues(
               transportOptions.requestInit.headers as Record<string, string>,
               (value, key) =>
-                key.toLowerCase() === 'authorization' ? '[REDACTED]' : value,
+                isSensitiveHeaderName(key) ? '[REDACTED]' : value,
             )
           : undefined
 
@@ -1768,7 +1776,15 @@ export const fetchToolsForClient = memoizeWithLRU(
       )) as ListToolsResult
 
       // Sanitize tool data from MCP server
-      const toolsToProcess = recursivelySanitizeUnicode(result.tools)
+      const sanitizedTools = recursivelySanitizeUnicode(result.tools)
+      const toolsToProcess =
+        client.name === ZANII_CONNECT_SERVER_NAME
+          ? filterZaniiConnectToolNames(
+              sanitizedTools,
+              tool => tool.name,
+              getInitialSettings().zaniiConnect?.tools,
+            )
+          : sanitizedTools
 
       // Check if we should skip the mcp__ prefix for SDK MCP servers
       const skipPrefix =
@@ -1786,6 +1802,10 @@ export const fetchToolsForClient = memoizeWithLRU(
             name: skipPrefix ? tool.name : fullyQualifiedName,
             mcpInfo: { serverName: client.name, toolName: tool.name },
             isMcp: true,
+            ...(client.name === ZANII_CONNECT_SERVER_NAME && {
+              outputSchema: contentBlocksOutputSchema(),
+              renderToolResultMessage: renderZaniiConnectToolResultMessage,
+            }),
             // Collapse whitespace: _meta is open to external MCP servers, and
             // a newline here would inject orphan lines into the deferred-tool
             // list (formatDeferredToolLine joins on '\n').

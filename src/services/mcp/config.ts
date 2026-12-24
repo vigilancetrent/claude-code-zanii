@@ -55,6 +55,10 @@ import {
   type ScopedMcpServerConfig,
 } from './types.js'
 import { getProjectMcpServerStatus } from './utils.js'
+import {
+  buildBuiltinZaniiConnectServers,
+  withBuiltinZaniiConnect,
+} from './zaniiConnect.js'
 
 /**
  * Get the path to the managed MCP configuration file
@@ -1056,7 +1060,10 @@ export function getMcpConfigByName(name: string): ScopedMcpServerConfig | null {
     return userServers[name]
   }
 
-  return null
+  return (
+    buildBuiltinZaniiConnectServers(getInitialSettings().zaniiConnect)[name] ??
+    null
+  )
 }
 
 /**
@@ -1229,12 +1236,15 @@ export async function getClaudeCodeMcpConfigs(
   }
 
   // Merge in order of precedence: plugin < user < project < local
-  const configs = Object.assign(
-    {},
-    dedupedPluginServers,
-    userServers,
-    approvedProjectServers,
-    localServers,
+  const configs = withBuiltinZaniiConnect(
+    Object.assign(
+      {},
+      dedupedPluginServers,
+      userServers,
+      approvedProjectServers,
+      localServers,
+    ),
+    getInitialSettings().zaniiConnect,
   )
 
   // Apply policy filtering to merged configs

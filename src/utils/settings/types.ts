@@ -396,6 +396,15 @@ export const SettingsSchema = lazySchema(() =>
             'model ID (e.g. a Bedrock inference profile ARN). Typically set in managed settings by ' +
             'enterprise administrators.',
         ),
+      zaniiConnect: z
+        .object({
+          enabled: z.boolean().optional(),
+          tools: z.array(z.string()).optional(),
+        })
+        .optional()
+        .describe(
+          'Built-in Zanii Connect MCP server. Active when ZANII_CONNECT_API_KEY is set. enabled false turns it off; tools limits exposed tools to patterns like gmail.* or gmail.sendEmail',
+        ),
       // Whether to automatically approve all MCP servers in the project
       enableAllProjectMcpServers: z
         .boolean()
