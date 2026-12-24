@@ -22,8 +22,8 @@ import {
 } from '../../utils/permissions/PermissionMode.js';
 import { BackgroundTaskStatus } from '../tasks/BackgroundTaskStatus.js';
 import { isBackgroundTask } from '../../tasks/types.js';
-import { isPanelAgentTask } from '../../tasks/LocalAgentTask/LocalAgentTask.js';
-import { getVisibleAgentTasks } from '../CoordinatorAgentStatus.js';
+import { isAgentPanelEnabled, isPanelAgentTask } from '../../tasks/LocalAgentTask/LocalAgentTask.js';
+import { getVisibleAgentTasks, hasRecentlyCompletedAgents } from '../CoordinatorAgentStatus.js';
 import { count } from '../../utils/array.js';
 import { shouldHideTasksFooter } from '../tasks/taskStatusUtils.js';
 import { isAgentSwarmsEnabled } from '../../utils/agentSwarmsEnabled.js';
@@ -291,11 +291,7 @@ function ModeIndicator({
   const hasNextTick = nextTickAt !== null;
   const isCoordinator = feature('COORDINATOR_MODE') ? coordinatorModule?.isCoordinatorMode() === true : false;
   const runningTaskCount = useMemo(
-    () =>
-      count(
-        Object.values(tasks),
-        t => isBackgroundTask(t) && !(process.env.USER_TYPE === 'ant' && isPanelAgentTask(t)),
-      ),
+    () => count(Object.values(tasks), t => isBackgroundTask(t) && !(isAgentPanelEnabled() && isPanelAgentTask(t))),
     [tasks],
   );
   const tasksV2 = useTasksV2();
@@ -492,7 +488,7 @@ function ModeIndicator({
   }
 
   // Add "↓ to manage tasks" hint when panel has visible rows
-  const hasCoordinatorTasks = process.env.USER_TYPE === 'ant' && getVisibleAgentTasks(tasks).length > 0;
+  const hasCoordinatorTasks = isAgentPanelEnabled() && getVisibleAgentTasks(tasks).length > 0;
 
   // Tasks pill renders as a Box sibling (not a parts entry) so its
   // click-target Box isn't nested inside <Text wrap="truncate"> — the
@@ -566,6 +562,14 @@ function ModeIndicator({
     parts.push(
       <Text dimColor key="voice-hint">
         hold {voiceKeyShortcut} to speak
+      </Text>,
+    );
+  }
+
+  if (isAgentPanelEnabled() && hasRecentlyCompletedAgents(tasks) && showHint) {
+    parts.push(
+      <Text dimColor key="tasks-subagents-hint">
+        /tasks to see subagents
       </Text>,
     );
   }

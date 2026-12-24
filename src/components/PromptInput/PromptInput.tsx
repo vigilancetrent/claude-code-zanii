@@ -48,7 +48,11 @@ import { enterTeammateView, exitTeammateView, stopOrDismissAgent } from '../../s
 import type { ToolPermissionContext } from '../../Tool.js';
 import { getRunningTeammatesSorted } from '../../tasks/InProcessTeammateTask/InProcessTeammateTask.js';
 import type { InProcessTeammateTaskState } from '../../tasks/InProcessTeammateTask/types.js';
-import { isPanelAgentTask, type LocalAgentTaskState } from '../../tasks/LocalAgentTask/LocalAgentTask.js';
+import {
+  isAgentPanelEnabled,
+  isPanelAgentTask,
+  type LocalAgentTaskState,
+} from '../../tasks/LocalAgentTask/LocalAgentTask.js';
 import { isBackgroundTask } from '../../tasks/types.js';
 import {
   AGENT_COLOR_TO_THEME_COLOR,
@@ -449,8 +453,7 @@ function PromptInput({
   // pill is absent, so the -1 sentinel would leave nothing visually selected.
   // In that case, skip -1 and treat 0 as the minimum selectable index.
   const hasBgTaskPill = useMemo(
-    () =>
-      Object.values(tasks).some(t => isBackgroundTask(t) && !(process.env.USER_TYPE === 'ant' && isPanelAgentTask(t))),
+    () => Object.values(tasks).some(t => isBackgroundTask(t) && !(isAgentPanelEnabled() && isPanelAgentTask(t))),
     [tasks],
   );
   const minCoordinatorIndex = hasBgTaskPill ? -1 : 0;
@@ -517,7 +520,7 @@ function PromptInput({
   // pill must stay navigable whenever the panel has rows — not just when
   // something is running.
   const tasksFooterVisible =
-    (runningTaskCount > 0 || (process.env.USER_TYPE === 'ant' && coordinatorTaskCount > 0)) &&
+    (runningTaskCount > 0 || (isAgentPanelEnabled() && coordinatorTaskCount > 0)) &&
     !shouldHideTasksFooter(tasks, showSpinnerTree);
   const teamsFooterVisible = cachedTeams.length > 0;
   const bgAgentList = useBackgroundAgentTasks();
@@ -1881,7 +1884,7 @@ function PromptInput({
         // ↑ scrolls within the coordinator task list before leaving the pill
         if (
           tasksSelected &&
-          process.env.USER_TYPE === 'ant' &&
+          isAgentPanelEnabled() &&
           coordinatorTaskCount > 0 &&
           coordinatorTaskIndex > minCoordinatorIndex
         ) {
@@ -1899,7 +1902,7 @@ function PromptInput({
           return;
         }
         // ↓ scrolls within the coordinator task list, never leaves the pill
-        if (tasksSelected && process.env.USER_TYPE === 'ant' && coordinatorTaskCount > 0) {
+        if (tasksSelected && isAgentPanelEnabled() && coordinatorTaskCount > 0) {
           if (coordinatorTaskIndex < coordinatorTaskCount - 1) {
             setCoordinatorTaskIndex(prev => prev + 1);
           }

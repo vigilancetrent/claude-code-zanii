@@ -13,7 +13,11 @@ import { useTerminalSize } from '../hooks/useTerminalSize.js';
 import { Box, Text, stringWidth, wrapText } from '@anthropic/ink';
 import { type AppState, useAppState, useSetAppState } from '../state/AppState.js';
 import { enterTeammateView, exitTeammateView } from '../state/teammateViewHelpers.js';
-import { isPanelAgentTask, type LocalAgentTaskState } from '../tasks/LocalAgentTask/LocalAgentTask.js';
+import {
+  isAgentPanelEnabled,
+  isPanelAgentTask,
+  type LocalAgentTaskState,
+} from '../tasks/LocalAgentTask/LocalAgentTask.js';
 import { formatDuration, formatNumber } from '../utils/format.js';
 import { evictTerminalTask } from '../utils/task/framework.js';
 import { isTerminalStatus } from './tasks/taskStatusUtils.js';
@@ -28,8 +32,16 @@ import { isTerminalStatus } from './tasks/taskStatusUtils.js';
  */
 export function getVisibleAgentTasks(tasks: AppState['tasks']): LocalAgentTaskState[] {
   return Object.values(tasks)
-    .filter((t): t is LocalAgentTaskState => isPanelAgentTask(t) && t.evictAfter !== 0)
+    .filter((t): t is LocalAgentTaskState => isPanelAgentTask(t) && t.evictAfter !== 0 && !isQuietlyCompleted(t))
     .sort((a, b) => a.startTime - b.startTime);
+}
+
+function isQuietlyCompleted(task: LocalAgentTaskState): boolean {
+  return task.status === 'completed' && !task.retain;
+}
+
+export function hasRecentlyCompletedAgents(tasks: AppState['tasks']): boolean {
+  return Object.values(tasks).some(t => isPanelAgentTask(t) && t.evictAfter !== 0 && isQuietlyCompleted(t));
 }
 
 export function CoordinatorTaskPanel(): React.ReactNode {
@@ -108,7 +120,7 @@ export function CoordinatorTaskPanel(): React.ReactNode {
 export function useCoordinatorTaskCount(): number {
   const tasks = useAppState(s => s.tasks);
   return React.useMemo(() => {
-    if ((process.env.USER_TYPE as string) !== 'ant') return 0;
+    if (!isAgentPanelEnabled()) return 0;
     const count = getVisibleAgentTasks(tasks).length;
     return count > 0 ? count + 1 : 0;
   }, [tasks]);

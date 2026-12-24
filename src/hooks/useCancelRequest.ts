@@ -36,6 +36,8 @@ import { emitTaskTerminatedSdk } from '../utils/sdkEventQueue.js'
 
 /** Time window in ms during which a second press kills all background agents. */
 const KILL_AGENTS_CONFIRM_WINDOW_MS = 3000
+export const STOPPED_AGENTS_DIRECTIVE =
+  'Do not start replacement agents or continue their work unless the user asks.'
 
 type CancelRequestHandlerProps = {
   setToolUseConfirmQueue: (
@@ -189,7 +191,10 @@ export function CancelRequestHandler(props: CancelRequestHandlerProps): null {
       descriptions.length === 1
         ? `Background agent "${descriptions[0]}" was stopped by the user.`
         : `${descriptions.length} background agents were stopped by the user: ${descriptions.map(d => `"${d}"`).join(', ')}.`
-    enqueuePendingNotification({ value: summary, mode: 'task-notification' })
+    enqueuePendingNotification({
+      value: `${summary} ${STOPPED_AGENTS_DIRECTIVE}`,
+      mode: 'task-notification',
+    })
     onAgentsKilled()
     return true
   }, [store, setAppState, onAgentsKilled])
