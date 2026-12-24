@@ -6,6 +6,8 @@ import { loadSubagentMemorySection } from 'src/memdir/subagentMemory.js'
 import { isAutoMemoryEnabled } from 'src/memdir/paths.js'
 import { watchForIdleAgent } from './idleWatch.js'
 import { feature } from 'bun:bundle'
+import { resolveTaskEffort } from 'src/utils/effort.js'
+import { getInitialSettings } from 'src/utils/settings/settings.js'
 import type { UUID } from 'crypto'
 import { randomUUID } from 'crypto'
 import uniqBy from 'lodash-es/uniqBy.js'
@@ -495,11 +497,13 @@ export async function* runAgent({
       }
     }
 
-    // Override effort level if agent defines one
-    const effortValue =
-      agentDefinition.effort !== undefined
-        ? agentDefinition.effort
-        : state.effortValue
+    const effortValue = resolveTaskEffort({
+      taskClass: 'subagent',
+      baseEffort: state.effortValue,
+      agentEffort: agentDefinition.effort,
+      taskOverrides: getInitialSettings().effortByTask,
+      modelSupportsEffort: true,
+    })
 
     if (
       toolPermissionContext === state.toolPermissionContext &&

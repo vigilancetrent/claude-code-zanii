@@ -523,6 +523,7 @@ async function* requestModelOpenAI(
     const appliedEffort = resolveAppliedEffort(
       options.model,
       options.effortValue,
+      options.querySource,
     )
     const chatReasoningEffort = applyEffortOverride(
       openaiModel,
@@ -886,7 +887,11 @@ async function* requestModelOpenAI(
       const wanted = applyEffortOverride(
         model,
         toChatCompletionsReasoningEffort(
-          resolveAppliedEffort(options.model, options.effortValue),
+          resolveAppliedEffort(
+            options.model,
+            options.effortValue,
+            options.querySource,
+          ),
         ),
       )
       if (wanted !== undefined) {

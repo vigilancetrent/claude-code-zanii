@@ -189,15 +189,86 @@ export function getEffortEnvOverride(): EffortValue | null | undefined {
 export function resolveAppliedEffort(
   model: string,
   appStateEffortValue: EffortValue | undefined,
+  querySource?: string,
 ): EffortValue | undefined {
   const envOverride = getEffortEnvOverride()
   if (envOverride === null) {
     return undefined
   }
-  return clampEffortToMax(
-    envOverride ?? appStateEffortValue ?? getDefaultEffortForModel(model),
-    getInitialSettings().maxEffortLevel,
-  )
+  const settings = getInitialSettings()
+  const baseEffort =
+    envOverride ?? appStateEffortValue ?? getDefaultEffortForModel(model)
+  const taskClass = getEffortTaskClass(querySource)
+  return resolveTaskEffort({
+    taskClass: taskClass === 'subagent' ? 'main' : taskClass,
+    baseEffort,
+    taskOverrides: settings.effortByTask,
+    modelSupportsEffort: modelSupportsEffort(model),
+    maxEffortLevel: settings.maxEffortLevel,
+  })
+}
+
+export type EffortTaskClass = 'main' | 'subagent' | 'side' | 'compact'
+
+export type EffortTaskOverrides = Partial<
+  Record<Exclude<EffortTaskClass, 'main'>, EffortLevel>
+>
+
+export const SIDE_TASK_DEFAULT_EFFORT: EffortLevel = 'low'
+export const COMPACT_TASK_DEFAULT_EFFORT: EffortLevel = 'medium'
+
+const MAIN_QUERY_SOURCES = new Set([
+  'sdk',
+  'main_loop',
+  'user',
+  'speculation',
+  'workflow',
+])
+const SUBAGENT_QUERY_SOURCE_PREFIX = 'agent:'
+const COMPACT_QUERY_SOURCE = 'compact'
+
+export function getEffortTaskClass(querySource?: string): EffortTaskClass {
+  if (!querySource) return 'main'
+  if (querySource.startsWith('repl_main_thread')) return 'main'
+  if (MAIN_QUERY_SOURCES.has(querySource)) return 'main'
+  if (querySource.startsWith(SUBAGENT_QUERY_SOURCE_PREFIX)) return 'subagent'
+  if (querySource === COMPACT_QUERY_SOURCE) return 'compact'
+  return 'side'
+}
+
+function lowerEffort(a: EffortValue, b: EffortLevel): EffortValue {
+  if (typeof a !== 'string') return b
+  return EFFORT_LEVELS.indexOf(a) < EFFORT_LEVELS.indexOf(b) ? a : b
+}
+
+export function resolveTaskEffort(input: {
+  taskClass: EffortTaskClass
+  baseEffort: EffortValue | undefined
+  taskOverrides?: EffortTaskOverrides
+  agentEffort?: EffortValue
+  modelSupportsEffort: boolean
+  maxEffortLevel?: EffortLevel
+}): EffortValue | undefined {
+  const { taskClass, baseEffort, taskOverrides, maxEffortLevel } = input
+  if (!input.modelSupportsEffort) {
+    return clampEffortToMax(baseEffort, maxEffortLevel)
+  }
+  let effort = baseEffort
+  if (taskClass === 'subagent') {
+    effort = input.agentEffort ?? taskOverrides?.subagent ?? baseEffort
+  } else if (taskClass === 'side' || taskClass === 'compact') {
+    const override = taskOverrides?.[taskClass]
+    const taskDefault =
+      taskClass === 'side'
+        ? SIDE_TASK_DEFAULT_EFFORT
+        : COMPACT_TASK_DEFAULT_EFFORT
+    effort =
+      override ??
+      (baseEffort === undefined
+        ? taskDefault
+        : lowerEffort(baseEffort, taskDefault))
+  }
+  return clampEffortToMax(effort, maxEffortLevel)
 }
 
 /** settings.maxEffortLevel caps string levels; numeric (ant-only) passes through. */

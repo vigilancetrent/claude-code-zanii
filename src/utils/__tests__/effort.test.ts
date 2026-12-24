@@ -29,6 +29,8 @@ const {
   resolvePickerEffortPersistence,
   clampEffortToMax,
   EFFORT_LEVELS,
+  resolveTaskEffort,
+  getEffortTaskClass,
 } = await import('src/utils/effort.js')
 
 describe('clampEffortToMax', () => {
@@ -386,6 +388,138 @@ describe('stepEffortLevel', () => {
     expect(stepEffortLevel('max', -1, ['low', 'medium', 'high'])).toBe('high')
     expect(
       stepEffortLevel('high', 1, ['low', 'medium', 'high']),
+    ).toBeUndefined()
+  })
+})
+
+describe('getEffortTaskClass', () => {
+  test('classifies query sources', () => {
+    expect(getEffortTaskClass(undefined)).toBe('main')
+    expect(getEffortTaskClass('repl_main_thread:outputStyle:x')).toBe('main')
+    expect(getEffortTaskClass('sdk')).toBe('main')
+    expect(getEffortTaskClass('agent:custom')).toBe('subagent')
+    expect(getEffortTaskClass('compact')).toBe('compact')
+    expect(getEffortTaskClass('generate_session_title')).toBe('side')
+    expect(getEffortTaskClass('auto_mode')).toBe('side')
+  })
+})
+
+describe('resolveTaskEffort', () => {
+  const supported = { modelSupportsEffort: true }
+
+  test('main keeps the user effort', () => {
+    expect(
+      resolveTaskEffort({ ...supported, taskClass: 'main', baseEffort: 'max' }),
+    ).toBe('max')
+  })
+
+  test('side defaults to low', () => {
+    expect(
+      resolveTaskEffort({
+        ...supported,
+        taskClass: 'side',
+        baseEffort: 'high',
+      }),
+    ).toBe('low')
+    expect(
+      resolveTaskEffort({
+        ...supported,
+        taskClass: 'side',
+        baseEffort: undefined,
+      }),
+    ).toBe('low')
+  })
+
+  test('compact defaults to medium but never above the user effort', () => {
+    expect(
+      resolveTaskEffort({
+        ...supported,
+        taskClass: 'compact',
+        baseEffort: 'high',
+      }),
+    ).toBe('medium')
+    expect(
+      resolveTaskEffort({
+        ...supported,
+        taskClass: 'compact',
+        baseEffort: 'low',
+      }),
+    ).toBe('low')
+  })
+
+  test('user override per class wins', () => {
+    const taskOverrides = {
+      side: 'high',
+      compact: 'xhigh',
+      subagent: 'low',
+    } as const
+    expect(
+      resolveTaskEffort({
+        ...supported,
+        taskClass: 'side',
+        baseEffort: 'low',
+        taskOverrides,
+      }),
+    ).toBe('high')
+    expect(
+      resolveTaskEffort({
+        ...supported,
+        taskClass: 'compact',
+        baseEffort: 'low',
+        taskOverrides,
+      }),
+    ).toBe('xhigh')
+    expect(
+      resolveTaskEffort({
+        ...supported,
+        taskClass: 'subagent',
+        baseEffort: 'high',
+        taskOverrides,
+      }),
+    ).toBe('low')
+  })
+
+  test('subagent uses the user effort when nothing is set', () => {
+    expect(
+      resolveTaskEffort({
+        ...supported,
+        taskClass: 'subagent',
+        baseEffort: 'high',
+      }),
+    ).toBe('high')
+  })
+
+  test('agent frontmatter effort wins over the subagent override', () => {
+    expect(
+      resolveTaskEffort({
+        ...supported,
+        taskClass: 'subagent',
+        baseEffort: 'high',
+        agentEffort: 'max',
+        taskOverrides: { subagent: 'low' },
+      }),
+    ).toBe('max')
+  })
+
+  test('maxEffortLevel clamps the result', () => {
+    expect(
+      resolveTaskEffort({
+        ...supported,
+        taskClass: 'side',
+        baseEffort: 'high',
+        taskOverrides: { side: 'max' },
+        maxEffortLevel: 'medium',
+      }),
+    ).toBe('medium')
+  })
+
+  test('unsupported model gets no task adjustment', () => {
+    expect(
+      resolveTaskEffort({
+        modelSupportsEffort: false,
+        taskClass: 'side',
+        baseEffort: undefined,
+      }),
     ).toBeUndefined()
   })
 })
