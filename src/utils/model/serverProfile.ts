@@ -28,6 +28,28 @@ export function activeServerProfile(): ServerProfile | undefined {
   return Object.values(profiles).find(profile => profile.baseUrl === url)
 }
 
+export function findProfileForModel(
+  profiles: Record<string, ServerProfile>,
+  model: string,
+  activeUrl: string | undefined,
+): ServerProfile | undefined {
+  const owners = Object.values(profiles).filter(
+    profile => profile.model === model,
+  )
+  if (owners.length === 0) return undefined
+  if (owners.some(profile => profile.baseUrl === activeUrl)) return undefined
+  return owners[0]
+}
+
+export function routedServerProfile(model: string): ServerProfile | undefined {
+  if (process.env.OPENAI_AUTH_MODE) return undefined
+  const profiles = (getInitialSettings().providerProfiles ?? {}) as Record<
+    string,
+    ServerProfile
+  >
+  return findProfileForModel(profiles, model, process.env.OPENAI_BASE_URL)
+}
+
 function abortError(signal: AbortSignal): unknown {
   return signal.reason ?? new DOMException('Aborted', 'AbortError')
 }

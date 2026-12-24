@@ -89,6 +89,7 @@ import { resolveAppliedEffort } from '../../../utils/effort.js'
 import {
   acquireServerSlot,
   activeServerProfile,
+  routedServerProfile,
 } from '../../../utils/model/serverProfile.js'
 import { sleep } from '../../../utils/sleep.js'
 import {
@@ -614,7 +615,11 @@ async function* requestModelOpenAI(
       `[OpenAI] Calling model=${openaiModel}, messages=${openaiMessages.length}, tools=${openaiTools.length}, thinking=${enableThinking}${promptCacheKey ? `, prompt_cache_key=${promptCacheKey}` : ''}`,
     )
 
-    const serverProfile = kimiAuth ? undefined : activeServerProfile()
+    const routedProfile =
+      kimiAuth || chatgptAuth ? undefined : routedServerProfile(openaiModel)
+    const serverProfile = kimiAuth
+      ? undefined
+      : (routedProfile ?? activeServerProfile())
 
     // 11. Call OpenAI API with streaming. ChatGPT subscription auth uses the
     // public Responses endpoint; API-key/OpenAI-compatible auth keeps the
@@ -649,6 +654,10 @@ async function* requestModelOpenAI(
             maxRetries: 0,
             fetchOverride: options.fetchOverride as unknown as typeof fetch,
             source: options.querySource,
+            ...(routedProfile && {
+              apiKey: routedProfile.apiKey || 'none',
+              baseURL: routedProfile.baseUrl,
+            }),
             ...(kimiAuth && {
               apiKey: kimiAuth.accessToken,
               baseURL: kimiAuth.baseURL,

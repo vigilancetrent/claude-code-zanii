@@ -2,6 +2,10 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.38 - 2026-12-24
+
+- A model that belongs to another saved server is sent to that server. With two saved servers, the main model can run on one and sub-agents on the other by setting `CLAUDE_CODE_SUBAGENT_MODEL` to the second server's model.
+
 ## 2.14.37 - 2026-12-23
 
 - Auto compact now works with OpenAI-compatible endpoints (Qwen, vLLM, llama.cpp, Kimi). These servers report a full context window as "request (N tokens) exceeds the available context size", not Anthropic's "prompt is too long". ccz did not recognize that, so compaction threw instead of shrinking the request, the circuit breaker tripped after three failures, and the session stuck at 100% with every message rejected. The error is now recognized as a context overflow, so the compaction retry truncates the oldest turns and succeeds, and the main loop's reactive compaction engages. The context window is still read per model, not hardcoded.
