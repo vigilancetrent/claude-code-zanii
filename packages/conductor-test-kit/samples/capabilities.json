@@ -1,0 +1,25 @@
+{
+  "ccz_version": "2.15.0",
+  "contract_versions": [2],
+  "events_versions": [2],
+  "handover_versions": [1],
+  "tools": ["Bash", "Read", "Edit", "Write", "Agent"],
+  "models": [
+    { "id": "qwen4", "context_tokens": 131072, "max_output_tokens": 16384 }
+  ],
+  "models_status": "known",
+  "effort_levels": ["low", "medium", "high"],
+  "stop_codes": [
+    "finished",
+    "needs_person",
+    "stuck",
+    "out_of_budget",
+    "refused",
+    "model_down",
+    "context_full",
+    "interrupted",
+    "internal_error"
+  ],
+  "prompt_sections": ["safety", "identity", "grant_rules"],
+  "signatures": ["ML-DSA-87"]
+}

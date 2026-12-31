@@ -1,0 +1,38 @@
+{
+  "name": "success_tools",
+  "description": "One tool call, then a final answer.",
+  "model": "kit-model",
+  "replies": [
+    {
+      "when": {
+        "has_tools": true,
+        "last_role": "user"
+      },
+      "tool_calls": [
+        {
+          "name": "Bash",
+          "arguments": {
+            "command": "echo kit",
+            "description": "Print a word"
+          }
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 1200,
+        "completion_tokens": 40
+      }
+    },
+    {
+      "when": {
+        "has_tools": true,
+        "last_role": "tool"
+      },
+      "text": "The command printed the word. The work is done.",
+      "usage": {
+        "prompt_tokens": 1300,
+        "completion_tokens": 20,
+        "cached_tokens": 1200
+      }
+    }
+  ]
+}

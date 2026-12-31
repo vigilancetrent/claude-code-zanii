@@ -1,0 +1,11 @@
+{
+  "name": "broken_json",
+  "description": "Every answer is JSON that stops half way, with status 200.",
+  "model": "kit-model",
+  "replies": [
+    {
+      "repeat": true,
+      "broken_json": true
+    }
+  ]
+}

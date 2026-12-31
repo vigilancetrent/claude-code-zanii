@@ -1,0 +1,11 @@
+{
+  "description": "The program ended without a final event.",
+  "status": null,
+  "stop_code": null,
+  "intact": false,
+  "problems": ["missing_final"],
+  "copy_matches_stdout": true,
+  "ends": "exit",
+  "exit_code": 1,
+  "totals": null
+}

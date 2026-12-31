@@ -1,0 +1,12 @@
+{
+  "name": "wrong_model_name",
+  "description": "The answer names a different model from the one that was asked for.",
+  "model": "kit-model",
+  "replies": [
+    {
+      "repeat": true,
+      "answer_model": "another-model",
+      "text": "Answered by another model."
+    }
+  ]
+}

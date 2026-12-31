@@ -1,0 +1,25 @@
+{
+  "description": "Two turns, one helper agent, a safety check and claims. The answer text quotes a line that looks like an event.",
+  "status": "done",
+  "stop_code": "finished",
+  "intact": true,
+  "problems": [],
+  "copy_matches_stdout": true,
+  "ends": "exit",
+  "exit_code": 0,
+  "totals": {
+    "turns": 2,
+    "requests": 5,
+    "input_tokens": 2470,
+    "output_tokens": 149,
+    "cache_read_tokens": 1900,
+    "cache_write_tokens": 0,
+    "tokens_status": "known",
+    "cost_micros": 977,
+    "cost_status": "known",
+    "limit_overrun_tokens": 0,
+    "tool_calls": 3,
+    "tool_errors": 0,
+    "blocked": 0
+  }
+}

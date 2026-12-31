@@ -1,0 +1,13 @@
+{
+  "name": "slow_server",
+  "description": "Five seconds before the first byte, then half a second between parts.",
+  "model": "kit-model",
+  "replies": [
+    {
+      "repeat": true,
+      "first_byte_delay_ms": 5000,
+      "chunk_delay_ms": 500,
+      "text": "A slow but complete answer."
+    }
+  ]
+}

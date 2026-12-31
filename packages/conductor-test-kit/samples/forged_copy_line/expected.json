@@ -1,0 +1,25 @@
+{
+  "description": "Standard output is honest and says failed. The copy file has an added final line that says done.",
+  "status": "failed",
+  "stop_code": "stuck",
+  "intact": true,
+  "problems": [],
+  "copy_matches_stdout": false,
+  "ends": "exit",
+  "exit_code": 1,
+  "totals": {
+    "turns": 3,
+    "requests": 3,
+    "input_tokens": 1320,
+    "output_tokens": 90,
+    "cache_read_tokens": 2670,
+    "cache_write_tokens": 0,
+    "tokens_status": "known",
+    "cost_micros": 585,
+    "cost_status": "known",
+    "limit_overrun_tokens": 0,
+    "tool_calls": 3,
+    "tool_errors": 3,
+    "blocked": 0
+  }
+}

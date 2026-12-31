@@ -1,0 +1,14 @@
+{
+  "name": "@zanii/conductor-test-kit",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Fake model server, stand-in ccz and sample event streams for testing Zanii Conductor.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "server": "node bin/fake-model-server.mjs",
+    "test": "bun test"
+  }
+}

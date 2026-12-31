@@ -1,0 +1,25 @@
+{
+  "description": "One event belongs to another attempt.",
+  "status": "done",
+  "stop_code": "finished",
+  "intact": false,
+  "problems": ["wrong_attempt"],
+  "copy_matches_stdout": true,
+  "ends": "exit",
+  "exit_code": 0,
+  "totals": {
+    "turns": 2,
+    "requests": 2,
+    "input_tokens": 1260,
+    "output_tokens": 60,
+    "cache_read_tokens": 1200,
+    "cache_write_tokens": 0,
+    "tokens_status": "known",
+    "cost_micros": 486,
+    "cost_status": "known",
+    "limit_overrun_tokens": 0,
+    "tool_calls": 1,
+    "tool_errors": 0,
+    "blocked": 0
+  }
+}

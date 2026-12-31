@@ -1,0 +1,12 @@
+{
+  "name": "cut_off",
+  "description": "The connection closes in the middle of every answer.",
+  "model": "kit-model",
+  "replies": [
+    {
+      "repeat": true,
+      "cut_off": true,
+      "text": "This answer never reaches its end because the connection closes."
+    }
+  ]
+}
