@@ -1,0 +1,18 @@
+{
+  "name": "overloaded",
+  "description": "Every request fails: 429 first, then 503.",
+  "model": "kit-model",
+  "replies": [
+    {
+      "status": 429,
+      "retry_after_seconds": 0,
+      "text": "Too many requests"
+    },
+    {
+      "repeat": true,
+      "status": 503,
+      "retry_after_seconds": 0,
+      "text": "Service overloaded"
+    }
+  ]
+}

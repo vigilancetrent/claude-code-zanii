@@ -1,0 +1,21 @@
+{
+  "name": "overloaded_recovers",
+  "description": "429, then 503, then a normal answer.",
+  "model": "kit-model",
+  "replies": [
+    {
+      "status": 429,
+      "retry_after_seconds": 0,
+      "text": "Too many requests"
+    },
+    {
+      "status": 503,
+      "retry_after_seconds": 0,
+      "text": "Service overloaded"
+    },
+    {
+      "repeat": true,
+      "text": "The server recovered. The work is done."
+    }
+  ]
+}

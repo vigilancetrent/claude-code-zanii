@@ -1,0 +1,7 @@
+{
+  "name": "server_down",
+  "description": "Nothing listens at base_url, so every connection is refused.",
+  "model": "kit-model",
+  "refuse_connections": true,
+  "replies": []
+}

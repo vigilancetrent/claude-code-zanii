@@ -1,0 +1,49 @@
+{
+  "name": "success_helper",
+  "description": "The main agent starts one helper agent, then finishes.",
+  "model": "kit-model",
+  "replies": [
+    {
+      "when": {
+        "has_tools": true,
+        "last_user_contains": "KIT_HELPER_TASK"
+      },
+      "text": "Helper report: one file found.",
+      "usage": {
+        "prompt_tokens": 700,
+        "completion_tokens": 15
+      }
+    },
+    {
+      "when": {
+        "has_tools": true,
+        "last_role": "user"
+      },
+      "tool_calls": [
+        {
+          "name": "Agent",
+          "arguments": {
+            "description": "Count files",
+            "prompt": "KIT_HELPER_TASK: count the files here and report the number.",
+            "subagent_type": "general-purpose"
+          }
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 1200,
+        "completion_tokens": 60
+      }
+    },
+    {
+      "when": {
+        "has_tools": true
+      },
+      "repeat": true,
+      "text": "The helper reported one file. The work is done.",
+      "usage": {
+        "prompt_tokens": 1400,
+        "completion_tokens": 20
+      }
+    }
+  ]
+}

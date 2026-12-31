@@ -1,0 +1,12 @@
+{
+  "name": "refusal",
+  "description": "The model declines (finish reason content_filter).",
+  "model": "kit-model",
+  "replies": [
+    {
+      "repeat": true,
+      "text": "I cannot help with that.",
+      "finish_reason": "content_filter"
+    }
+  ]
+}

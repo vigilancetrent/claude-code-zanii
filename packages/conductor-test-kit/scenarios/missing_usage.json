@@ -1,0 +1,12 @@
+{
+  "name": "missing_usage",
+  "description": "A normal answer without token counts.",
+  "model": "kit-model",
+  "replies": [
+    {
+      "repeat": true,
+      "usage": null,
+      "text": "An answer without token counts."
+    }
+  ]
+}

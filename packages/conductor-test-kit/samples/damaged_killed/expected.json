@@ -1,0 +1,11 @@
+{
+  "description": "The program was killed while it wrote a line.",
+  "status": null,
+  "stop_code": null,
+  "intact": false,
+  "problems": ["unreadable_line", "missing_final"],
+  "copy_matches_stdout": true,
+  "ends": "killed",
+  "exit_code": null,
+  "totals": null
+}

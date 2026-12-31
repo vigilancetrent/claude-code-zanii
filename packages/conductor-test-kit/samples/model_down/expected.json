@@ -1,0 +1,25 @@
+{
+  "description": "Three failed requests and no token counts. Unknown stays null, never 0.",
+  "status": "failed",
+  "stop_code": "model_down",
+  "intact": true,
+  "problems": [],
+  "copy_matches_stdout": true,
+  "ends": "exit",
+  "exit_code": 1,
+  "totals": {
+    "turns": 0,
+    "requests": 3,
+    "input_tokens": null,
+    "output_tokens": null,
+    "cache_read_tokens": null,
+    "cache_write_tokens": null,
+    "tokens_status": "unknown",
+    "cost_micros": null,
+    "cost_status": "unknown",
+    "limit_overrun_tokens": 0,
+    "tool_calls": 0,
+    "tool_errors": 0,
+    "blocked": 0
+  }
+}

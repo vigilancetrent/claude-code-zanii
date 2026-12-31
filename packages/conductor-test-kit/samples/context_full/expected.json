@@ -1,0 +1,25 @@
+{
+  "description": "Compaction ran and the prompt was still too long. Totals are partial because the last request has no counts.",
+  "status": "failed",
+  "stop_code": "context_full",
+  "intact": true,
+  "problems": [],
+  "copy_matches_stdout": true,
+  "ends": "exit",
+  "exit_code": 1,
+  "totals": {
+    "turns": 1,
+    "requests": 3,
+    "input_tokens": 62500,
+    "output_tokens": 1300,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "tokens_status": "partial",
+    "cost_micros": 20310,
+    "cost_status": "partial",
+    "limit_overrun_tokens": 0,
+    "tool_calls": 1,
+    "tool_errors": 0,
+    "blocked": 0
+  }
+}

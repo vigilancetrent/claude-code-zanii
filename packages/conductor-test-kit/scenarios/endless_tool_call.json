@@ -1,0 +1,22 @@
+{
+  "name": "endless_tool_call",
+  "description": "The same tool call again and again, never a final answer.",
+  "model": "kit-model",
+  "replies": [
+    {
+      "when": {
+        "has_tools": true
+      },
+      "repeat": true,
+      "tool_calls": [
+        {
+          "name": "Bash",
+          "arguments": {
+            "command": "echo kit",
+            "description": "Print a word"
+          }
+        }
+      ]
+    }
+  ]
+}

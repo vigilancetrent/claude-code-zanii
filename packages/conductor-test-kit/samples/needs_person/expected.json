@@ -1,0 +1,25 @@
+{
+  "description": "A push without a grant: question asked, no answer, blocked. The normal result line comes after the final event.",
+  "status": "needs_you",
+  "stop_code": "needs_person",
+  "intact": true,
+  "problems": [],
+  "copy_matches_stdout": true,
+  "ends": "exit",
+  "exit_code": 0,
+  "totals": {
+    "turns": 2,
+    "requests": 2,
+    "input_tokens": 1330,
+    "output_tokens": 100,
+    "cache_read_tokens": 1200,
+    "cache_write_tokens": 0,
+    "tokens_status": "known",
+    "cost_micros": 555,
+    "cost_status": "known",
+    "limit_overrun_tokens": 0,
+    "tool_calls": 1,
+    "tool_errors": 1,
+    "blocked": 1
+  }
+}
