@@ -1,5 +1,9 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
 import { getLeanMemorySection, LEAN_SYSTEM_PROMPT } from './leanPrompt.js'
+import {
+  conductorIdentityLine,
+  conductorLessonsSection,
+} from '../conductor/session.js'
 import { isLeanMode } from '../utils/model/leanMode.js'
 import { getModelNotes } from './modelNotes.js'
 import { type as osType, version as osVersion, release as osRelease } from 'os'
@@ -186,11 +190,11 @@ function getSimpleIntroSection(
   outputStyleConfig: OutputStyleConfig | null,
 ): string {
   // eslint-disable-next-line custom-rules/prompt-spacing
-  return `
+  return conductorIdentityLine(`
 You are an interactive agent that helps users ${outputStyleConfig !== null ? 'according to your "Output Style" below, which describes how you should respond to user queries.' : 'with software engineering tasks.'} Use the instructions below and the tools available to you to assist the user.
 
 ${CYBER_RISK_INSTRUCTION}
-IMPORTANT: You must NEVER generate or guess URLs for the user unless you are confident that the URLs are for helping the user with programming. You may use URLs provided by the user in their messages or local files.`
+IMPORTANT: You must NEVER generate or guess URLs for the user unless you are confident that the URLs are for helping the user with programming. You may use URLs provided by the user in their messages or local files.`)
 }
 
 function getSimpleSystemSection(): string {
@@ -536,7 +540,8 @@ ${CYBER_RISK_INSTRUCTION}`,
 
   if (isLeanMode()) {
     return [
-      LEAN_SYSTEM_PROMPT,
+      conductorIdentityLine(LEAN_SYSTEM_PROMPT),
+      conductorLessonsSection(),
       getModePersonaSection(),
       getModelNotes(model),
       envInfo,
@@ -654,6 +659,7 @@ ${CYBER_RISK_INSTRUCTION}`,
     getUsingYourToolsSection(enabledTools),
     getOutputEfficiencySection(),
     getWorkingStyleSection(),
+    conductorLessonsSection(),
     // === BOUNDARY MARKER - DO NOT MOVE OR REMOVE ===
     ...(shouldUseGlobalCacheScope() ? [SYSTEM_PROMPT_DYNAMIC_BOUNDARY] : []),
     // --- Dynamic content (registry-managed) ---
