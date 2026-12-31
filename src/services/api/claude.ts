@@ -18,6 +18,7 @@ import type {
   BetaMessageParam as MessageParam,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
 import { isConductorRun } from '../../conductor/runState.js'
+import { conductorSourceHeaders } from '../../conductor/session.js'
 import { withProviderFallback } from '../../utils/model/connections.js'
 import { getGatewayHintHeaders } from './gatewayHints.js'
 import type { TextBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
@@ -903,6 +904,7 @@ export async function* executeNonStreamingRequest(
           {
             signal: retryOptions.signal,
             timeout: fallbackTimeoutMs,
+            headers: conductorSourceHeaders(clientOptions.source, undefined),
           },
         )
       } catch (err) {
