@@ -1,3 +1,4 @@
+import { PROJECT_TASKS } from './hard'
 import type { EvalTask } from './tasks'
 
 const inventoryModules = Object.fromEntries(
@@ -124,4 +125,5 @@ for (const f of readdirSync('src/plugins')) assert.ok(!/callback/.test(readFileS
 assert.ok(!/callback|done\\(/.test(readFileSync('src/host.ts', 'utf8'))); assert.ok(!/callback/.test(readFileSync('docs/plugins.md', 'utf8')))
 process.exit(0)`,
   },
+  ...PROJECT_TASKS,
 ]

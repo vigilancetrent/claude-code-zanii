@@ -1,13 +1,27 @@
-import { spawn } from 'node:child_process'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { HARD_TASKS } from './hardTasks'
+import { judgeRun, readReport } from './outcome'
+import { runProcess, stopAllOnInterrupt } from './processes'
+import { reportRun } from './report'
+import {
+  buildRunFile,
+  changedSettings,
+  keepPreviousRunFile,
+  readRunFile,
+  remainingAttempts,
+  type Result,
+  type RunSettings,
+  saveRunFile,
+} from './results'
 import { checkSource, type EvalTask, TASKS } from './tasks'
+import { createFolder, removeFolder, runHiddenCheck } from './workspace'
 
-const CHECK_FILE = 'hidden-check.ts'
-const CHECK_TIMEOUT_MS = 30_000
+const HASH_LENGTH = 16
+const MISSING_FILE = 'missing'
 const ALLOWED_TOOLS = [
   'Read',
   'Write',
@@ -19,25 +33,7 @@ const ALLOWED_TOOLS = [
   ),
 ].join(',')
 
-type Result = {
-  id: string
-  run: number
-  passed: boolean
-  seconds: number
-  turns: number
-  outputTokens: number
-  timedOut: boolean
-  reason: string
-}
-
-type Attempt = { task: EvalTask; run: number }
-
-type Finished = {
-  code: number | null
-  stdout: string
-  stderr: string
-  timedOut: boolean
-}
+type Attempt = { id: string; run: number; task: EvalTask }
 
 const { values } = parseArgs({
   options: {
@@ -55,61 +51,9 @@ const { values } = parseArgs({
     repeat: { type: 'string', default: '1' },
     split: { type: 'string', default: 'all' },
     notes: { type: 'string' },
+    resume: { type: 'boolean', default: false },
   },
 })
-
-function stopTree(pid: number | undefined): void {
-  if (!pid) return
-  if (process.platform === 'win32')
-    spawn('taskkill', ['/pid', String(pid), '/t', '/f'], { stdio: 'ignore' })
-  else process.kill(pid, 'SIGKILL')
-}
-
-function runProcess(
-  command: string,
-  args: string[],
-  cwd: string,
-  timeoutMs: number,
-  input = '',
-): Promise<Finished> {
-  return new Promise(done => {
-    const child = spawn(command, args, {
-      cwd,
-      stdio: 'pipe',
-      windowsHide: true,
-      env: {
-        ...process.env,
-        CCZ_HEADLESS_MEMORY: '0',
-        ...(values.notes
-          ? { CCZ_MODEL_NOTES_FILE: resolve(values.notes) }
-          : {}),
-      },
-    })
-    let stdout = ''
-    let stderr = ''
-    let timedOut = false
-    const timer = setTimeout(() => {
-      timedOut = true
-      stopTree(child.pid)
-    }, timeoutMs)
-    child.stdout.on('data', chunk => {
-      stdout += chunk
-    })
-    child.stderr.on('data', chunk => {
-      stderr += chunk
-    })
-    child.on('error', error => {
-      clearTimeout(timer)
-      done({ code: null, stdout, stderr: String(error), timedOut })
-    })
-    child.on('close', code => {
-      clearTimeout(timer)
-      done({ code, stdout, stderr, timedOut })
-    })
-    child.stdin.on('error', () => clearTimeout(timer))
-    child.stdin.end(input)
-  })
-}
 
 function agentArgs(): string[] {
   return [
@@ -165,133 +109,181 @@ function readTrace(stdout: string): string {
     .join('\n')
 }
 
-function readReport(stdout: string) {
-  try {
-    const report = JSON.parse(stdout.trim().split('\n').at(-1) ?? '')
-    return {
-      turns: Number(report.num_turns ?? 0),
-      outputTokens: Number(report.usage?.output_tokens ?? 0),
-      error: report.is_error
-        ? String(report.result ?? report.subtype).slice(0, 160)
-        : '',
-    }
-  } catch {
-    return { turns: 0, outputTokens: 0, error: 'no report' }
-  }
-}
-
-async function createFolder(task: EvalTask): Promise<string> {
-  const folder = await mkdtemp(join(tmpdir(), `ccz-eval-${task.id}-`))
-  for (const [name, text] of Object.entries(task.files)) {
-    await mkdir(dirname(join(folder, name)), { recursive: true })
-    await writeFile(join(folder, name), text)
-  }
-  return folder
-}
-
-async function runTask({ task, run }: Attempt): Promise<Result> {
-  const folder = await createFolder(task)
-  const started = Date.now()
-  const agent = await runProcess(
-    'node',
-    agentArgs(),
-    folder,
-    Number(values.minutes) * 60_000,
-    task.prompt,
-  )
-  const seconds = Math.round((Date.now() - started) / 1000)
-  const report = readReport(agent.stdout)
-
-  await writeFile(join(folder, CHECK_FILE), checkSource(task))
-  const check = await runProcess('bun', [CHECK_FILE], folder, CHECK_TIMEOUT_MS)
-  const passed = check.code === 0
-  await writeFile(
-    join(traceFolder, `${task.id}-${run}.txt`),
-    `${task.prompt}\n\n${readTrace(agent.stdout)}\n\n${passed ? 'The hidden check passed.' : 'The hidden check failed.'}\n`,
-  )
-  const failure = check.stderr.split('\n').find(line => /error/i.test(line))
-
-  if (values.keep) console.log(`  kept ${folder}`)
-  else
-    await rm(folder, { recursive: true, force: true, maxRetries: 5 }).catch(
-      error => console.error(`could not remove ${folder}: ${error}`),
-    )
-
-  return {
-    id: task.id,
-    run,
-    passed,
-    seconds,
-    turns: report.turns,
-    outputTokens: report.outputTokens,
-    timedOut: agent.timedOut,
-    reason: passed
-      ? ''
-      : [report.error, failure?.trim().slice(0, 160)]
-          .filter(Boolean)
-          .join(' | '),
-  }
-}
-
 function selectTasks(): EvalTask[] {
   const all = [...TASKS, ...HARD_TASKS]
   const names = values.only?.split(',')
   const unknown = names?.filter(name => !all.some(task => task.id === name))
   if (unknown?.length) throw new Error(`Unknown tasks: ${unknown.join(', ')}`)
   if (names) return all.filter(task => names.includes(task.id))
-  const levels = { normal: TASKS, hard: HARD_TASKS, all }
-  const chosen = levels[values.level as keyof typeof levels] ?? TASKS
+  const levels = new Map([
+    ['normal', TASKS],
+    ['hard', HARD_TASKS],
+    ['all', all],
+  ])
+  const chosen = levels.get(values.level)
+  if (!chosen) throw new Error(`Unknown level: ${values.level}`)
   if (values.split === 'all') return chosen
   const rest = values.split === 'practice' ? 0 : 1
   return chosen.filter((_, index) => index % 2 === rest)
 }
 
-function printResult(result: Result): void {
+function positive(name: string, text: string): number {
+  const value = Number(text)
+  if (!(value > 0) || !Number.isFinite(value))
+    throw new Error(`--${name} must be a number above 0`)
+  return value
+}
+
+const hashText = (text: string | Buffer) =>
+  createHash('sha256').update(text).digest('hex').slice(0, HASH_LENGTH)
+
+function hashFile(path: string | undefined): string {
+  if (!path) return ''
+  return existsSync(path) ? hashText(readFileSync(path)) : MISSING_FILE
+}
+
+function describeSettings(): RunSettings {
+  const tasks = [...TASKS, ...HARD_TASKS].map(task => [
+    task.id,
+    task.prompt,
+    task.files,
+    checkSource(task),
+  ])
+  return {
+    ccz: resolve(values.ccz),
+    cczHash: hashFile(values.ccz),
+    settings: values.settings ? resolve(values.settings) : '',
+    settingsHash: hashFile(values.settings),
+    model: values.model ?? '',
+    effort: values.effort ?? '',
+    minutes: values.minutes,
+    notes: values.notes ? resolve(values.notes) : '',
+    notesHash: hashFile(values.notes),
+    tasksHash: hashText(JSON.stringify(tasks)),
+  }
+}
+
+async function runAgent(
+  { id, run, task }: Attempt,
+  folder: string,
+  started: number,
+): Promise<Result> {
+  const agent = await runProcess('node', agentArgs(), {
+    cwd: folder,
+    timeoutMs: positive('minutes', values.minutes) * 60_000,
+    input: task.prompt,
+    env: {
+      CCZ_HEADLESS_MEMORY: '0',
+      ...(values.notes ? { CCZ_MODEL_NOTES_FILE: resolve(values.notes) } : {}),
+    },
+  })
+  const seconds = Math.round((Date.now() - started) / 1000)
+  const report = readReport(agent.stdout)
+  const check = await runHiddenCheck(task, folder)
+  await writeFile(
+    join(traceFolder, `${id}-${run}.txt`),
+    `${task.prompt}\n\n${readTrace(agent.stdout)}\n\n${check.passed ? 'The hidden check passed.' : 'The hidden check failed.'}\n`,
+  )
+  return {
+    id,
+    run,
+    ...judgeRun(agent, report, check),
+    checkPassed: check.passed,
+    seconds,
+    turns: report.turns,
+    inputTokens: report.inputTokens,
+    outputTokens: report.outputTokens,
+    tokensKnown: report.finished,
+    timedOut: agent.timedOut,
+    model: report.model,
+  }
+}
+
+async function runTask(attempt: Attempt): Promise<Result> {
+  const started = Date.now()
+  let folder: string | undefined
+  try {
+    folder = await createFolder(attempt.task)
+    return await runAgent(attempt, folder, started)
+  } catch (error) {
+    return {
+      id: attempt.id,
+      run: attempt.run,
+      passed: false,
+      outcome: 'runner error',
+      reason: String(error),
+      seconds: Math.round((Date.now() - started) / 1000),
+      turns: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      tokensKnown: false,
+      timedOut: false,
+    }
+  } finally {
+    if (folder && values.keep) console.log(`  kept ${folder}`)
+    else if (folder) await removeFolder(folder)
+  }
+}
+
+function printResult(result: Result, finished: number, total: number): void {
   console.log(
     [
+      `${finished}/${total}`,
       result.passed ? 'PASS' : 'FAIL',
-      result.id.padEnd(22),
+      result.id.padEnd(26),
       `${result.seconds}s`.padStart(5),
       `${result.turns} turns`.padStart(9),
       `${result.outputTokens} out`.padStart(10),
-      result.timedOut ? 'TIMEOUT' : '',
-      result.reason,
+      result.passed ? '' : `${result.outcome}: ${result.reason}`,
     ].join(' '),
   )
 }
 
-const queue: Attempt[] = Array.from(
-  { length: Number(values.repeat) },
-  (_, index) => selectTasks().map(task => ({ task, run: index + 1 })),
+function loadFinished(path: string, runSettings: RunSettings): Result[] {
+  if (!values.resume) {
+    keepPreviousRunFile(path)
+    return []
+  }
+  if (!existsSync(path)) return []
+  const previous = readRunFile(path)
+  const changed = changedSettings(previous.runSettings, runSettings)
+  if (changed.length)
+    throw new Error(
+      `Cannot resume ${path}, these are different: ${changed.join(', ')}. Use the same options, or another --label.`,
+    )
+  return previous.results
+}
+
+stopAllOnInterrupt()
+const repeat = positive('repeat', values.repeat)
+const parallel = positive('parallel', values.parallel)
+positive('minutes', values.minutes)
+const planned: Attempt[] = Array.from({ length: repeat }, (_, index) =>
+  selectTasks().map(task => ({ id: task.id, run: index + 1, task })),
 ).flat()
 const traceFolder = resolve(values.out, `${values.label}-traces`)
 await mkdir(traceFolder, { recursive: true })
-const total = queue.length
-const results: Result[] = []
+const resultPath = join(values.out, `${values.label}.json`)
+const runSettings = describeSettings()
+const results = loadFinished(resultPath, runSettings)
+const queue = remainingAttempts(planned, results)
+const total = results.length + queue.length
+if (values.resume) console.log(`${results.length} of ${total} runs are done`)
+
+const save = () => {
+  const content = buildRunFile(values.label, runSettings, results, total)
+  saveRunFile(resultPath, content)
+  return content
+}
 
 async function takeTasks(): Promise<void> {
   for (let next = queue.shift(); next; next = queue.shift()) {
     const result = await runTask(next)
     results.push(result)
-    printResult(result)
+    save()
+    printResult(result, results.length, total)
   }
 }
 
-await Promise.all(Array.from({ length: Number(values.parallel) }, takeTasks))
-
-const sum = (pick: (result: Result) => number) =>
-  results.reduce((value, result) => value + pick(result), 0)
-const summary = {
-  label: values.label,
-  passed: results.filter(result => result.passed).length,
-  total,
-  seconds: sum(result => result.seconds),
-  turns: sum(result => result.turns),
-  outputTokens: sum(result => result.outputTokens),
-}
-await mkdir(values.out, { recursive: true })
-await writeFile(
-  join(values.out, `${values.label}.json`),
-  `${JSON.stringify({ ...summary, results }, null, 2)}\n`,
-)
-console.log(JSON.stringify(summary))
+await Promise.all(Array.from({ length: parallel }, takeTasks))
+console.log(`\n${reportRun(save())}`)
