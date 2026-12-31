@@ -1,8 +1,14 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'fs'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 import { conductorLineSchema } from '../../src/conductor/eventSchema.ts'
-import type { ChatRequest } from './harness.ts'
 
 const PROJECT_ROOT = resolve(import.meta.dir, '..', '..')
 const CLI_PATH = join(PROJECT_ROOT, 'dist', 'cli-node.js')
@@ -22,29 +28,59 @@ const REMOVED_ENV_PREFIXES = [
 const REMOVE_ATTEMPTS = 20
 const REMOVE_WAIT_MS = 100
 
-export const MODEL = 'fake-model'
+const FAKE_SERVER_PATH = join(
+  PROJECT_ROOT,
+  'packages',
+  'conductor-test-kit',
+  'bin',
+  'fake-model-server.mjs',
+)
 
-export type Usage = {
-  prompt_tokens: number
-  completion_tokens: number
-  prompt_tokens_details?: { cached_tokens?: number }
+export const MODEL = 'kit-model'
+
+type KitUsage = {
+  prompt_tokens?: number
+  completion_tokens?: number
+  cached_tokens?: number
 }
 
-export type Reply = {
-  text?: string
-  tools?: { name: string; arguments: Record<string, unknown> }[]
-  usage?: Usage | null
-  model?: string
-  finishReason?: string
+export type KitReply = {
+  when?: {
+    has_tools?: boolean
+    last_role?: string
+    last_user_contains?: string
+  }
+  repeat?: boolean
   status?: number
-  errorText?: string
-  delayMs?: number
-  hangs?: boolean
-  cutsOff?: boolean
+  text?: string
+  tool_calls?: { name: string; arguments: Record<string, unknown> }[]
+  finish_reason?: string
+  answer_model?: string
+  usage?: KitUsage | null
+  first_byte_delay_ms?: number
+  cut_off?: boolean
+  broken_json?: boolean
 }
 
-export type ServerRequest = ChatRequest & { max_tokens?: number }
-export type ReplyTo = (request: ServerRequest, index: number) => Reply
+type KitTokens = {
+  input: number
+  output: number
+  cache_read: number
+  total: number
+}
+
+export type ServerReport = {
+  requests: number
+  tokens: KitTokens
+  tokens_reported_to_client: KitTokens
+  log: {
+    matched: boolean
+    outcome: string
+    stream: boolean
+    tokens: KitTokens
+  }[]
+}
+
 export type ConductorEvent = Record<string, unknown> & {
   type: string
   seq: number
@@ -57,100 +93,39 @@ export type ConductorRun = {
   lines: Record<string, unknown>[]
   events: ConductorEvent[]
   copiedEvents: ConductorEvent[]
-  requests: ServerRequest[]
-  headers: Headers[]
-  countedUsage: Usage[]
+  final: ConductorEvent
+  requests: ConductorEvent[]
+  report: ServerReport
 }
 
-const DEFAULT_USAGE: Usage = { prompt_tokens: 100, completion_tokens: 10 }
-
-function toolCallsOf(reply: Reply) {
-  return reply.tools?.map((tool, index) => ({
-    index,
-    id: `call_${crypto.randomUUID().slice(0, 8)}`,
-    type: 'function',
-    function: { name: tool.name, arguments: JSON.stringify(tool.arguments) },
-  }))
-}
-
-function finishReasonOf(reply: Reply): string {
-  return reply.finishReason ?? (reply.tools ? 'tool_calls' : 'stop')
-}
-
-function wholeAnswer(reply: Reply, usage: Usage | null): Response {
-  return Response.json({
-    id: 'chatcmpl-fake',
-    object: 'chat.completion',
-    model: reply.model ?? MODEL,
-    choices: [
-      {
-        index: 0,
-        finish_reason: finishReasonOf(reply),
-        message: {
-          role: 'assistant',
-          content: reply.text ?? '',
-          tool_calls: toolCallsOf(reply),
-        },
-      },
-    ],
-    ...(usage && { usage }),
-  })
-}
-
-function streamedAnswer(reply: Reply, usage: Usage | null): Response {
-  const chunk = (fields: Record<string, unknown>) =>
-    `data: ${JSON.stringify({
-      id: 'chatcmpl-fake',
-      object: 'chat.completion.chunk',
-      model: reply.model ?? MODEL,
-      ...fields,
-    })}\n\n`
-  const choice = (delta: object, finishReason: string | null = null) =>
-    chunk({ choices: [{ index: 0, delta, finish_reason: finishReason }] })
-  const parts = [choice({ role: 'assistant', content: reply.text ?? '' })]
-  if (reply.tools) parts.push(choice({ tool_calls: toolCallsOf(reply) }))
-  if (!reply.cutsOff) {
-    parts.push(choice({}, finishReasonOf(reply)))
-    if (usage) parts.push(chunk({ choices: [], usage }))
-    parts.push('data: [DONE]\n\n')
+async function readFirstLine(stream: ReadableStream<Uint8Array>) {
+  const reader = stream.getReader()
+  const decoder = new TextDecoder()
+  let text = ''
+  while (!text.includes('\n')) {
+    const { done, value } = await reader.read()
+    if (done) throw new Error('the fake model server did not start')
+    text += decoder.decode(value, { stream: true })
   }
-  return new Response(parts.join(''), {
-    headers: { 'content-type': 'text/event-stream' },
-  })
+  reader.releaseLock()
+  return text.slice(0, text.indexOf('\n'))
 }
 
-function startModelServer(replyTo: ReplyTo) {
-  const requests: ServerRequest[] = []
-  const headers: Headers[] = []
-  const countedUsage: Usage[] = []
-  const server = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    idleTimeout: 0,
-    async fetch(request) {
-      if (!new URL(request.url).pathname.endsWith('/chat/completions')) {
-        return Response.json({ data: [] })
-      }
-      const body = (await request.json()) as ServerRequest
-      headers.push(request.headers)
-      const index = requests.push(body) - 1
-      const reply = replyTo(body, index)
-      if (reply.hangs) await new Promise(() => {})
-      if (reply.delayMs) await Bun.sleep(reply.delayMs)
-      if (reply.status) {
-        return Response.json(
-          { error: { message: reply.errorText ?? 'failed' } },
-          { status: reply.status },
-        )
-      }
-      const usage = reply.usage === undefined ? DEFAULT_USAGE : reply.usage
-      if (usage && !reply.cutsOff) countedUsage.push(usage)
-      return body.stream
-        ? streamedAnswer(reply, usage)
-        : wholeAnswer(reply, usage)
+async function startModelServer(root: string, replies: KitReply[]) {
+  const scenarioPath = join(root, 'scenario.json')
+  writeFileSync(scenarioPath, JSON.stringify({ name: 'e2e', replies }))
+  const server = Bun.spawn(
+    ['node', FAKE_SERVER_PATH, '--scenario', scenarioPath],
+    { stdout: 'pipe', stderr: 'inherit' },
+  )
+  const address = JSON.parse(await readFirstLine(server.stdout))
+  return {
+    baseUrl: address.base_url as string,
+    stop: () => server.kill(),
+    async readReport(): Promise<ServerReport> {
+      return (await fetch(address.report_url)).json() as Promise<ServerReport>
     },
-  })
-  return { server, requests, headers, countedUsage }
+  }
 }
 
 function buildEnv(extra: Record<string, string>): Record<string, string> {
@@ -183,7 +158,7 @@ async function removeFolder(folder: string): Promise<void> {
 }
 
 export async function runCli(options: {
-  replyTo: ReplyTo
+  replies: KitReply[]
   prompt?: string
   args?: string[]
   env?: Record<string, string>
@@ -215,7 +190,7 @@ export async function runCli(options: {
     }
     writeFileSync(jobPath, JSON.stringify(job))
   }
-  const model = startModelServer(options.replyTo)
+  const model = await startModelServer(root, options.replies)
   const child = Bun.spawn(
     [
       'node',
@@ -234,7 +209,7 @@ export async function runCli(options: {
         USERPROFILE: homeFolder,
         CLAUDE_CONFIG_DIR: configFolder,
         CLAUDE_CODE_USE_OPENAI: '1',
-        OPENAI_BASE_URL: `http://127.0.0.1:${model.server.port}/v1`,
+        OPENAI_BASE_URL: model.baseUrl,
         OPENAI_API_KEY: 'test',
         OPENAI_MODEL: MODEL,
         DISABLE_AUTOUPDATER: '1',
@@ -261,10 +236,9 @@ export async function runCli(options: {
     const events = lines
       .filter(line => line.type === 'conductor')
       .map(line => conductorLineSchema.parse(line).event as ConductorEvent)
-    const copiedEvents =
-      options.job === null
-        ? []
-        : (parseLines(readFileSync(eventsPath, 'utf8')) as ConductorEvent[])
+    const copiedEvents = !existsSync(eventsPath)
+      ? []
+      : (parseLines(readFileSync(eventsPath, 'utf8')) as ConductorEvent[])
     return {
       exitCode,
       stdout,
@@ -272,13 +246,13 @@ export async function runCli(options: {
       lines,
       events,
       copiedEvents,
-      requests: model.requests,
-      headers: model.headers,
-      countedUsage: model.countedUsage,
+      final: events.at(-1)!,
+      requests: events.filter(event => event.type === 'request'),
+      report: await model.readReport(),
     }
   } finally {
     child.kill()
-    await model.server.stop(true)
+    model.stop()
     await removeFolder(root)
   }
 }

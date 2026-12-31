@@ -56,15 +56,19 @@ export function purposeOf(source: string, insideHelper: boolean) {
   return 'other'
 }
 
-function takeHeader(headers: Headers, name: string): string | null {
+export function removeSourceHeaders(headers: Headers): void {
+  headers.delete(SOURCE_HEADER)
+  headers.delete(AGENT_HEADER)
+}
+
+function readHeader(headers: Headers, name: string): string | null {
   const value = headers.get(name)
-  headers.delete(name)
   return value === null ? null : decodeURIComponent(value)
 }
 
-export function takeRequestOrigin(headers: Headers): RequestOrigin {
-  const taggedSource = takeHeader(headers, SOURCE_HEADER)
-  const taggedAgent = takeHeader(headers, AGENT_HEADER)
+export function readRequestOrigin(headers: Headers): RequestOrigin {
+  const taggedSource = readHeader(headers, SOURCE_HEADER)
+  const taggedAgent = readHeader(headers, AGENT_HEADER)
   const source = taggedSource ?? sideRequestSource.getStore() ?? ''
   const runningAgent = getAgentContext()?.agentId ?? null
   const purpose = purposeOf(source, runningAgent !== null)

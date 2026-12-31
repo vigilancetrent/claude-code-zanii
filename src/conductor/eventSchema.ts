@@ -189,11 +189,16 @@ function eventSchemaOf(type: ConductorEventType) {
   })
 }
 
+type EventSchema = ReturnType<typeof eventSchemaOf>
+
 const eventSchemas = CONDUCTOR_EVENT_TYPES.map(eventSchemaOf)
 
 export const conductorLineSchema = z.strictObject({
   type: z.literal('conductor'),
-  event: z.union(eventSchemas),
+  event: z.discriminatedUnion(
+    'type',
+    eventSchemas as [EventSchema, ...EventSchema[]],
+  ),
 })
 
 export function buildEventsJsonSchema(): Record<string, unknown> {

@@ -45,6 +45,20 @@ const TOKEN_FIELDS = {
   cache_write_tokens: orNull(isCount),
 }
 
+const isErrorKind = oneOf(
+  'connection_failed',
+  'timeout',
+  'overloaded',
+  'rate_limited',
+  'auth',
+  'model_not_found',
+  'prompt_too_long',
+  'cut_off',
+  'bad_response',
+  'aborted',
+  'other',
+)
+
 const isKnowledge = oneOf('known', 'partial', 'unknown')
 
 export const ENVELOPE_FIELDS: Record<string, FieldCheck> = {
@@ -86,7 +100,7 @@ export const EVENT_FIELDS: Record<string, Record<string, FieldCheck>> = {
     model_answered: orNull(isText),
     model_differs: orNull(isFlag),
     ok: isFlag,
-    error_kind: orNull(isText),
+    error_kind: orNull(isErrorKind),
     ...TOKEN_FIELDS,
     cost_micros: orNull(isCount),
     cost_status: oneOf('known', 'unknown'),

@@ -43,6 +43,7 @@ const REQUIRED_OUTPUT_FORMAT = 'stream-json'
 const LAST_REQUESTS_WAIT_MS = 10_000
 const SIGNAL_EXIT_WAIT_MS = 10_000
 const DETAIL_MAX_CHARS = 300
+const WINDOWS_THREAD_WAIT_MS = 250
 const EXIT_CODE_OF_SIGNAL = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 } as const
 
 type ConductorSession = {
@@ -217,7 +218,14 @@ function writeFinalBeforeExit(): void {
   process.on('exit', () => {
     writeConductorFinal()
     process.exitCode = conductorExitCode()
+    letBackgroundThreadsFinish()
   })
+}
+
+function letBackgroundThreadsFinish(): void {
+  if (process.platform !== 'win32') return
+  const neverSignalled = new Int32Array(new SharedArrayBuffer(4))
+  Atomics.wait(neverSignalled, 0, 0, WINDOWS_THREAD_WAIT_MS)
 }
 
 function conductorExitCode(): number {

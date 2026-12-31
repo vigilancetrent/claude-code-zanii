@@ -7,7 +7,10 @@ Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 - Zanii Conductor link. With `CCZ_CONDUCTOR=1` and `CCZ_CONDUCTOR_JOB` set, ccz reads the job file once at startup, runs as the Conductor agent (its system prompt, lessons, tools, model and effort), and tags every model request with `x-conductor-agent-id`, `x-conductor-agent-version` and `x-conductor-job-id`. A missing or invalid job file stops ccz with exit code 78.
 - Conductor grants are checked before every tool call, sub-agents included and also under `--dangerously-skip-permissions`. Grant tokens are v3, signed with ML-DSA-87 and verified with `@noble/post-quantum` 0.8.2. Any verification problem counts as no grant.
 - Conductor Sentinel patterns run live on edits, commands and read results. In hold mode a critical edit or command is blocked and a matching read result carries a warning.
-- ccz writes a JSON Lines events file for Conductor (start, turn, tool, grant, sentinel, final), with tool errors and the summary passed through secret redaction.
+- Conductor events are printed on standard output as numbered `conductor` lines, with a copy in the events file. Their format is version 2 and is published in `schema/conductor-events-v2.json`. The job file is version 2 too, and version 1 is refused.
+- In a Conductor job every model request is reported with its purpose, the model that answered, tokens and cost: main agent, helpers, compaction, safety checks and background requests. A count or price that is not known is `null`, not 0.
+- `limits.max_total_tokens` in the job file is a hard token limit shared by the main agent and all helpers.
+- A Conductor job ends with one `final` event with a `stop_code`, such as `finished`, `out_of_budget`, `refused` or `model_down`. ccz does not change model or provider by itself in a job.
 - New `conductor-job` skill, present only when `CCZ_CONDUCTOR_HOME` points to a Conductor checkout, to submit work as a Conductor job and report its verdict.
 - Without these variables nothing changes: same system prompt, same tools, no headers, no files.
 

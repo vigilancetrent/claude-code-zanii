@@ -1,6 +1,10 @@
 import { randomUUID } from 'crypto'
 import type { ConductorEventFields, RequestErrorKind } from './eventSchema.js'
-import { type RequestOrigin, takeRequestOrigin } from './requestSource.js'
+import {
+  readRequestOrigin,
+  removeSourceHeaders,
+  type RequestOrigin,
+} from './requestSource.js'
 import {
   type AnswerFacts,
   classifyHttpError,
@@ -51,9 +55,13 @@ export const REFUSED_REQUEST_MESSAGE =
   'This Conductor job sends no more model requests.'
 const REFUSED_REQUEST_STATUS = 400
 const CLIENT_TIMEOUT_HEADER = 'x-stainless-timeout'
+const CLIENT_TIMEOUT_MS = 600_000
 
 type TokenField =
-  'input_tokens' | 'output_tokens' | 'cache_read_tokens' | 'cache_write_tokens'
+  | 'input_tokens'
+  | 'output_tokens'
+  | 'cache_read_tokens'
+  | 'cache_write_tokens'
 
 type Reservation = { inputTokens: number; total: number; body: string | null }
 
@@ -104,14 +112,20 @@ function isAbort(error: unknown, signal: AbortSignal | null | undefined) {
   return error instanceof Error && error.name === 'AbortError'
 }
 
+function readTimeoutMs(headers: Headers): number {
+  const requestSeconds = Number(headers.get(CLIENT_TIMEOUT_HEADER))
+  if (requestSeconds > 0) return requestSeconds * 1000
+  return Number(process.env.API_TIMEOUT_MS) || CLIENT_TIMEOUT_MS
+}
+
 function classifySendFailure(
   error: unknown,
   signal: AbortSignal | null | undefined,
   elapsedMs: number,
-  timeoutSeconds: number,
+  timeoutMs: number,
 ): RequestErrorKind {
   if (!isAbort(error, signal)) return 'connection_failed'
-  const ranOutOfTime = timeoutSeconds > 0 && elapsedMs >= timeoutSeconds * 1000
+  const ranOutOfTime = elapsedMs >= timeoutMs
   const isTimeoutSignal =
     signal?.reason instanceof Error && signal.reason.name === 'TimeoutError'
   return ranOutOfTime || isTimeoutSignal ? 'timeout' : 'aborted'
@@ -293,7 +307,8 @@ export function createRequestLedger(options: {
     request: ModelRequest,
   ): Promise<Response> {
     const headers = new Headers(init.headers)
-    const origin = takeRequestOrigin(headers)
+    const origin = readRequestOrigin(headers)
+    if (!request.isSigned) removeSourceHeaders(headers)
     for (const [name, value] of Object.entries(options.jobHeaders)) {
       headers.set(name, value)
     }
@@ -319,7 +334,7 @@ export function createRequestLedger(options: {
           error,
           init.signal,
           performance.now() - sentAt,
-          Number(headers.get(CLIENT_TIMEOUT_HEADER)),
+          readTimeoutMs(headers),
         ),
       )
       throw error

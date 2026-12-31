@@ -282,22 +282,19 @@ describe('what a request event says', () => {
     [400, 'maximum context length is 8192 tokens', 'prompt_too_long'],
     [401, 'who are you', 'auth'],
     [400, 'bad field', 'other'],
-  ])(
-    'status %i (%s) is %s and passes through unchanged',
-    async (status, text, kind) => {
-      const { post, records } = setUp(() => new Response(text, { status }))
-      const response = await post(CHAT_URL, CHAT_BODY)
-      expect(response.status).toBe(status)
-      expect(await response.text()).toBe(text)
-      expect(records[0]).toMatchObject({
-        ok: false,
-        error_kind: kind,
-        input_tokens: null,
-        model_answered: null,
-        model_differs: null,
-      })
-    },
-  )
+  ])('status %i (%s) is %s and passes through unchanged', async (status, text, kind) => {
+    const { post, records } = setUp(() => new Response(text, { status }))
+    const response = await post(CHAT_URL, CHAT_BODY)
+    expect(response.status).toBe(status)
+    expect(await response.text()).toBe(text)
+    expect(records[0]).toMatchObject({
+      ok: false,
+      error_kind: kind,
+      input_tokens: null,
+      model_answered: null,
+      model_differs: null,
+    })
+  })
 
   test('an unreachable server and an abort are told apart', async () => {
     const down = setUp(() => new TypeError('fetch failed'))
@@ -373,6 +370,24 @@ describe('who asked', () => {
       expect([...request.headers.keys()].join()).not.toContain('x-ccz-')
       expect(request.headers.get('x-conductor-job-id')).toBe('job-1')
     }
+  })
+})
+
+describe('requests signed over their headers and body', () => {
+  const signedUrl = 'https://bedrock.test/model/qwen4/invoke'
+  const body = { messages: [], max_tokens: 4_000 }
+
+  test('keep every header that was signed', async () => {
+    const { post, sent, records } = setUp(() => chatAnswer())
+    await post(signedUrl, body, buildSourceHeaders('compact', undefined))
+    expect(sent[0]!.headers.get('x-ccz-request-source')).toBe('compact')
+    expect(records).toEqual([])
+  })
+
+  test('are not sent when the output cap would have to change', async () => {
+    const { post, sent } = setUp(() => chatAnswer(), 3_000)
+    expect((await post(signedUrl, body)).status).toBe(400)
+    expect(sent).toEqual([])
   })
 })
 
