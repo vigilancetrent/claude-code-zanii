@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 type Result = {
   id: string
   passed: boolean
+  timedOut?: boolean
   seconds: number
   outputTokens: number
 }
@@ -16,7 +17,8 @@ function cellFor(run: Run, id: string): Cell | undefined {
   const results = run.results.filter(result => result.id === id)
   return results.length
     ? {
-        passed: results.filter(result => result.passed).length,
+        passed: results.filter(result => result.passed && !result.timedOut)
+          .length,
         runs: results.length,
         seconds: median(results.map(result => result.seconds)),
       }

@@ -3,7 +3,10 @@ export type EvalTask = {
   prompt: string
   files: Record<string, string>
   check: string
+  runtime?: 'bun' | 'node'
 }
+
+export const PASS_EXIT_CODE = 86
 
 const ASSERT = `import { strict as assert } from 'node:assert'\nimport { existsSync, readFileSync } from 'node:fs'\n`
 
@@ -357,5 +360,6 @@ assert.deepEqual(run('done', '9'), [1, '', 'No such item: 9']); assert.deepEqual
 ]
 
 export function checkSource(task: EvalTask): string {
-  return `${ASSERT}${task.check}\n`
+  const body = task.check.replace(/\s*process\.exit\(0\)\s*$/, '')
+  return `${ASSERT}${body}\nprocess.exit(${PASS_EXIT_CODE})\n`
 }
