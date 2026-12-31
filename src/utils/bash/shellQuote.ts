@@ -4,6 +4,7 @@
  */
 
 import {
+  type ControlOperator,
   type ParseEntry,
   parse as shellQuoteParse,
   quote as shellQuoteQuote,
@@ -12,6 +13,43 @@ import { logError } from '../log.js'
 import { jsonStringify } from '../slowOperations.js'
 
 export type { ParseEntry } from 'shell-quote'
+
+type OperatorSymbol = ControlOperator['op']
+
+const COMBINED_OPERATOR_PARTS: Partial<
+  Record<OperatorSymbol, OperatorSymbol[]>
+> = {
+  '>|': ['>', '|'],
+  '>(': ['>', '('],
+  '&>': ['&', '>'],
+  '&>>': ['&', '>>'],
+  '<<': ['<', '<'],
+  '<<-': ['<', '<'],
+  '<>': ['<', '>'],
+  ';&': [';', '&'],
+  ';;&': [';;', '&'],
+}
+
+function splitCombinedOperators(tokens: ParseEntry[]): ParseEntry[] {
+  return tokens.flatMap((token): ParseEntry[] => {
+    if (typeof token === 'string' || !('op' in token)) return [token]
+    if (token.op === 'glob') return [token]
+    const parts = COMBINED_OPERATOR_PARTS[token.op]
+    return parts ? parts.map(op => ({ op })) : [token]
+  })
+}
+
+function quoteKeepingTildes(args: string[]): string {
+  return args
+    .map(arg => {
+      const quoted = shellQuoteQuote([arg])
+      if (quoted.startsWith("'") || quoted.startsWith('"')) return quoted
+      return quoted.replace(/\\([\s\S])/g, (pair, escaped) =>
+        escaped === '~' ? '~' : pair,
+      )
+    })
+    .join(' ')
+}
 
 export type ShellParseResult =
   | { success: true; tokens: ParseEntry[] }
@@ -32,7 +70,7 @@ export function tryParseShellCommand(
       typeof env === 'function'
         ? shellQuoteParse(cmd, env)
         : shellQuoteParse(cmd, env)
-    return { success: true, tokens }
+    return { success: true, tokens: splitCombinedOperators(tokens) }
   } catch (error) {
     if (error instanceof Error) {
       logError(error)
@@ -81,7 +119,7 @@ export function tryQuoteShellArgs(args: unknown[]): ShellQuoteResult {
       )
     })
 
-    const quoted = shellQuoteQuote(validated)
+    const quoted = quoteKeepingTildes(validated)
     return { success: true, quoted }
   } catch (error) {
     if (error instanceof Error) {
@@ -290,7 +328,7 @@ export function quote(args: ReadonlyArray<unknown>): string {
       return jsonStringify(arg)
     })
 
-    return shellQuoteQuote(stringArgs)
+    return quoteKeepingTildes(stringArgs)
   } catch (error) {
     // SECURITY: Never use JSON.stringify as a fallback for shell quoting.
     // JSON.stringify uses double quotes which don't prevent shell command execution.
