@@ -10,6 +10,8 @@ Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 - ccz writes a JSON Lines events file for Conductor (start, turn, tool, grant, sentinel, final), with tool errors and the summary passed through secret redaction.
 - New `conductor-job` skill, present only when `CCZ_CONDUCTOR_HOME` points to a Conductor checkout, to submit work as a Conductor job and report its verdict.
 - Without these variables nothing changes: same system prompt, same tools, no headers, no files.
+- Security: dependencies with known critical and high vulnerabilities are updated, including `cross-spawn` (command injection on Windows), `shell-quote`, `proxy-addr`, `axios`, `node-forge`, `protobufjs`, `undici`, `ws`, `sharp` and the MCP SDK.
+- `shell-quote` now reads operators such as `>|` and `&>` as one symbol. ccz splits them again, so the shell permission checks work as before, and `~` in a rebuilt command still means the home folder.
 
 ## 2.14.44 - 2026-12-25
 
