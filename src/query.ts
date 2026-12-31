@@ -7,6 +7,8 @@ import type {
 } from '@anthropic-ai/sdk/resources/index.mjs'
 import type { CanUseToolFn } from './hooks/useCanUseTool.js'
 import { FallbackTriggeredError } from './services/api/withRetry.js'
+import { isConductorRun } from './conductor/runState.js'
+import { conductorRecordQueryEnd } from './conductor/session.js'
 import {
   calculateTokenWarningState,
   estimateMaxTurnGrowth,
@@ -341,6 +343,11 @@ export async function* query(
     thrownError = error
     throw error
   } finally {
+    conductorRecordQueryEnd(
+      String(params.querySource),
+      params.toolUseContext.agentId,
+      terminal,
+    )
     const stop =
       !terminal &&
       !didThrow &&
@@ -436,11 +443,11 @@ async function* queryLoop(
     userContext,
     systemContext,
     canUseTool,
-    fallbackModel,
     querySource,
     maxTurns,
     skipCacheWrite,
   } = params
+  const fallbackModel = isConductorRun() ? undefined : params.fallbackModel
   const deps = params.deps ?? productionDeps()
 
   // Mutable cross-iteration state. The loop body destructures this at the top

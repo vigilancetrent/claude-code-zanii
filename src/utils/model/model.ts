@@ -6,6 +6,7 @@
  * during dead code elimination
  */
 import { getMainLoopModelOverride } from '../../bootstrap/state.js'
+import { isConductorRun } from '../../conductor/runState.js'
 import { resolveAntModel, getAntModelOverrideConfig } from './antModels.js'
 import {
   getSubscriptionType,
@@ -254,6 +255,7 @@ export function getRuntimeMainLoopModel(params: {
   exceeds200kTokens?: boolean
 }): ModelName {
   const { permissionMode, mainLoopModel, exceeds200kTokens = false } = params
+  if (isConductorRun()) return mainLoopModel
 
   // settings.planModel: architect/editor split for any provider — the
   // planner model runs while in plan mode, the session model executes.

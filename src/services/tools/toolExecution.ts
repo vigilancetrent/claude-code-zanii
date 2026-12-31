@@ -1063,6 +1063,7 @@ async function checkPermissionsAndCallTool(
   processedInput = resolved.input
   if (permissionDecision.behavior === 'allow') {
     const conductorDenial = conductorCheckToolCall(
+      toolUseID,
       tool.name,
       processedInput as Record<string, unknown>,
       getCwd(),
@@ -1167,7 +1168,15 @@ async function checkPermissionsAndCallTool(
       ...mcpToolDetailsForAnalytics(tool.name, mcpServerType, mcpServerBaseUrl),
     })
     let errorMessage = permissionDecision.message
-    conductorRecordTool(tool.name, false, errorMessage ?? 'denied', 0)
+    conductorRecordTool({
+      callId: toolUseID,
+      agentId: toolUseContext.agentId,
+      name: tool.name,
+      error: errorMessage ?? 'denied',
+      durationMs: 0,
+      input: processedInput,
+      output: errorMessage ?? null,
+    })
     // Only use generic "Execution stopped" message if we don't have a detailed hook message
     if (shouldPreventContinuation && !errorMessage) {
       errorMessage = `Execution stopped by PreToolUse hook${stopReason ? `: ${stopReason}` : ''}`
@@ -1391,7 +1400,6 @@ async function checkPermissionsAndCallTool(
       : await invokeToolCall()
     const durationMs = Date.now() - startTime
     addToToolDuration(durationMs)
-    conductorRecordTool(tool.name, true, null, durationMs)
 
     // Log tool content/output as span event if enabled
     if (result.data && typeof result.data === 'object') {
@@ -1478,6 +1486,15 @@ async function checkPermissionsAndCallTool(
       toolUseID,
     )
     const mappedContent = mappedToolResultBlock.content
+    conductorRecordTool({
+      callId: toolUseID,
+      agentId: toolUseContext.agentId,
+      name: tool.name,
+      error: null,
+      durationMs,
+      input: processedInput,
+      output: mappedContent,
+    })
     const conductorReadWarning = conductorCheckToolResult(
       tool.name,
       processedInput as Record<string, unknown>,
@@ -1781,12 +1798,15 @@ async function checkPermissionsAndCallTool(
   } catch (error) {
     const durationMs = Date.now() - startTime
     addToToolDuration(durationMs)
-    conductorRecordTool(
-      tool?.name ?? 'unknown',
-      false,
-      errorMessage(error),
+    conductorRecordTool({
+      callId: toolUseID,
+      agentId: toolUseContext.agentId,
+      name: tool?.name ?? 'unknown',
+      error: errorMessage(error),
       durationMs,
-    )
+      input: processedInput,
+      output: errorMessage(error),
+    })
 
     endToolExecutionSpan({
       success: false,

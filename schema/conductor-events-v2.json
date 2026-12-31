@@ -1,0 +1,939 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "type": {
+      "type": "string",
+      "const": "conductor"
+    },
+    "event": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "seq": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "type": {
+              "type": "string",
+              "const": "start"
+            },
+            "at": {
+              "type": "number"
+            },
+            "job_id": {
+              "type": "string"
+            },
+            "attempt": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "ccz_version": {
+              "type": "string"
+            },
+            "managed": {
+              "type": "boolean"
+            },
+            "model": {
+              "type": ["string", "null"]
+            },
+            "effort": {
+              "type": ["string", "null"]
+            },
+            "agent_id": {
+              "type": ["string", "null"]
+            },
+            "agent_version": {
+              "type": ["string", "null"]
+            },
+            "agent_did": {
+              "type": ["string", "null"]
+            },
+            "grant_valid": {
+              "type": "boolean"
+            },
+            "grant_problem": {
+              "type": ["string", "null"]
+            },
+            "limits": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "max_total_tokens": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["max_total_tokens"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "v",
+            "seq",
+            "type",
+            "at",
+            "job_id",
+            "attempt",
+            "ccz_version",
+            "managed",
+            "model",
+            "effort",
+            "agent_id",
+            "agent_version",
+            "agent_did",
+            "grant_valid",
+            "grant_problem",
+            "limits"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "seq": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "type": {
+              "type": "string",
+              "const": "prompt_parts"
+            },
+            "at": {
+              "type": "number"
+            },
+            "job_id": {
+              "type": "string"
+            },
+            "attempt": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "parts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["section", "tool", "memory", "message"]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "tokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": ["kind", "name", "tokens"],
+                "additionalProperties": false
+              }
+            },
+            "total_tokens": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "method": {
+              "type": "string",
+              "enum": ["server", "estimated"]
+            }
+          },
+          "required": [
+            "v",
+            "seq",
+            "type",
+            "at",
+            "job_id",
+            "attempt",
+            "parts",
+            "total_tokens",
+            "method"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "seq": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "type": {
+              "type": "string",
+              "const": "request"
+            },
+            "at": {
+              "type": "number"
+            },
+            "job_id": {
+              "type": "string"
+            },
+            "attempt": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "request_id": {
+              "type": "string"
+            },
+            "purpose": {
+              "type": "string",
+              "enum": ["main", "helper", "summary", "safety", "other"]
+            },
+            "agent": {
+              "type": ["string", "null"]
+            },
+            "model_asked": {
+              "type": "string"
+            },
+            "model_answered": {
+              "type": ["string", "null"]
+            },
+            "model_differs": {
+              "type": ["boolean", "null"]
+            },
+            "ok": {
+              "type": "boolean"
+            },
+            "error_kind": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "connection_failed",
+                    "timeout",
+                    "overloaded",
+                    "rate_limited",
+                    "auth",
+                    "model_not_found",
+                    "prompt_too_long",
+                    "cut_off",
+                    "bad_response",
+                    "aborted",
+                    "other"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "input_tokens": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "output_tokens": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cache_read_tokens": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cache_write_tokens": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cost_micros": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cost_status": {
+              "type": "string",
+              "enum": ["known", "unknown"]
+            },
+            "duration_ms": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "v",
+            "seq",
+            "type",
+            "at",
+            "job_id",
+            "attempt",
+            "request_id",
+            "purpose",
+            "agent",
+            "model_asked",
+            "model_answered",
+            "model_differs",
+            "ok",
+            "error_kind",
+            "input_tokens",
+            "output_tokens",
+            "cache_read_tokens",
+            "cache_write_tokens",
+            "cost_micros",
+            "cost_status",
+            "duration_ms"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "seq": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "type": {
+              "type": "string",
+              "const": "turn"
+            },
+            "at": {
+              "type": "number"
+            },
+            "job_id": {
+              "type": "string"
+            },
+            "attempt": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": ["v", "seq", "type", "at", "job_id", "attempt", "index"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "seq": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "type": {
+              "type": "string",
+              "const": "tool"
+            },
+            "at": {
+              "type": "number"
+            },
+            "job_id": {
+              "type": "string"
+            },
+            "attempt": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "call_id": {
+              "type": "string"
+            },
+            "agent": {
+              "type": ["string", "null"]
+            },
+            "name": {
+              "type": "string"
+            },
+            "ok": {
+              "type": "boolean"
+            },
+            "error": {
+              "type": ["string", "null"]
+            },
+            "duration_ms": {
+              "type": "number",
+              "minimum": 0
+            },
+            "input_hash": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "output_hash": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "required": [
+            "v",
+            "seq",
+            "type",
+            "at",
+            "job_id",
+            "attempt",
+            "call_id",
+            "agent",
+            "name",
+            "ok",
+            "error",
+            "duration_ms",
+            "input_hash",
+            "output_hash"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "seq": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "type": {
+              "type": "string",
+              "const": "grant"
+            },
+            "at": {
+              "type": "number"
+            },
+            "job_id": {
+              "type": "string"
+            },
+            "attempt": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "call_id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "target": {
+              "type": "string"
+            },
+            "decision": {
+              "type": "string",
+              "enum": ["allow", "deny", "log"]
+            },
+            "source": {
+              "type": "string",
+              "enum": ["grant", "question"]
+            },
+            "tool": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "v",
+            "seq",
+            "type",
+            "at",
+            "job_id",
+            "attempt",
+            "call_id",
+            "kind",
+            "target",
+            "decision",
+            "source",
+            "tool"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "seq": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "type": {
+              "type": "string",
+              "const": "question"
+            },
+            "at": {
+              "type": "number"
+            },
+            "job_id": {
+              "type": "string"
+            },
+            "attempt": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "question_id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "target": {
+              "type": "string"
+            },
+            "outcome": {
+              "type": "string",
+              "enum": ["allowed", "refused", "no_answer", "bad_answer"]
+            },
+            "waited_ms": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "v",
+            "seq",
+            "type",
+            "at",
+            "job_id",
+            "attempt",
+            "question_id",
+            "kind",
+            "target",
+            "outcome",
+            "waited_ms"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "seq": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "type": {
+              "type": "string",
+              "const": "sentinel"
+            },
+            "at": {
+              "type": "number"
+            },
+            "job_id": {
+              "type": "string"
+            },
+            "attempt": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "pattern": {
+              "type": "string"
+            },
+            "on": {
+              "type": "string",
+              "enum": ["edit", "command", "read"]
+            },
+            "severity": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string",
+              "enum": ["block", "warn", "record"]
+            },
+            "tool": {
+              "type": "string"
+            },
+            "path": {
+              "type": ["string", "null"]
+            }
+          },
+          "required": [
+            "v",
+            "seq",
+            "type",
+            "at",
+            "job_id",
+            "attempt",
+            "pattern",
+            "on",
+            "severity",
+            "action",
+            "tool",
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "seq": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "type": {
+              "type": "string",
+              "const": "sentinel_pattern_error"
+            },
+            "at": {
+              "type": "number"
+            },
+            "job_id": {
+              "type": "string"
+            },
+            "attempt": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "pattern": {
+              "type": "string"
+            },
+            "problem": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "v",
+            "seq",
+            "type",
+            "at",
+            "job_id",
+            "attempt",
+            "pattern",
+            "problem"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "seq": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "type": {
+              "type": "string",
+              "const": "claims"
+            },
+            "at": {
+              "type": "number"
+            },
+            "job_id": {
+              "type": "string"
+            },
+            "attempt": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "claims": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "claim": {
+                    "type": "string"
+                  },
+                  "verdict": {
+                    "type": "string",
+                    "enum": [
+                      "supported",
+                      "contradicted",
+                      "no_evidence",
+                      "out_of_date"
+                    ]
+                  },
+                  "commands": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": ["claim", "verdict", "commands"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["v", "seq", "type", "at", "job_id", "attempt", "claims"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 2
+            },
+            "seq": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "type": {
+              "type": "string",
+              "const": "final"
+            },
+            "at": {
+              "type": "number"
+            },
+            "job_id": {
+              "type": "string"
+            },
+            "attempt": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "status": {
+              "type": "string",
+              "enum": ["done", "needs_you", "failed", "stopped"]
+            },
+            "stop_code": {
+              "type": "string",
+              "enum": [
+                "finished",
+                "needs_person",
+                "stuck",
+                "out_of_budget",
+                "refused",
+                "model_down",
+                "context_full",
+                "interrupted",
+                "internal_error"
+              ]
+            },
+            "stop_detail": {
+              "type": ["string", "null"]
+            },
+            "turns": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "requests": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "input_tokens": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "output_tokens": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cache_read_tokens": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cache_write_tokens": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "tokens_status": {
+              "type": "string",
+              "enum": ["known", "partial", "unknown"]
+            },
+            "cost_micros": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cost_status": {
+              "type": "string",
+              "enum": ["known", "partial", "unknown"]
+            },
+            "limit_overrun_tokens": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "tool_calls": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "tool_errors": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "blocked": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "handover_written": {
+              "type": "boolean"
+            },
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "v",
+            "seq",
+            "type",
+            "at",
+            "job_id",
+            "attempt",
+            "status",
+            "stop_code",
+            "stop_detail",
+            "turns",
+            "requests",
+            "input_tokens",
+            "output_tokens",
+            "cache_read_tokens",
+            "cache_write_tokens",
+            "tokens_status",
+            "cost_micros",
+            "cost_status",
+            "limit_overrun_tokens",
+            "tool_calls",
+            "tool_errors",
+            "blocked",
+            "handover_written",
+            "summary"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": ["type", "event"],
+  "additionalProperties": false,
+  "title": "Conductor events version 2"
+}

@@ -1,156 +1,133 @@
 import { readFileSync } from 'fs'
+import { z } from 'zod/v4'
 
-export const SUPPORTED_JOB_VERSION = 1
+export const SUPPORTED_JOB_VERSION = 2
 
-export type ConductorAgent = {
-  id?: string | null
-  did?: string | null
-  version?: string | null
-  system_prompt?: string | null
-  lessons?: string[] | null
-  tools?: string[] | null
-  model?: string | null
-  effort?: string | null
+const optionalText = z.string().nullish()
+const optionalTextList = z.array(z.string()).nullish()
+const wholeNumber = z.number().int().nonnegative()
+
+const agentSchema = z.object({
+  id: optionalText,
+  did: optionalText,
+  version: optionalText,
+  system_prompt: optionalText,
+  lessons: optionalTextList,
+  tools: optionalTextList,
+  model: optionalText,
+  effort: optionalText,
+})
+
+const grantSchema = z.object({
+  token: optionalText,
+  public_key: optionalText,
+  mode: z.enum(['enforce', 'log']).nullish(),
+  gated: optionalTextList,
+})
+
+const sentinelPatternSchema = z.object({
+  id: z.string(),
+  on: z.enum(['edit', 'command', 'read']),
+  path: optionalText,
+  match: z.string(),
+  severity: optionalText,
+})
+
+const sentinelSchema = z.object({
+  mode: z.enum(['hold', 'watch', 'off']).nullish(),
+  patterns: z.array(sentinelPatternSchema).nullish(),
+})
+
+const limitsSchema = z.object({
+  max_total_tokens: z.number().int().positive().nullish(),
+})
+
+const modelPriceSchema = z.object({
+  input_micros_per_million: wholeNumber,
+  output_micros_per_million: wholeNumber,
+  cache_read_micros_per_million: wholeNumber.nullish(),
+  cache_write_micros_per_million: wholeNumber.nullish(),
+})
+
+const permissionSchema = z.object({
+  dir: z.string().min(1),
+  public_key: z.string().min(1),
+  wait_seconds: z.number().positive(),
+})
+
+const promptSchema = z.object({
+  sections: optionalTextList,
+})
+
+function absentAsNull<T extends z.ZodType>(schema: T) {
+  return schema.nullish().transform(value => value ?? null)
 }
 
-export type ConductorGrantConfig = {
-  token?: string | null
-  public_key?: string | null
-  mode?: 'enforce' | 'log' | null
-  gated?: string[] | null
-}
+const jobSchema = z.object({
+  version: z.literal(SUPPORTED_JOB_VERSION),
+  job_id: z.string().min(1),
+  attempt: z.number().int(),
+  events_path: z.string().min(1),
+  state_dir: absentAsNull(z.string().min(1)),
+  agent: absentAsNull(agentSchema),
+  grant: absentAsNull(grantSchema),
+  sentinel: absentAsNull(sentinelSchema),
+  limits: absentAsNull(limitsSchema),
+  pricing: absentAsNull(z.record(z.string(), modelPriceSchema)),
+  permission: absentAsNull(permissionSchema),
+  handover_in: absentAsNull(z.string().min(1)),
+  handover_out: absentAsNull(z.string().min(1)),
+  prompt: absentAsNull(promptSchema),
+  mcp_servers: absentAsNull(
+    z.record(z.string(), z.record(z.string(), z.unknown())),
+  ),
+})
 
-export type SentinelPatternConfig = {
-  id: string
-  on: 'edit' | 'command' | 'read'
-  path?: string | null
-  match: string
-  severity?: string | null
-}
-
-export type ConductorSentinelConfig = {
-  mode?: 'hold' | 'watch' | 'off' | null
-  patterns?: SentinelPatternConfig[] | null
-}
-
-export type ConductorJob = {
-  version: 1
-  job_id: string
-  attempt: number | null
-  events_path: string
-  agent: ConductorAgent | null
-  grant: ConductorGrantConfig | null
-  sentinel: ConductorSentinelConfig | null
-}
+export type ConductorJob = z.infer<typeof jobSchema>
+export type SentinelPatternConfig = z.infer<typeof sentinelPatternSchema>
+export type ConductorSentinelConfig = z.infer<typeof sentinelSchema>
+export type ConductorModelPrice = z.infer<typeof modelPriceSchema>
+export type ConductorPricing = Record<string, ConductorModelPrice>
 
 export class ConductorJobError extends Error {}
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every(item => typeof item === 'string')
-}
-
-function optionalRecord(
-  source: Record<string, unknown>,
-  field: string,
-): Record<string, unknown> | null {
-  const value = source[field]
-  if (value === undefined || value === null) return null
-  if (!isRecord(value)) {
-    throw new ConductorJobError(`field "${field}" must be an object`)
-  }
-  return value
-}
-
-function requireNonEmptyString(
-  source: Record<string, unknown>,
-  field: string,
-): string {
-  const value = source[field]
-  if (typeof value !== 'string' || value.length === 0) {
-    throw new ConductorJobError(`field "${field}" must be a non-empty string`)
-  }
-  return value
-}
-
-function validateStringLists(
-  section: Record<string, unknown>,
-  sectionName: string,
-  fields: string[],
-): void {
-  for (const field of fields) {
-    const value = section[field]
-    if (value === undefined || value === null) continue
-    if (!isStringArray(value)) {
-      throw new ConductorJobError(
-        `field "${sectionName}.${field}" must be a list of strings`,
-      )
-    }
-  }
-}
-
-function validateSentinelPatterns(sentinel: Record<string, unknown>): void {
-  const patterns = sentinel.patterns
-  if (patterns === undefined || patterns === null) return
-  if (!Array.isArray(patterns)) {
-    throw new ConductorJobError('field "sentinel.patterns" must be a list')
-  }
-  for (const pattern of patterns) {
-    if (
-      !isRecord(pattern) ||
-      typeof pattern.id !== 'string' ||
-      typeof pattern.match !== 'string' ||
-      !['edit', 'command', 'read'].includes(pattern.on as string)
-    ) {
-      throw new ConductorJobError(
-        'each sentinel pattern needs "id", "on" (edit, command or read) and "match"',
-      )
-    }
-  }
-}
-
-export function parseConductorJob(raw: string): ConductorJob {
-  let parsed: unknown
+function parseJson(raw: string): unknown {
   try {
-    parsed = JSON.parse(raw)
+    return JSON.parse(raw)
   } catch {
     throw new ConductorJobError('job file is not valid JSON')
   }
-  if (!isRecord(parsed)) {
-    throw new ConductorJobError('job file must hold a JSON object')
-  }
-  if (parsed.version !== SUPPORTED_JOB_VERSION) {
-    throw new ConductorJobError(
-      `job file version must be ${SUPPORTED_JOB_VERSION}`,
-    )
-  }
-  const jobId = requireNonEmptyString(parsed, 'job_id')
-  const eventsPath = requireNonEmptyString(parsed, 'events_path')
-  const attempt = parsed.attempt
-  if (attempt !== undefined && attempt !== null && !Number.isInteger(attempt)) {
-    throw new ConductorJobError('field "attempt" must be an integer')
-  }
-  const agent = optionalRecord(parsed, 'agent')
-  const grant = optionalRecord(parsed, 'grant')
-  const sentinel = optionalRecord(parsed, 'sentinel')
-  if (agent) validateStringLists(agent, 'agent', ['lessons', 'tools'])
-  if (grant) validateStringLists(grant, 'grant', ['gated'])
-  if (sentinel) validateSentinelPatterns(sentinel)
-  return {
-    version: SUPPORTED_JOB_VERSION,
-    job_id: jobId,
-    attempt: (attempt as number | undefined) ?? null,
-    events_path: eventsPath,
-    agent: agent as ConductorAgent | null,
-    grant: grant as ConductorGrantConfig | null,
-    sentinel: sentinel as ConductorSentinelConfig | null,
-  }
 }
 
-export function readConductorJobFile(path: string | undefined): ConductorJob {
+function describeIssue(error: z.ZodError): string {
+  const issue = error.issues[0]
+  if (!issue) return 'job file is not valid'
+  if (issue.path.length === 0) return 'job file must hold a JSON object'
+  const field = issue.path.map(String).join('.')
+  if (field === 'version') {
+    return `job file version must be ${SUPPORTED_JOB_VERSION}`
+  }
+  return `field "${field}": ${issue.message}`
+}
+
+export function parseConductorJob(
+  raw: string,
+  options: { managed?: boolean } = {},
+): ConductorJob {
+  const parsed = jobSchema.safeParse(parseJson(raw))
+  if (!parsed.success) {
+    throw new ConductorJobError(describeIssue(parsed.error))
+  }
+  if (options.managed && !parsed.data.state_dir) {
+    throw new ConductorJobError('field "state_dir" is required with --managed')
+  }
+  return parsed.data
+}
+
+export function readConductorJobFile(
+  path: string | undefined,
+  options: { managed?: boolean } = {},
+): ConductorJob {
   if (!path) {
     throw new ConductorJobError('CCZ_CONDUCTOR_JOB is not set')
   }
@@ -160,5 +137,5 @@ export function readConductorJobFile(path: string | undefined): ConductorJob {
   } catch {
     throw new ConductorJobError(`cannot read job file ${path}`)
   }
-  return parseConductorJob(raw)
+  return parseConductorJob(raw, options)
 }

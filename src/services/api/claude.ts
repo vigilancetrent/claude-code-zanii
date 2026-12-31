@@ -17,6 +17,7 @@ import type {
   BetaUsage,
   BetaMessageParam as MessageParam,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
+import { isConductorRun } from '../../conductor/runState.js'
 import { withProviderFallback } from '../../utils/model/connections.js'
 import { getGatewayHintHeaders } from './gatewayHints.js'
 import type { TextBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
@@ -1833,6 +1834,7 @@ async function* queryModel(
     // Opt-in (CLAUDE_CODE_REFUSAL_FALLBACK=1) until it has been run against
     // the live API from this client.
     const useRefusalFallback =
+      !isConductorRun() &&
       isEnvTruthy(process.env.CLAUDE_CODE_REFUSAL_FALLBACK) &&
       getAPIProvider() === 'firstParty' &&
       /fable|opus-5|sonnet-5-5/.test(options.model.toLowerCase())

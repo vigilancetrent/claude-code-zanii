@@ -5,6 +5,7 @@ import {
   getSessionId,
   setLastApiCompletionTimestamp,
 } from '../bootstrap/state.js'
+import { conductorSideRequest } from '../conductor/session.js'
 import { STRUCTURED_OUTPUTS_BETA_HEADER } from '../constants/betas.js'
 import type { QuerySource } from '../constants/querySource.js'
 import {
@@ -203,6 +204,10 @@ function messageParamsToOpenAIRoleContent(
  * await sideQuery({ querySource: 'model_validation', model, max_tokens: 1, messages: [{ role: 'user', content: 'Hi' }] })
  */
 export async function sideQuery(opts: SideQueryOptions): Promise<BetaMessage> {
+  return conductorSideRequest(opts.querySource, () => sendSideQuery(opts))
+}
+
+async function sendSideQuery(opts: SideQueryOptions): Promise<BetaMessage> {
   const {
     model,
     system,

@@ -854,7 +854,7 @@ export class QueryEngine {
               this.totalUsage,
               currentMessageUsage,
             )
-            conductorRecordTurn(currentMessageUsage)
+            conductorRecordTurn()
           }
 
           if (includePartialMessages) {

@@ -1,5 +1,9 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
-import { writeConductorFinalFromResult } from '../conductor/session.js'
+import {
+  conductorFinishRun,
+  conductorHasReachedLimit,
+  conductorOnLimitReached,
+} from '../conductor/session.js'
 import { feature } from 'bun:bundle'
 import { zaniiRecordHeadlessStart } from '../utils/zaniiAgent.js'
 import { readFile, stat } from 'fs/promises'
@@ -357,6 +361,7 @@ import { removeTeammateFromTeamFile } from '../utils/swarm/teamHelpers.js'
 import { unassignTeammateTasks } from '../utils/tasks.js'
 import { getRunningTasks } from '../utils/task/framework.js'
 import { isBackgroundTask } from '../tasks/types.js'
+import { killAllRunningAgentTasks } from '../tasks/LocalAgentTask/LocalAgentTask.js'
 import { stopTask } from '../tasks/stopTask.js'
 import { drainSdkEvents } from '../utils/sdkEventQueue.js'
 import { initializeGrowthBook } from '../services/analytics/growthbook.js'
@@ -931,7 +936,7 @@ export async function runHeadless(
     }
   }
 
-  writeConductorFinalFromResult(lastMessage)
+  await conductorFinishRun(lastMessage)
 
   switch (options.outputFormat) {
     case 'json':
@@ -1062,6 +1067,11 @@ function runHeadlessStreaming(
     void gracefulShutdown(0)
   }
   process.on('SIGINT', sigintHandler)
+
+  conductorOnLimitReached(() => {
+    abortController?.abort()
+    killAllRunningAgentTasks(getAppState().tasks, setAppState)
+  })
 
   // Dump run()'s state at SIGTERM so a stuck session's healthsweep can name
   // the do/while(waitingForAgents) poll without reading the transcript.
@@ -2509,7 +2519,10 @@ function runHeadlessStreaming(
             t => isBackgroundTask(t) && t.type !== 'in_process_teammate',
           )
           const hasMainThreadQueued = peek(isMainThread) !== undefined
-          if (hasRunningBg || hasMainThreadQueued) {
+          if (
+            (hasRunningBg || hasMainThreadQueued) &&
+            !conductorHasReachedLimit()
+          ) {
             waitingForAgents = true
             if (!hasMainThreadQueued) {
               runPhase = 'waiting_for_agents'

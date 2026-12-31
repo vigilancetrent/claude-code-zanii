@@ -5,6 +5,7 @@ import {
 } from '../../bootstrap/state.js'
 import { getClaudeAIOAuthTokens, hasAnthropicApiKeyAuth } from '../auth.js'
 import { getGlobalConfig, saveGlobalConfig } from '../config.js'
+import { isConductorRun } from '../../conductor/runState.js'
 import { logForDebugging } from '../debug.js'
 import { recordHarnessEvent } from '../harnessEvents.js'
 import { createSignal } from '../signal.js'
@@ -288,7 +289,7 @@ export async function* withProviderFallback<T>(
   run: () => AsyncGenerator<T, void>,
   wait: (ms: number) => Promise<unknown> = sleep,
 ): AsyncGenerator<T, void> {
-  if (!getFallbackOrder().length) {
+  if (isConductorRun() || !getFallbackOrder().length) {
     yield* run()
     return
   }

@@ -1,5 +1,5 @@
 import type { Message } from '../../types/message.js'
-import { conductorRequestHeaders } from '../../conductor/session.js'
+import { conductorSourceHeaders } from '../../conductor/session.js'
 import { isEnvTruthy } from '../../utils/envUtils.js'
 
 /**
@@ -25,7 +25,10 @@ export function getGatewayHintHeaders(opts: {
   agentId?: string
   messages: Message[]
 }): Record<string, string> {
-  const conductorHeaders = conductorRequestHeaders()
+  const conductorHeaders = conductorSourceHeaders(
+    opts.querySource,
+    opts.agentId,
+  )
   if (!isEnvTruthy(process.env.CLAUDE_CODE_GATEWAY_HINT_HEADERS)) {
     return conductorHeaders
   }
