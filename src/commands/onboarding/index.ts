@@ -8,9 +8,8 @@ import type { Command } from '../../types/command.js'
 // - mcp                    — show MCP server setup instructions
 // - status                 — print current onboarding state
 //
-// `/onboarding` exists in official v2.1.123 (string + telemetry confirmed:
-// `tengu_onboarding_step`, `hasCompletedOnboarding`, `lastOnboardingVersion`).
-// We expose the user-facing entry point so subscribers can re-run any step.
+// `/onboarding` exposes the user-facing entry point so subscribers can re-run
+// any step.
 const onboarding: Command = {
   type: 'local-jsx',
   name: 'onboarding',

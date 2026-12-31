@@ -12,10 +12,9 @@ import type { ThemeSetting } from '../../utils/theme.js';
 /**
  * /onboarding [subcommand]
  *
- * User-facing slash command that re-runs the first-run setup flow. The
- * official v2.1.123 binary advertises `/onboarding` and emits
- * `tengu_onboarding_step` telemetry; this command exposes a clean entry
- * point for re-running individual steps after initial setup.
+ * User-facing slash command that re-runs the first-run setup flow. This
+ * command exposes a clean entry point for re-running individual steps after
+ * initial setup.
  *
  * Subcommands:
  *   (none) | full | reset  — clear `hasCompletedOnboarding` so the next

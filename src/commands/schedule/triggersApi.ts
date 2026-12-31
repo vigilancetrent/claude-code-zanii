@@ -1,7 +1,7 @@
 /**
  * Thin HTTP client for the /v1/code/triggers endpoint.
  *
- * Key spec facts (from binary reverse-engineering of v2.1.123):
+ * Key spec facts:
  *   - list:   GET  /v1/code/triggers
  *   - get:    GET  /v1/code/triggers/{trigger_id}
  *   - create: POST /v1/code/triggers
@@ -50,7 +50,7 @@ type TriggerRunResponse = {
   run_id: string
 }
 
-// Matches claude.exe v2.1.123: the only beta value the
+// The only beta value the
 // triggers endpoint actually accepts on the subscription auth plane is
 // `ccr-triggers-2026-01-30`. The earlier umbrella value
 // `managed-agents-2026-04-01` only appears in documentation strings, never

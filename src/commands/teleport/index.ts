@@ -3,8 +3,7 @@ import type { Command } from '../../types/command.js'
 const teleport: Command = {
   type: 'local-jsx',
   name: 'teleport',
-  // Official v2.1.123 advertises alias `tp` (taken from
-  // claude.exe: `name:"teleport",aliases:["tp"]`). Keeping it for parity.
+  // Alias `tp` kept for parity.
   aliases: ['tp'],
   description: 'Resume a Claude Code session from claude.ai',
   // REPL markdown renderer strips `<...>` as HTML tags — use uppercase.

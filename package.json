@@ -1,16 +1,17 @@
 {
   "name": "claude-code-zanii",
   "version": "2.14.44",
-  "description": "Claude Code Zanii (ccz): an independent fork of Claude Code for the terminal, maintained by Zanii. Not affiliated with Anthropic.",
+  "description": "Claude Code Zanii (ccz): a terminal AI coding assistant owned and maintained by Zanii.",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
-  "author": "claude-code-best <claude-code-best@proton.me>",
+  "author": "Zanii",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/claude-code-best/claude-code.git"
+    "url": "git+https://github.com/vigilancetrent/claude-code-zanii.git"
   },
-  "homepage": "https://github.com/claude-code-best/claude-code#readme",
+  "homepage": "https://github.com/vigilancetrent/claude-code-zanii#readme",
   "bugs": {
-    "url": "https://github.com/claude-code-best/claude-code/issues"
+    "url": "https://github.com/vigilancetrent/claude-code-zanii/issues"
   },
   "keywords": [
     "claude",

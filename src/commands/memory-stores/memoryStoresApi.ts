@@ -1,7 +1,7 @@
 /**
  * Thin HTTP client for the /v1/memory_stores endpoint.
  *
- * Key spec facts (from binary reverse-engineering of v2.1.123):
+ * Key spec facts:
  *   - list stores:    GET    /v1/memory_stores
  *   - create store:   POST   /v1/memory_stores
  *   - get store:      GET    /v1/memory_stores/{id}
@@ -15,7 +15,7 @@
  *   - redact version: POST   /v1/memory_stores/{id}/memory_versions/{vid}/redact
  *
  * CRITICAL INVARIANT: updateMemory uses PATCH (not POST).
- * Binary evidence: "PATCH /v1/memory_stores/{memory_store_id}/memories"
+ * Endpoint: "PATCH /v1/memory_stores/{memory_store_id}/memories"
  *
  * Reuses the same base-URL + auth-header pattern as triggersApi.ts / agentsApi.ts.
  */

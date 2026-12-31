@@ -8,7 +8,7 @@
 [![Bun](https://img.shields.io/badge/runtime-Bun-black?style=flat-square&logo=bun)](https://bun.sh/)
 [![Discord](https://img.shields.io/badge/Discord-Join-5865F2?style=flat-square&logo=discord)](https://discord.gg/uApuzJWGKX)
 
-An independent fork of [Claude Code](https://docs.anthropic.com/en/docs/claude-code), maintained by Zanii and not affiliated with or endorsed by Anthropic — every core loop rebuilt in TypeScript on Bun, with the telemetry and lock-ins removed and a few things added that upstream doesn't have. Compatible with existing `CLAUDE.md` / `.claude` setups out of the box.
+**Claude Code Zanii (CCZ)** is an independent project owned and maintained by Zanii — every core loop built in TypeScript on Bun, with telemetry and lock-ins removed and a few things added that other tools don't have. Not affiliated with or endorsed by Anthropic. Compatible with existing `CLAUDE.md` / `.claude` setups out of the box.
 
 中文文档：[ccb.agent-aura.top](https://ccb.agent-aura.top/) · [社区项目留影](./Friends.md)
 
@@ -25,7 +25,7 @@ Claude Code's agent loop is the best in the business — but it only runs agains
 
 | | **CCZ** | Claude Code | Codex CLI | OpenCode | Aider |
 |---|---|---|---|---|---|
-| Source you can read and change | ✓ readable TypeScript, `bun run dev` (study/research license — rights remain Anthropic's) | ✗ minified | ✓ | ✓ | ✓ |
+| Source you can read and change | ✓ readable TypeScript, `bun run dev` (source-available; © Zanii) | ✗ minified | ✓ | ✓ | ✓ |
 | Runs on local / self-hosted models | ✓ auto-detects context window from `/v1/models`, adapts `reasoning_effort` to what the server accepts, retries without images on text-only models | ✗ Anthropic only | partial (OpenAI-shaped) | ✓ | ✓ |
 | Auto-approve classifier that works on *your* model | ✓ provider-agnostic auto mode, on by default | Anthropic endpoint only | Guardian (OpenAI) | permission rules | ✗ |
 | Nested subagents with depth/concurrency caps, output scanning | ✓ depth 3, cap 20, `librarian` + Explore/Plan built-ins | ✓ | ✓ | depth knob | ✗ |
@@ -181,4 +181,4 @@ Architecture notes and module map: [AGENTS.md](AGENTS.md) · [DeepWiki](https://
 
 ## License
 
-For study and research only. ccz is an independent fork and is not affiliated with or endorsed by Anthropic. Claude Code and all related rights belong to [Anthropic](https://www.anthropic.com/).
+Claude Code Zanii (CCZ) is owned and maintained by Zanii. Original additions and modifications by Zanii are © 2026 Zanii. It is an independent project and is not affiliated with or endorsed by Anthropic.

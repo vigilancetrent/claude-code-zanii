@@ -190,7 +190,7 @@ export function isAsyncHookJSONOutput(
 }
 
 // Compile-time assertion that SDK and Zod types match
-// Disabled: decompilation type mismatch makes these types non-equal
+// Disabled: type mismatch makes these types non-equal
 
 /** Context passed to callback hooks for state access */
 export type HookCallbackContext = {

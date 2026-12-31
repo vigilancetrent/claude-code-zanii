@@ -1,7 +1,7 @@
 /**
  * Thin HTTP client for the /v1/skills endpoint.
  *
- * Key spec facts (from binary reverse-engineering of v2.1.123):
+ * Key spec facts:
  *   - list skills:        GET    /v1/skills?beta=true
  *   - get skill:          GET    /v1/skills/{id}?beta=true
  *   - list versions:      GET    /v1/skills/{id}/versions?beta=true
@@ -10,7 +10,7 @@
  *   - delete skill:       DELETE /v1/skills/{id}?beta=true
  *
  * CRITICAL INVARIANT: Every request MUST include ?beta=true query parameter.
- * Binary evidence: `?beta=true` gate on all /v1/skills paths.
+ * `?beta=true` is required on all /v1/skills paths.
  *
  * Reuses the same base-URL + auth-header pattern as memoryStoresApi.ts.
  */

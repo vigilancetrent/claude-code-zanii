@@ -1,7 +1,7 @@
 /**
  * Thin HTTP client for the /v1/vaults endpoint.
  *
- * Key spec facts (from binary reverse-engineering of v2.1.123):
+ * Key spec facts:
  *   - list vaults:         GET    /v1/vaults
  *   - create vault:        POST   /v1/vaults
  *   - get vault:           GET    /v1/vaults/{id}

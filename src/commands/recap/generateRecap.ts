@@ -1,7 +1,7 @@
 /**
  * generateRecap — On-demand "while you were away" session recap.
  *
- * Implementation mirrors the official v2.1.123 tt8() function:
+ * Implementation:
  *   - Reads getLastCacheSafeParams() (set after each turn) to share prompt cache
  *   - Forks a single-turn query with the recap prompt
  *   - Returns a discriminated union: ok / api-error / no-turn / aborted / failed
@@ -19,7 +19,6 @@ import {
   getAssistantMessageText,
 } from '../../utils/messages.js'
 
-// Matches the official G$9 constant in v2.1.123:
 // "lead with goal + current task, then one next action, ≤40 words, no markdown"
 const RECAP_PROMPT_EN =
   'The user stepped away and is coming back. Recap in under 40 words, 1-2 plain sentences, no markdown. Lead with the overall goal and current task, then the one next action. Skip root-cause narrative, fix internals, secondary to-dos, and em-dash tangents.'

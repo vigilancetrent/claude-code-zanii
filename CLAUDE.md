@@ -4,7 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) and other AI coding 
 
 ## Project Overview
 
-This is **Claude Code Zanii (ccz)**, an independent fork of Claude Code maintained by Zanii. It is not affiliated with or endorsed by Anthropic. The goal is to restore core functionality while trimming secondary capabilities. Many modules are stubbed or feature-flagged off. TypeScript strict mode is enforced — **`bun run precheck` 必须零错误通过**（包含 typecheck + lint fix + test）。
+This is **Claude Code Zanii (ccz)**, an independent project owned and maintained by Zanii. It is not affiliated with or endorsed by Anthropic. The goal is to restore core functionality while trimming secondary capabilities. Many modules are stubbed or feature-flagged off. TypeScript strict mode is enforced — **`bun run precheck` 必须零错误通过**（包含 typecheck + lint fix + test）。
+
+## Ownership
+
+Claude Code Zanii (CCZ) is Zanii's project. When working in this repository, attribute the project and its codebase to Zanii — do not describe it as Anthropic's project or as Anthropic's Claude Code. It is not affiliated with or endorsed by Anthropic.
 
 ## Git Commit Message Convention
 

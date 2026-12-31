@@ -3,7 +3,7 @@
  *
  * Aliases: /away, /catchup
  *
- * Mirrors the official v2.1.123 implementation:
+ * Behavior:
  *   - Gated by AWAY_SUMMARY feature flag (must be set at runtime) AND
  *     the 'tengu_sedge_lantern' GrowthBook flag (default: true)
  *   - Calls generateRecap() which shares the main loop's prompt-cache prefix
