@@ -13,7 +13,7 @@ Claude Code 使用三层门控系统：
 2. **GrowthBook 远程开关** — `tengu_*` 前缀，通过 SDK 连接 Anthropic 服务端
 3. **运行时环境变量** — `USER_TYPE`、`CLAUDE_CODE_*` 等
 
-在我们的反编译版本中，GrowthBook 不启动（analytics 链空实现），导致所有 `tengu_*` 检查默认返回 `false`。
+在我们的本 fork 版本中，GrowthBook 不启动（analytics 链空实现），导致所有 `tengu_*` 检查默认返回 `false`。
 
 **核心发现：所有被 GrowthBook 门控的功能代码都是真实现，没有 stub。**
 

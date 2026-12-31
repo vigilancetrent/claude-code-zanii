@@ -17,7 +17,6 @@
             "group": "介绍",
             "pages": [
               "docs/introduction/what-is-claude-code",
-              "docs/introduction/why-this-whitepaper",
               "docs/introduction/architecture-overview"
             ]
           }
@@ -74,14 +73,12 @@
           "docs/safety/permission-model",
           "docs/safety/sandbox",
           "docs/safety/plan-mode",
-          "docs/safety/auto-mode",
-          "docs/safety/miit-warning-response"
+          "docs/safety/auto-mode"
         ]
       },
       {
         "group": "揭秘：隐藏功能与内部机制",
         "pages": [
-          "docs/internals/three-tier-gating",
           "docs/internals/feature-flags",
           "docs/internals/growthbook-ab-testing",
           "docs/internals/growthbook-adapter",

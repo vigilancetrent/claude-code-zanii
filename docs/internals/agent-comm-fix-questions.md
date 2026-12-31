@@ -26,7 +26,7 @@
 5. `_meta.permissionMode` 是否必须始终覆盖 settings/defaultMode？
 6. abort listener 测试中，是否能通过 mock signal 或计数器稳定证明 10k next 后无 listener 累积？
 7. pending prompt queue 的取消语义是否允许惰性清理，而不是立刻从数组中删除？
-8. REPL hook suppress 的清理范围是否只限目标段，不顺手改其他 decompiled React Compiler 结构？
+8. REPL hook suppress 的清理范围是否只限目标段，不顺手改其他上游 React Compiler 结构？
 9. RCS WebSocket 测试应放在现有哪个 `__tests__` 布局下，是否已有 route/mock 基础设施可复用？
 10. 发布 gate 是否必须包含 `stopReason` 决策与 `sessionUpdate` 发送顺序不回归？
 

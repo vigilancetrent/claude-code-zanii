@@ -235,7 +235,7 @@ type SystemMicrocompactBoundaryMessage = {
 2. **截断重试**：如果 reactive 也失败，`truncateHeadForPTLRetry()` 直接截断最早的消息
 3. 放弃并报错
 
-Reactive Compact 目前在反编译版本中是 stub（`isReactiveOnlyMode() → false`），表明这是 Anthropic 内部的实验性功能。
+Reactive Compact 目前在本 fork 版本中是 stub（`isReactiveOnlyMode() → false`），表明这是 Anthropic 内部的实验性功能。
 
 ## 压缩的 Hook 机制
 
@@ -251,7 +251,7 @@ Hook 结果以 `HookResultMessage` 的形式附加到压缩结果中，确保用
 
 源码路径：`src/services/compact/snipCompact.ts`（stub）
 
-Snip Compact 是另一种实验性压缩策略，在反编译版本中为空壳实现。从 stub 的类型签名推断：
+Snip Compact 是另一种实验性压缩策略，在本 fork 版本中为空壳实现。从 stub 的类型签名推断：
 
 ```typescript
 snipCompactIfNeeded(messages, options?: { force?: boolean }) → {

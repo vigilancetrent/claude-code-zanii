@@ -1,6 +1,6 @@
 # 内存泄漏排查报告
 
-> 基于官方 CHANGELOG 记录的 11 个已修复内存泄漏 + 1 个代码注释中的已知问题，对反编译代码库进行逐文件验证。
+> 基于官方 CHANGELOG 记录的 11 个已修复内存泄漏 + 1 个代码注释中的已知问题，对本代码库进行逐文件验证。
 > 审计日期：2026-04-28
 
 ## TODO
@@ -219,7 +219,7 @@ function createClock(tickIntervalMs: number): Clock {
 
 ### 不确定部分
 
-无法确认 `useAnimationFrame` hook 是否在所有使用时钟的组件中正确传递了 `keepAlive` 参数。反编译代码中调用链可能不完整。
+无法确认 `useAnimationFrame` hook 是否在所有使用时钟的组件中正确传递了 `keepAlive` 参数。上游代码中调用链可能不完整。
 
 ---
 

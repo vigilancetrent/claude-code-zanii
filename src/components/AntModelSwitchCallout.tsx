@@ -1,4 +1,4 @@
-// Stub — ant-only component, not available in decompiled build
+// Stub — ant-only component, not available in this build
 import React from 'react';
 
 export function AntModelSwitchCallout(_props: {

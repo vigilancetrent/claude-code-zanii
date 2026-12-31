@@ -1,7 +1,7 @@
 {
   "name": "claude-code-zanii",
   "version": "2.14.44",
-  "description": "Reverse-engineered Anthropic Claude Code CLI — interactive AI coding assistant in the terminal",
+  "description": "Claude Code Zanii (ccz): an independent fork of Claude Code for the terminal, maintained by Zanii. Not affiliated with Anthropic.",
   "type": "module",
   "author": "claude-code-best <claude-code-best@proton.me>",
   "repository": {

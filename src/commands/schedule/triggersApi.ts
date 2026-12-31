@@ -50,7 +50,7 @@ type TriggerRunResponse = {
   run_id: string
 }
 
-// Reverse-engineered from claude.exe v2.1.123: the only beta value the
+// Matches claude.exe v2.1.123: the only beta value the
 // triggers endpoint actually accepts on the subscription auth plane is
 // `ccr-triggers-2026-01-30`. The earlier umbrella value
 // `managed-agents-2026-04-01` only appears in documentation strings, never

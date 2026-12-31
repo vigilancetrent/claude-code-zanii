@@ -8,7 +8,7 @@
 [![Bun](https://img.shields.io/badge/runtime-Bun-black?style=flat-square&logo=bun)](https://bun.sh/)
 [![Discord](https://img.shields.io/badge/Discord-Join-5865F2?style=flat-square&logo=discord)](https://discord.gg/uApuzJWGKX)
 
-A fully restored, open build of Anthropic's [Claude Code](https://docs.anthropic.com/en/docs/claude-code) CLI — every core loop rebuilt in TypeScript on Bun, with the telemetry and lock-ins removed and a few things added that upstream doesn't have. Compatible with existing `CLAUDE.md` / `.claude` setups out of the box.
+An independent fork of [Claude Code](https://docs.anthropic.com/en/docs/claude-code), maintained by Zanii and not affiliated with or endorsed by Anthropic — every core loop rebuilt in TypeScript on Bun, with the telemetry and lock-ins removed and a few things added that upstream doesn't have. Compatible with existing `CLAUDE.md` / `.claude` setups out of the box.
 
 中文文档：[ccb.agent-aura.top](https://ccb.agent-aura.top/) · [社区项目留影](./Friends.md)
 
@@ -181,4 +181,4 @@ Architecture notes and module map: [AGENTS.md](AGENTS.md) · [DeepWiki](https://
 
 ## License
 
-For study and research only. Claude Code and all related rights belong to [Anthropic](https://www.anthropic.com/).
+For study and research only. ccz is an independent fork and is not affiliated with or endorsed by Anthropic. Claude Code and all related rights belong to [Anthropic](https://www.anthropic.com/).

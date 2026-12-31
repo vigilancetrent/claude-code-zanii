@@ -81,7 +81,7 @@ Schema 定义在 `src/utils/settings/types.ts:550`（`statusLine` Zod object）�
 | `remote.session_id` | Bridge / Remote Control 模式 | 远程会话 |
 | `worktree` | 当前 worktree 元信息 | `name` / `path` / `branch` / `original_cwd` / `original_branch` |
 
-类型签名目前在 `src/types/statusLine.ts` 是 `any` 的 stub（反编译残留），实际字段以上表为准。
+类型签名目前在 `src/types/statusLine.ts` 是 `any` 的 stub（上游残留），实际字段以上表为准。
 
 ## Output 协议：脚本 → 主进程
 
@@ -123,7 +123,7 @@ StatusLine 的重算由**三类事件**驱动，全部经同一个 debounce 队�
 
 读取 `settings.statusLine.refreshInterval`（秒），`setInterval` 每到点走一次 `scheduleUpdate()`。配置为 0 或缺省时不启定时器（零开销）。
 
-> **本仓库历史缺口**：反编译出的 `StatusLine.tsx` 最初没有 Time-driven 触发路径，`refreshInterval` 字段也不在 Zod schema 里。导致脚本里 TTL 倒计时、时钟类动态内容不会秒刷，只有助手回复出现时才重算。已在 2026-05-06 补齐，细节见下方"已知缺口与修复"。
+> **本仓库历史缺口**：上游的 `StatusLine.tsx` 最初没有 Time-driven 触发路径，`refreshInterval` 字段也不在 Zod schema 里。导致脚本里 TTL 倒计时、时钟类动态内容不会秒刷，只有助手回复出现时才重算。已在 2026-05-06 补齐，细节见下方"已知缺口与修复"。
 
 ## Debounce + Abort
 
@@ -229,7 +229,7 @@ Create an AgentTool with subagent_type "statusline-setup" and the prompt "<user-
 
 ## 已知缺口与修复（本仓库）
 
-反编译版的 `StatusLine.tsx` 存在一处功能缺口：
+本 fork 的 `StatusLine.tsx` 存在一处功能缺口：
 
 | 项 | 官方 Claude Code | 本仓库原始 | 本仓库现状 |
 |----|-----------------|-----------|-----------|
@@ -260,7 +260,7 @@ useEffect(() => {
 - `refreshIntervalMs <= 0` 时不启定时器，对未启用该字段的用户零开销
 - 依赖数组含 `refreshIntervalMs`，settings 热重载会自动清理旧 interval 重建新的
 
-**静默失效特征**：修复前 settings.json 写 `refreshInterval: 1` 无任何报错——JSON 解析通过，Zod schema 默认 strip 多余字段，官方文档又说支持这个字段，用户很容易以为生效了而没意识到 TTL/时钟类输出根本没秒刷。这是反编译版本的典型"文档与实现不一致"。
+**静默失效特征**：修复前 settings.json 写 `refreshInterval: 1` 无任何报错——JSON 解析通过，Zod schema 默认 strip 多余字段，官方文档又说支持这个字段，用户很容易以为生效了而没意识到 TTL/时钟类输出根本没秒刷。这是本 fork 版本的典型"文档与实现不一致"。
 
 ## 相关源码
 

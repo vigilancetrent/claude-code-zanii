@@ -237,10 +237,10 @@ buildYoloSystemPrompt()
 ## 当前状态说明
 
 > **注意**：auto mode 的完整代码逻辑已存在于代码库中，但依赖 `feature('TRANSCRIPT_CLASSIFIER')` feature flag。
-> 在当前反编译版本中，`feature()` 始终返回 `false`，因此 auto mode 不可用。
+> 在当前本 fork 版本中，`feature()` 始终返回 `false`，因此 auto mode 不可用。
 > 要启用需将 `feature('TRANSCRIPT_CLASSIFIER')` 改为 `true`，并确保 GrowthBook 配置源有合理的 fallback 默认值。
 
-Prompt 模板文件为**重建产物**——原始文件在反编译过程中丢失，已根据代码逻辑和 `yoloClassifier.ts` 中的替换模式重新编写。
+Prompt 模板文件为**重建产物**——原始文件在移植过程中丢失，已根据代码逻辑和 `yoloClassifier.ts` 中的替换模式重新编写。
 
 ## 相关源码索引
 

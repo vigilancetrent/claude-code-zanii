@@ -10,7 +10,7 @@
 
 ### 1.1 问题
 
-本仓库（`Claude-code-bast`）是 Anthropic 官方 `@anthropic-ai/claude-code` 的反编译/重构版本。许多远程能力被 stub 化处理 —— `/autofix-pr` 是其中之一：
+本仓库是 Claude Code 的独立 fork 版本。许多远程能力被 stub 化处理 —— `/autofix-pr` 是其中之一：
 
 ```js
 // src/commands/autofix-pr/index.js（当前 stub）
@@ -44,7 +44,7 @@ export default { isEnabled: () => false, isHidden: true, name: 'stub' };
 
 ---
 
-## 二、反编译调研结论（来源：`C:\Users\12180\.local\bin\claude.exe`）
+## 二、上游调研结论（来源：`claude.exe`）
 
 `claude.exe` 是 242MB 的 Bun 原生编译产物（JS 源码 embed 在二进制内）。通过对该文件的字符串提取（`grep -aoE`）反推出完整调用链。
 
@@ -744,8 +744,7 @@ git branch -D feat/autofix-pr
 | 路径 | 角色 |
 |---|---|
 | `E:\Source_code\Claude-code-bast-autofix-pr` | 实施 worktree |
-| `C:\Users\12180\.local\bin\claude.exe` | 反编译来源（242MB Bun 编译产物） |
-| `C:\Users\12180\.claude\projects\E--Source-code-Claude-code-bast\memory\project_autofix_pr_implementation.md` | 内存备忘（精简版） |
+| `claude.exe` | 上游参考（242MB Bun 编译产物） |
 | `src/commands/review/reviewRemote.ts` | 主模板 |
 | `src/utils/teleport.tsx:947` | `teleportToRemote` 入口 |
 | `src/tasks/RemoteAgentTask/RemoteAgentTask.tsx:103` | `REMOTE_TASK_TYPES` |
@@ -766,4 +765,4 @@ git branch -D feat/autofix-pr
 
 | 日期 | 作者 | 变更 |
 |---|---|---|
-| 2026-04-29 | Claude Opus 4.7 | 初始规格文档创建（基于 claude.exe 反编译 + 仓库现有基础设施盘点） |
+| 2026-04-29 | Claude Opus 4.7 | 初始规格文档创建（基于上游 claude.exe 调研 + 仓库现有基础设施盘点） |

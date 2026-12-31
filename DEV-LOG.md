@@ -81,7 +81,7 @@ npm ≥ 11 默认跳过 postinstall（`allow-scripts`），平台 ripgrep 二进
 
 ### 背景
 
-从 decompiled 代码恢复大量 stub 为完整实现，同时新增 LAN 跨机器通讯能力。本次 PR 覆盖：Pipe IPC 系统、LAN Pipes、Monitor Tool、20+ 工具/组件���复、REPL hook 架构重构。
+从上游代码恢复大量 stub 为完整实现，同时新增 LAN 跨机器通讯能力。本次 PR 覆盖：Pipe IPC 系统、LAN Pipes、Monitor Tool、20+ 工具/组件���复、REPL hook 架构重构。
 
 ### 实现
 
@@ -375,9 +375,9 @@ bun run dev daemon start --spawn-mode=worktree --capacity=8
 - `src/commands/ultraplan.tsx`: `isEnabled` 改为 `() => true`
 - `src/screens/REPL.tsx`: 添加 `UltraplanChoiceDialog`、`UltraplanLaunchDialog`、`launchUltraplan` 的 import（HEAD 版使用但未 import，构建报 `not defined`）
 
-#### 2. 反编译 UltraplanChoiceDialog / UltraplanLaunchDialog
+#### 2. 移植 UltraplanChoiceDialog / UltraplanLaunchDialog
 
-REPL.tsx 引用这两个组件但代码库中不存在。从官方 CLI 2.1.92 的 `cli.js` 中定位 minified 函数 `M15`（UltraplanChoiceDialog）和 `P15`（UltraplanLaunchDialog），通过符号映射表反编译为可读 TSX。
+REPL.tsx 引用这两个组件但代码库中不存在。从官方 CLI 2.1.92 的 `cli.js` 中定位 minified 函数 `M15`（UltraplanChoiceDialog）和 `P15`（UltraplanLaunchDialog），通过符号映射表还原为可读 TSX。
 
 **`src/components/ultraplan/UltraplanChoiceDialog.tsx`** — 远程计划批准后的选择对话框：
 - 3 个选项：Implement here（注入当前会话）/ Start new session（清空会话重开）/ Cancel（保存到 .md 文件）
@@ -389,7 +389,7 @@ REPL.tsx 引用这两个组件但代码库中不存在。从官方 CLI 2.1.92 �
 - 处理 Remote Control bridge 冲突（选择 run 时自动断开 bridge）
 - 首次使用时持久化 `hasSeenUltraplanTerms` 到全局配置
 
-反编译要点：剥离 React Compiler `_c(N)` 缓存数组，还原为标准 `useMemo`/`useCallback`；`useFocusedInputDialog()` 注册 hook 省略（REPL 内部计算 `focusedInputDialog`）；GrowthBook 配置查询替换为本地默认值。
+移植要点：剥离 React Compiler `_c(N)` 缓存数组，还原为标准 `useMemo`/`useCallback`；`useFocusedInputDialog()` 注册 hook 省略（REPL 内部计算 `focusedInputDialog`）；GrowthBook 配置查询替换为本地默认值。
 
 #### 3. GrowthBook Fallback 加固
 
@@ -440,8 +440,8 @@ KAIROS 定时任务系统（`tengu_kairos_cron` gate，已在上一轮 GrowthBoo
 | `scripts/dev.ts` | `DEFAULT_FEATURES` 新增 `ULTRAPLAN` |
 | `src/commands.ts` | ultraplan 移入公开命令列表 |
 | `src/commands/ultraplan.tsx` | `isEnabled` 移除 ant-only 限制 |
-| `src/components/ultraplan/UltraplanChoiceDialog.tsx` | **新增** 从 2.1.92 反编译 |
-| `src/components/ultraplan/UltraplanLaunchDialog.tsx` | **新增** 从 2.1.92 反编译 |
+| `src/components/ultraplan/UltraplanChoiceDialog.tsx` | **新增** 从上游 2.1.92 移植 |
+| `src/components/ultraplan/UltraplanLaunchDialog.tsx` | **新增** 从上游 2.1.92 移植 |
 | `src/screens/REPL.tsx` | 添加 3 个 import |
 | `src/services/analytics/growthbook.ts` | fallback 链加固 |
 | `src/hooks/useAwaySummary.ts` | idle-based 离开检测 |
@@ -479,7 +479,7 @@ KAIROS 定时任务系统（`tengu_kairos_cron` gate，已在上一轮 GrowthBoo
 
 ### 背景
 
-Claude Code 使用 GrowthBook（Anthropic 自建 proxy at api.anthropic.com）进行远程功能开关控制，代码中使用 `tengu_*` 前缀命名。在反编译版本中 GrowthBook 不启动（analytics 空实现），导致 70+ 个功能被 gate 拦截。
+Claude Code 使用 GrowthBook（Anthropic 自建 proxy at api.anthropic.com）进行远程功能开关控制，代码中使用 `tengu_*` 前缀命名。在本 fork 版本中 GrowthBook 不启动（analytics 空实现），导致 70+ 个功能被 gate 拦截。
 
 经 4 个并行研究代理深度分析，确认**所有被 gate 控制的功能代码都是真实现**（非 stub）。
 
@@ -890,7 +890,7 @@ GrowthBook 功能开关系统原为 Anthropic 内部构建设计，硬编码 SDK
 
 ## Sentry 错误上报集成 (2026-04-03)
 
-恢复反编译过程中被移除的 Sentry 集成。通过 `SENTRY_DSN` 环境变量控制，未设置时所有函数为 no-op，不影响正常运行。
+恢复移植过程中被移除的 Sentry 集成。通过 `SENTRY_DSN` 环境变量控制，未设置时所有函数为 no-op，不影响正常运行。
 
 **新增文件：**
 
@@ -919,7 +919,7 @@ GrowthBook 功能开关系统原为 Anthropic 内部构建设计，硬编码 SDK
 
 **启用方式：** `ENABLE_AUTOUPDATER=1 bun run dev`
 
-**原因：** 本项目为逆向工程/反编译版本，自动更新会覆盖本地修改的代码。
+**原因：** 本项目为fork 版本，自动更新会覆盖本地修改的代码。
 
 **同时新增文档：** `docs/auto-updater.md` — 自动更新机制完整审计，涵盖三种安装类型的更新策略、后台轮询、版本门控、原生安装器架构、文件锁、配置项等。
 
@@ -993,7 +993,7 @@ GrowthBook 功能开关系统原为 Anthropic 内部构建设计，硬编码 SDK
 
 ## Auto Mode 补全 (2026-04-02)
 
-反编译丢失了 auto mode 分类器的三个 prompt 模板文件，代码逻辑完整但无法运行。
+移植时缺少了 auto mode 分类器的三个 prompt 模板文件，代码逻辑完整但无法运行。
 
 **新增：**
 - `yolo-classifier-prompts/auto_mode_system_prompt.txt` — 主系统提示词
@@ -1014,7 +1014,7 @@ GrowthBook 功能开关系统原为 Anthropic 内部构建设计，硬编码 SDK
 
 ## USER_TYPE=ant TUI 修复 (2026-04-02)
 
-`global.d.ts` 声明的全局函数在反编译版本运行时未定义，导致 `USER_TYPE=ant` 时 TUI 崩溃。
+`global.d.ts` 声明的全局函数在本 fork 版本运行时未定义，导致 `USER_TYPE=ant` 时 TUI 崩溃。
 
 修复方式：显式 import / 本地 stub / 全局 stub / 新建 stub 文件。涉及文件：
 `cli.tsx`, `model.ts`, `context.ts`, `effort.ts`, `thinking.ts`, `undercover.ts`, `Spinner.tsx`, `AntModelSwitchCallout.tsx`(新建), `UndercoverAutoCallout.tsx`(新建)

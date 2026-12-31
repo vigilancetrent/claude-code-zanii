@@ -86,7 +86,7 @@ export function getComputerUseHostAdapter(): ComputerUseHostAdapter {
       const cu = requireComputerUseSwift()
       const tcc = (cu as any).tcc
       // Native Swift .node module provides tcc.checkAccessibility/checkScreenRecording.
-      // When absent (decompiled/reverse-engineered build), fall back to JXA probes.
+      // When absent (this build), fall back to JXA probes.
       if (tcc) {
         const accessibility = tcc.checkAccessibility()
         const screenRecording = tcc.checkScreenRecording()

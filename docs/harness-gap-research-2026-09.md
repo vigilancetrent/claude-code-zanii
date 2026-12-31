@@ -10,7 +10,7 @@
 
 | | CCZ v2.11.0 | Claude Code v2.1.274 |
 |---|---|---|
-| Upstream base | decompiled ≈ v2.1.12x (memory-leak audit references 2.1.101–2.1.121) | — |
+| Upstream base | forked from ≈ v2.1.12x (memory-leak audit references 2.1.101–2.1.121) | — |
 | Release gap | ~150 upstream releases behind | — |
 | Newest model IDs in `src/utils/model/` | `claude-opus-4-7`, `claude-sonnet-4-6`, `claude-haiku-4-5` | Opus 5 (default, 1M ctx), Sonnet 5, Fable 5.1, Haiku 4.5 |
 | `@anthropic-ai/sdk` | ^0.81.0 | current |

@@ -21,7 +21,7 @@ const SleepTool = feature('PROACTIVE') || feature('KAIROS')
 
 在 Anthropic 的内部构建中，`feature()` 在打包时被求值——返回 `true` 的代码会被保留，返回 `false` 的代码会被 **Dead Code Elimination (DCE)** 彻底移除。
 
-在我们的反编译版本中，`feature` 从 `bun:bundle` 导入（声明在 `src/types/internal-modules.d.ts`），在运行时始终返回 `false`：
+在我们的本 fork 版本中，`feature` 从 `bun:bundle` 导入（声明在 `src/types/internal-modules.d.ts`），在运行时始终返回 `false`：
 
 ```typescript
 // src/types/internal-modules.d.ts
@@ -106,7 +106,7 @@ export const AFK_MODE_BETA_HEADER = feature('TRANSCRIPT_CLASSIFIER')
 ```
 
 <Note>
-由于 `feature()` 在构建时求值，被 DCE 移除的代码不会增加最终打包体积。但在反编译版本中，这些代码全部保留——这正是我们能够进行完整分析的原因。
+由于 `feature()` 在构建时求值，被 DCE 移除的代码不会增加最终打包体积。但在本 fork 版本中，这些代码全部保留——这正是我们能够进行完整分析的原因。
 </Note>
 
 ## 有趣的发现

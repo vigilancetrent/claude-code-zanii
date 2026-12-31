@@ -844,7 +844,7 @@ EOF
 Run: `bun run precheck`
 Expected: typecheck + lint fix + test 全绿，零错误
 
-如有失败：按错误信息修，**不要**用 `as any` 或 `// biome-ignore` 绕过（除非确实是反编译代码遗留问题）。
+如有失败：按错误信息修，**不要**用 `as any` 或 `// biome-ignore` 绕过（除非确实是上游代码遗留问题）。
 
 - [ ] **Step 6.2: 手动验收**
 

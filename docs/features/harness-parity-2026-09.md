@@ -1,6 +1,6 @@
 # v2.12.0 — Harness parity with Claude Code 2.1.274 (+ what the others do better)
 
-CCZ was decompiled from Claude Code ≈2.1.12x. This release closes the gap to upstream **2.1.274** (September 2026) on everything that doesn't require Anthropic's cloud, and adds the mechanisms other harnesses (Hermes, Amp, OpenCode, Aider, Codex) are known for. Research and rationale: [`docs/harness-gap-research-2026-09.md`](../harness-gap-research-2026-09.md). Plan and per-phase log: [`tasks/todo.md`](../../tasks/todo.md).
+CCZ was forked from Claude Code ≈2.1.12x. This release closes the gap to upstream **2.1.274** (September 2026) on everything that doesn't require Anthropic's cloud, and adds the mechanisms other harnesses (Hermes, Amp, OpenCode, Aider, Codex) are known for. Research and rationale: [`docs/harness-gap-research-2026-09.md`](../harness-gap-research-2026-09.md). Plan and per-phase log: [`tasks/todo.md`](../../tasks/todo.md).
 
 Everything below works on every provider CCZ supports (Anthropic, Bedrock, Vertex, Foundry, OpenAI-compatible, Gemini, Grok) unless noted.
 
