@@ -1,4 +1,5 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
+import { writeConductorFinalFromResult } from '../conductor/session.js'
 import { feature } from 'bun:bundle'
 import { zaniiRecordHeadlessStart } from '../utils/zaniiAgent.js'
 import { readFile, stat } from 'fs/promises'
@@ -929,6 +930,8 @@ export async function runHeadless(
       lastMessage = message
     }
   }
+
+  writeConductorFinalFromResult(lastMessage)
 
   switch (options.outputFormat) {
     case 'json':

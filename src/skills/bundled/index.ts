@@ -20,6 +20,7 @@ import { registerDreamSkill } from './dream.js'
 import { registerUpdateConfigSkill } from './updateConfig.js'
 import { registerVerifySkill } from './verify.js'
 import { registerZaniiConnectSkill } from './zaniiConnect.js'
+import { registerConductorJobSkill } from './conductorJob.js'
 import { registerPromptAuditSkill } from './promptAudit.js'
 import { registerDeepResearchSkill } from './deepResearch.js'
 import { registerHarnessImproveSkill } from './harnessImprove.js'
@@ -52,6 +53,7 @@ function initBundledSkillsUnsafe(): void {
   registerKeybindingsSkill()
   registerVerifySkill()
   registerZaniiConnectSkill()
+  registerConductorJobSkill()
   registerDebugSkill()
   registerLoremIpsumSkill()
   registerSkillifySkill()

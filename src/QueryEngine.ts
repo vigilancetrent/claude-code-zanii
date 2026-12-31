@@ -1,4 +1,5 @@
 import { getIsNonInteractiveSession } from './bootstrap/state.js'
+import { conductorRecordTurn } from './conductor/session.js'
 import { getUnattendedRulesSection } from './utils/permissions/unattendedRules.js'
 import { feature } from 'bun:bundle'
 import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/messages.mjs'
@@ -853,6 +854,7 @@ export class QueryEngine {
               this.totalUsage,
               currentMessageUsage,
             )
+            conductorRecordTurn(currentMessageUsage)
           }
 
           if (includePartialMessages) {

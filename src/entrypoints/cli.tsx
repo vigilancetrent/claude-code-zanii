@@ -372,6 +372,11 @@ async function main(): Promise<void> {
     process.env.CLAUDE_CODE_SIMPLE = '1';
   }
 
+  if (process.env.CCZ_CONDUCTOR) {
+    const { initConductorFromEnv } = await import('../conductor/session.js');
+    await initConductorFromEnv(MACRO.VERSION);
+  }
+
   // No special flags detected, load and run the full CLI
   const { startCapturingEarlyInput } = await import('../utils/earlyInput.js');
   startCapturingEarlyInput();

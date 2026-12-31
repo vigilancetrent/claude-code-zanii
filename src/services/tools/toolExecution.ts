@@ -1,4 +1,10 @@
 import { claimFile } from '../../utils/fileClaims.js'
+import {
+  conductorCheckToolCall,
+  conductorCheckToolResult,
+  conductorRecordTool,
+} from '../../conductor/session.js'
+import { getCwd } from '../../utils/cwd.js'
 import { recordHarnessEvent } from '../../utils/harnessEvents.js'
 import { expandPath } from '../../utils/path.js'
 import { feature } from 'bun:bundle'
@@ -1053,8 +1059,22 @@ async function checkPermissionsAndCallTool(
     assistantMessage,
     toolUseID,
   )
-  const permissionDecision = resolved.decision
+  let permissionDecision = resolved.decision
   processedInput = resolved.input
+  if (permissionDecision.behavior === 'allow') {
+    const conductorDenial = conductorCheckToolCall(
+      tool.name,
+      processedInput as Record<string, unknown>,
+      getCwd(),
+    )
+    if (conductorDenial) {
+      permissionDecision = {
+        behavior: 'deny',
+        message: conductorDenial,
+        decisionReason: { type: 'other', reason: conductorDenial },
+      }
+    }
+  }
   const permissionDurationMs = Date.now() - permissionStart
   // In auto mode, canUseTool awaits the classifier (side_query) — if that's
   // slow the collapsed view shows "Running…" with no (Ns) tick since
@@ -1147,6 +1167,7 @@ async function checkPermissionsAndCallTool(
       ...mcpToolDetailsForAnalytics(tool.name, mcpServerType, mcpServerBaseUrl),
     })
     let errorMessage = permissionDecision.message
+    conductorRecordTool(tool.name, false, errorMessage ?? 'denied', 0)
     // Only use generic "Execution stopped" message if we don't have a detailed hook message
     if (shouldPreventContinuation && !errorMessage) {
       errorMessage = `Execution stopped by PreToolUse hook${stopReason ? `: ${stopReason}` : ''}`
@@ -1370,6 +1391,7 @@ async function checkPermissionsAndCallTool(
       : await invokeToolCall()
     const durationMs = Date.now() - startTime
     addToToolDuration(durationMs)
+    conductorRecordTool(tool.name, true, null, durationMs)
 
     // Log tool content/output as span event if enabled
     if (result.data && typeof result.data === 'object') {
@@ -1456,6 +1478,11 @@ async function checkPermissionsAndCallTool(
       toolUseID,
     )
     const mappedContent = mappedToolResultBlock.content
+    const conductorReadWarning = conductorCheckToolResult(
+      tool.name,
+      processedInput as Record<string, unknown>,
+      mappedContent,
+    )
     const toolResultSizeBytes = !mappedContent
       ? 0
       : typeof mappedContent === 'string'
@@ -1578,6 +1605,9 @@ async function checkPermissionsAndCallTool(
 
       // Build content blocks - tool result first, then optional feedback
       const contentBlocks: ContentBlockParam[] = [toolResultBlock]
+      if (conductorReadWarning) {
+        contentBlocks.push({ type: 'text', text: conductorReadWarning })
+      }
       // Add accept feedback if user provided feedback when approving
       // (acceptFeedback only exists on PermissionAllowDecision, which is guaranteed here)
       if (
@@ -1751,6 +1781,12 @@ async function checkPermissionsAndCallTool(
   } catch (error) {
     const durationMs = Date.now() - startTime
     addToToolDuration(durationMs)
+    conductorRecordTool(
+      tool?.name ?? 'unknown',
+      false,
+      errorMessage(error),
+      durationMs,
+    )
 
     endToolExecutionSpan({
       success: false,

@@ -2,6 +2,15 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## Unreleased
+
+- Zanii Conductor link. With `CCZ_CONDUCTOR=1` and `CCZ_CONDUCTOR_JOB` set, ccz reads the job file once at startup, runs as the Conductor agent (its system prompt, lessons, tools, model and effort), and tags every model request with `x-conductor-agent-id`, `x-conductor-agent-version` and `x-conductor-job-id`. A missing or invalid job file stops ccz with exit code 78.
+- Conductor grants are checked before every tool call, sub-agents included and also under `--dangerously-skip-permissions`. Grant tokens are v3, signed with ML-DSA-87 and verified with `@noble/post-quantum` 0.8.2. Any verification problem counts as no grant.
+- Conductor Sentinel patterns run live on edits, commands and read results. In hold mode a critical edit or command is blocked and a matching read result carries a warning.
+- ccz writes a JSON Lines events file for Conductor (start, turn, tool, grant, sentinel, final), with tool errors and the summary passed through secret redaction.
+- New `conductor-job` skill, present only when `CCZ_CONDUCTOR_HOME` points to a Conductor checkout, to submit work as a Conductor job and report its verdict.
+- Without these variables nothing changes: same system prompt, same tools, no headers, no files.
+
 ## 2.14.44 - 2026-12-25
 
 - The verification code tool reads Gmail messages in the format the Zanii Connect vault really returns: results inside a `result` envelope, sender and date from the message headers, and base64 plain and HTML bodies. Before, it found no email at all.

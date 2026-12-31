@@ -173,6 +173,7 @@ import { hasEmbeddedSearchTools } from './utils/embeddedTools.js'
 import { isEnvTruthy } from './utils/envUtils.js'
 import { isPowerShellToolEnabled } from './utils/shell/shellToolUtils.js'
 import { isAgentSwarmsEnabled } from './utils/agentSwarmsEnabled.js'
+import { restrictToConductorTools } from './conductor/session.js'
 import { isWorktreeModeEnabled } from './utils/worktreeModeEnabled.js'
 import {
   REPL_TOOL_NAME,
@@ -344,7 +345,9 @@ export const getTools = (permissionContext: ToolPermissionContext): Tools => {
     ) {
       simpleTools.push(AgentTool, TaskStopTool, getSendMessageTool())
     }
-    return filterToolsByDenyRules(simpleTools, permissionContext)
+    return restrictToConductorTools(
+      filterToolsByDenyRules(simpleTools, permissionContext),
+    )
   }
 
   // Get all base tools and filter out special tools that get added conditionally
@@ -373,7 +376,7 @@ export const getTools = (permissionContext: ToolPermissionContext): Tools => {
   }
 
   const isEnabled = allowedTools.map(_ => _.isEnabled())
-  return allowedTools.filter((_, i) => isEnabled[i])
+  return restrictToConductorTools(allowedTools.filter((_, i) => isEnabled[i]))
 }
 
 /**
@@ -410,7 +413,9 @@ export function assembleToolPool(
   ]
 
   // Filter out MCP tools that are in the deny list
-  const allowedMcpTools = filterToolsByDenyRules(mcpTools, permissionContext)
+  const allowedMcpTools = restrictToConductorTools(
+    filterToolsByDenyRules(mcpTools, permissionContext),
+  )
 
   // Sort each partition for prompt-cache stability, keeping built-ins as a
   // contiguous prefix. The server's claude_code_system_cache_policy places a
@@ -446,5 +451,5 @@ export function getMergedTools(
   mcpTools: Tools,
 ): Tools {
   const builtInTools = getTools(permissionContext)
-  return [...builtInTools, ...mcpTools]
+  return [...builtInTools, ...restrictToConductorTools([...mcpTools])]
 }
