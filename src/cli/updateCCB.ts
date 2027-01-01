@@ -1,22 +1,16 @@
-/**
- * `ccb update` — Check and install the latest version of claude-code-best.
- *
- * Detection strategy:
- *  1. If `bun` is available and the current installation was done via bun → use `bun update -g`
- *  2. Otherwise → use `npm install -g`
- */
 import chalk from 'chalk'
 import { execSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { NPM_PACKAGE_NAME } from '../constants/product.js'
 import { logForDebugging } from '../utils/debug.js'
 import { distRoot } from '../utils/distRoot.js'
 import { execFileNoThrowWithCwd } from '../utils/execFileNoThrow.js'
 import { gracefulShutdown } from '../utils/gracefulShutdown.js'
 import { writeToStdout } from '../utils/process.js'
 
-const PACKAGE_NAME = 'claude-code-best'
+const PACKAGE_NAME = NPM_PACKAGE_NAME
 
 function getCurrentVersion(): string {
   // Read version from the nearest package.json (walks up from dist root)
@@ -114,7 +108,7 @@ export async function updateCCB(): Promise<void> {
 
   // Already up to date?
   if (latestVersion === currentVersion || gte(currentVersion, latestVersion)) {
-    writeToStdout(chalk.green(`ccb is up to date (${currentVersion})`) + '\n')
+    writeToStdout(chalk.green(`ccz is up to date (${currentVersion})`) + '\n')
     await gracefulShutdown(0)
     return
   }

@@ -1,3 +1,4 @@
+export const NPM_PACKAGE_NAME = 'claude-code-zanii'
 export const PRODUCT_URL = 'https://github.com/claude-code-best/claude-code'
 
 // Claude Code Remote session URLs
