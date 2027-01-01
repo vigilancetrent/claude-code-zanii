@@ -52,6 +52,7 @@ import {
   initializeFromSnapshot,
 } from './agentMemorySnapshot.js'
 import { getBuiltInAgents } from './builtInAgents.js'
+import { type ExternalRunner, parseExternalRunner } from './externalRunner.js'
 
 // Type for MCP server specification in agent definitions
 // Can be either a reference to an existing server by name, or an inline definition as { [name]: config }
@@ -96,6 +97,11 @@ const AgentJsonSchema = lazySchema(() =>
       ? z.enum(['worktree', 'remote'])
       : z.enum(['worktree'])
     ).optional(),
+    runner: z.unknown().optional(),
+    command: z.unknown().optional(),
+    args: z.unknown().optional(),
+    timeoutMs: z.unknown().optional(),
+    maxOutputChars: z.unknown().optional(),
   }),
 )
 
@@ -126,6 +132,7 @@ export type BaseAgentDefinition = {
   memory?: AgentMemoryScope // Persistent memory scope
   isolation?: 'worktree' | 'remote' // Run in an isolated git worktree, or remotely in CCR (ant-only)
   pendingSnapshotUpdate?: { snapshotTimestamp: string }
+  externalRunner?: ExternalRunner
   /** Omit CLAUDE.md hierarchy from the agent's userContext. Read-only agents
    * (Explore, Plan) don't need commit/PR/lint guidelines — the main agent has
    * full CLAUDE.md and interprets their output. Saves ~5-15 Gtok/week across
@@ -325,7 +332,9 @@ export const getAgentDefinitionsWithOverrides = memoize(
             if (!frontmatter['name']) {
               return null
             }
-            const errorMsg = getParseError(frontmatter)
+            const errorMsg =
+              parseExternalRunner(frontmatter, source).error ??
+              getParseError(frontmatter)
             failedFiles.push({ path: filePath, error: errorMsg })
             logForDebugging(
               `Failed to parse agent from ${filePath}: ${errorMsg}`,
@@ -475,6 +484,9 @@ export function parseAgentFromJson(
 
     const systemPrompt = parsed.prompt
 
+    const externalRunner = parseExternalRunner(parsed, source)
+    if (externalRunner.error) throw new Error(externalRunner.error)
+
     const agent: CustomAgentDefinition = {
       agentType: name,
       whenToUse: parsed.description,
@@ -507,6 +519,9 @@ export function parseAgentFromJson(
       ...(parsed.omitClaudeMd ? { omitClaudeMd: true } : {}),
       ...(parsed.memory ? { memory: parsed.memory } : {}),
       ...(parsed.isolation ? { isolation: parsed.isolation } : {}),
+      ...(externalRunner.runner
+        ? { externalRunner: externalRunner.runner }
+        : {}),
     }
 
     return agent
@@ -560,6 +575,15 @@ export function parseAgentFromMarkdown(
     if (!whenToUse || typeof whenToUse !== 'string') {
       logForDebugging(
         `Agent file ${filePath} is missing required 'description' in frontmatter`,
+      )
+      return null
+    }
+
+    const externalRunner = parseExternalRunner(frontmatter, source)
+    if (externalRunner.error) {
+      logForDebugging(
+        `Agent file ${filePath} was not loaded: ${externalRunner.error}`,
+        { level: 'error' },
       )
       return null
     }
@@ -753,6 +777,9 @@ export function parseAgentFromMarkdown(
       ...(omitClaudeMd ? { omitClaudeMd } : {}),
       ...(memory ? { memory } : {}),
       ...(isolation ? { isolation } : {}),
+      ...(externalRunner.runner
+        ? { externalRunner: externalRunner.runner }
+        : {}),
     }
     return agentDef
   } catch (error) {

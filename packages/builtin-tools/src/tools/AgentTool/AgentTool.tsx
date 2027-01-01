@@ -83,6 +83,7 @@ import {
 import { GENERAL_PURPOSE_AGENT } from './built-in/generalPurposeAgent.js';
 import { canSpawnAtDepth, getMaxConcurrentSubagents, getMaxSubagentSpawnDepth } from './limits.js';
 import { AGENT_TOOL_NAME, LEGACY_AGENT_TOOL_NAME, ONE_SHOT_BUILTIN_AGENT_TYPES } from './constants.js';
+import { NO_EXTERNAL_PROGRAM_USAGE, runExternalHelperAgent } from './externalHelperAgent.js';
 import {
   buildForkedMessages,
   buildWorktreeNotice,
@@ -482,6 +483,32 @@ export const AgentTool = buildTool({
       throw new Error(
         `In-process teammates cannot spawn background agents. Agent '${selectedAgent.agentType}' has background: true in its definition.`,
       );
+    }
+
+    if (selectedAgent.externalRunner) {
+      const content = await runExternalHelperAgent({
+        agentType: selectedAgent.agentType,
+        source: selectedAgent.source,
+        runner: selectedAgent.externalRunner,
+        task: prompt,
+        toolUseContext,
+        canUseTool,
+        assistantMessage,
+      });
+      return {
+        data: {
+          status: 'completed' as const,
+          prompt,
+          agentId: createAgentId(),
+          agentType: selectedAgent.agentType,
+          externalProgram: true,
+          content,
+          totalToolUseCount: 0,
+          totalDurationMs: Date.now() - startTime,
+          totalTokens: 0,
+          usage: NO_EXTERNAL_PROGRAM_USAGE,
+        },
+      };
     }
 
     // Capture for type narrowing — `let selectedAgent` prevents TS from
@@ -1592,7 +1619,9 @@ The agent is now running and will receive instructions via mailbox.`,
       // 34M Explore runs/week ≈ 1-2 Gtok/week). Telemetry doesn't parse this
       // block (it uses logEvent in finalizeAgentTool), so dropping is safe.
       // agentType is optional for resume compat — missing means show trailer.
-      if (data.agentType && ONE_SHOT_BUILTIN_AGENT_TYPES.has(data.agentType) && !worktreeInfoText) {
+      const isOneShot =
+        data.externalProgram === true || (data.agentType && ONE_SHOT_BUILTIN_AGENT_TYPES.has(data.agentType));
+      if (isOneShot && !worktreeInfoText) {
         return {
           tool_use_id: toolUseID,
           type: 'tool_result',

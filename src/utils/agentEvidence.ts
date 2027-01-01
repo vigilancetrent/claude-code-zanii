@@ -147,6 +147,16 @@ export function evidenceNote(
   return `\n\n<agent-evidence>\n${lines.join('\n')}\n</agent-evidence>\n`
 }
 
+export function externalProgramNote(commandLine: string): string {
+  const lines = [
+    'Recorded by ccz. The helper did not write this part.',
+    `This report is the output of an external program, not a ccz agent: \`${commandLine}\``,
+    'ccz did not observe what that program did. Files may have changed without ccz seeing the edits, and none of its claims were checked.',
+    'Before relying on the report, look at the changed files (for example with git status and git diff) and run the checks yourself.',
+  ]
+  return `\n\n<agent-evidence>\n${lines.join('\n')}\n</agent-evidence>\n`
+}
+
 export function unfinishedWorkReminder(
   messages: EvidenceMessage[],
 ): string | null {

@@ -6,6 +6,7 @@ import {
   type AgentMemoryScope,
   loadAgentMemoryPrompt,
 } from '@claude-code-best/builtin-tools/tools/AgentTool/agentMemory.js'
+import { parseExternalRunner } from '@claude-code-best/builtin-tools/tools/AgentTool/externalRunner.js'
 import type { AgentDefinition } from '@claude-code-best/builtin-tools/tools/AgentTool/loadAgentsDir.js'
 import { FILE_EDIT_TOOL_NAME } from '@claude-code-best/builtin-tools/tools/FileEditTool/constants.js'
 import { FILE_READ_TOOL_NAME } from '@claude-code-best/builtin-tools/tools/FileReadTool/prompt.js'
@@ -81,6 +82,15 @@ async function loadAgentFromFile(
       content,
       filePath,
     )
+
+    const externalRunner = parseExternalRunner(frontmatter, 'plugin')
+    if (externalRunner.error) {
+      logForDebugging(
+        `Plugin agent file ${filePath} was not loaded: ${externalRunner.error}`,
+        { level: 'error' },
+      )
+      return null
+    }
 
     const baseAgentName =
       (frontmatter.name as string) || basename(filePath).replace(/\.md$/, '')

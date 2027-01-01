@@ -4628,7 +4628,16 @@ async function handleInitializeRequest(
   // Merge agents from stdin to avoid ARG_MAX limits
   if (request.agents) {
     const stdinAgents = parseAgentsFromJson(request.agents, 'flagSettings')
-    agents.push(...stdinAgents)
+    for (const agent of stdinAgents) {
+      if (agent.externalRunner === undefined) {
+        agents.push(agent)
+        continue
+      }
+      logForDebugging(
+        `Agent '${agent.agentType}' from the control channel sets "runner" and was not loaded. A program may only be named in a user agent file, a managed policy or the --agents flag.`,
+        { level: 'error' },
+      )
+    }
   }
 
   // Re-evaluate main thread agent after SDK agents are merged
