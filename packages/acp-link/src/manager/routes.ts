@@ -1,6 +1,29 @@
 import { Hono } from 'hono'
 import type { ProcessManager } from './manager.js'
 import { MANAGER_HTML } from './html.js'
+import { authTokensEqual, extractBearerToken } from '../ws-auth.js'
+
+const MAX_GROUP_LENGTH = 64
+const MAX_COMMAND_LENGTH = 4096
+const GROUP_PATTERN = /^[a-zA-Z0-9_-]+$/
+const CONTROL_CHARACTER_PATTERN = /\p{Cc}/u
+
+function isValidGroup(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= MAX_GROUP_LENGTH &&
+    GROUP_PATTERN.test(value)
+  )
+}
+
+function isValidCommand(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= MAX_COMMAND_LENGTH &&
+    !CONTROL_CHARACTER_PATTERN.test(value)
+  )
+}
 
 function logReq(method: string, path: string, status?: number) {
   const ts = new Date().toISOString()
@@ -8,8 +31,19 @@ function logReq(method: string, path: string, status?: number) {
   console.log(`[${ts}] [http] ${method} ${path}${suffix}`)
 }
 
-export function createApp(manager: ProcessManager): Hono {
+export function createApp(manager: ProcessManager, token: string): Hono {
   const app = new Hono()
+
+  app.use('*', async (c, next) => {
+    const isStaticPage = c.req.method === 'GET' && c.req.path === '/'
+    if (isStaticPage) return next()
+    const provided = extractBearerToken(c.req.header('Authorization'))
+    if (!authTokensEqual(provided, token)) {
+      logReq(c.req.method, c.req.path, 401)
+      return c.json({ error: 'unauthorized' }, 401)
+    }
+    return next()
+  })
 
   app.get('/', c => {
     logReq('GET', '/', 200)
@@ -23,19 +57,30 @@ export function createApp(manager: ProcessManager): Hono {
   })
 
   app.post('/api/instances', async c => {
-    let body: { group?: string; command?: string }
+    let body: { group?: unknown; command?: unknown } | null
     try {
-      body = await c.req.json<{ group?: string; command?: string }>()
+      body = await c.req.json<{ group?: unknown; command?: unknown }>()
     } catch {
       logReq('POST', '/api/instances', 400)
       return c.json({ error: 'invalid JSON body' }, 400)
     }
-    if (!body.group?.trim() || !body.command?.trim()) {
+    const group = typeof body?.group === 'string' ? body.group.trim() : ''
+    const command = typeof body?.command === 'string' ? body.command.trim() : ''
+    if (!group || !command) {
       logReq('POST', '/api/instances', 400)
       return c.json({ error: 'group and command are required' }, 400)
     }
-    const instance = manager.create(body.group.trim(), body.command.trim())
-    logReq('POST', `/api/instances group=${body.group}`, 201)
+    if (!isValidGroup(group) || !isValidCommand(command)) {
+      logReq('POST', '/api/instances', 400)
+      return c.json(
+        {
+          error: `group must be at most ${MAX_GROUP_LENGTH} letters, digits, hyphens or underscores, and command at most ${MAX_COMMAND_LENGTH} characters with no control characters`,
+        },
+        400,
+      )
+    }
+    const instance = manager.create(group, command)
+    logReq('POST', `/api/instances group=${group}`, 201)
     return c.json(
       {
         id: instance.id,

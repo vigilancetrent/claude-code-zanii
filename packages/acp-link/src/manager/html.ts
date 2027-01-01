@@ -163,11 +163,14 @@ btnCreate.addEventListener('click', function() {
   var command = inpCommand.value.trim();
   if (!group || !command) return alert('Both fields required');
   btnCreate.disabled = true;
-  fetch('/api/instances', {
+  apiFetch('/api/instances', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({ group: group, command: command }),
-  }).then(function() { fetchInstances(); })
+  }).then(function(res) {
+    if (res.ok) return fetchInstances();
+    return res.json().then(function(data) { alert(data.error || 'Request failed'); });
+  })
    .finally(function() { btnCreate.disabled = false; });
 });
 
@@ -189,8 +192,34 @@ listEl.addEventListener('click', function(e) {
   }
 });
 
+function readManagerToken() {
+  var fromHash = new URLSearchParams(location.hash.slice(1)).get('token');
+  if (fromHash) {
+    history.replaceState(null, '', location.pathname);
+    sessionStorage.setItem('acp-mgr-token', fromHash);
+    return fromHash;
+  }
+  var stored = sessionStorage.getItem('acp-mgr-token') || prompt('Manager token') || '';
+  sessionStorage.setItem('acp-mgr-token', stored);
+  return stored;
+}
+var managerToken = readManagerToken();
+var pollTimer = null;
+
+function apiFetch(path, options) {
+  var opts = options || {};
+  opts.headers = Object.assign({}, opts.headers, { Authorization: 'Bearer ' + managerToken });
+  return fetch(path, opts);
+}
+
 async function fetchInstances() {
-  var res = await fetch('/api/instances');
+  var res = await apiFetch('/api/instances');
+  if (res.status === 401) {
+    sessionStorage.removeItem('acp-mgr-token');
+    clearInterval(pollTimer);
+    listEl.innerHTML = '<div class="empty">Invalid or missing token. Reload the page to enter it again.</div>';
+    return;
+  }
   instances = await res.json();
   render();
 }
@@ -273,14 +302,14 @@ function render() {
 async function stopInstance(id) {
   var btn = listEl.querySelector('[data-action="stop"][data-id="' + id + '"]');
   if (btn) btn.disabled = true;
-  await fetch('/api/instances/' + id + '/stop', { method: 'POST' });
+  await apiFetch('/api/instances/' + id + '/stop', { method: 'POST' });
   await fetchInstances();
 }
 
 async function deleteInstance(id) {
   var btn = listEl.querySelector('[data-action="delete"][data-id="' + id + '"]');
   if (btn) btn.disabled = true;
-  await fetch('/api/instances/' + id, { method: 'DELETE' });
+  await apiFetch('/api/instances/' + id, { method: 'DELETE' });
   closeLog(id);
   await fetchInstances();
 }
@@ -302,12 +331,13 @@ function openLog(id) {
   if (!panel) return;
   panel.classList.add('visible');
   panel.innerHTML = '';
-  var es = new EventSource('/api/instances/' + id + '/logs');
-  esMap[id] = es;
+  var controller = new AbortController();
+  var logStream = { close: function() { controller.abort(); } };
+  esMap[id] = logStream;
   var scrollPending = false;
-  es.onmessage = function(e) {
+  function appendLogEntry(data) {
     try {
-      var entry = JSON.parse(e.data);
+      var entry = JSON.parse(data);
       var line = document.createElement('div');
       line.className = 'log-line ' + entry.stream;
       var time = new Date(entry.timestamp).toLocaleTimeString();
@@ -322,11 +352,28 @@ function openLog(id) {
         });
       }
     } catch(err) {}
-  };
-  es.onerror = function() {
-    es.close();
-    delete esMap[id];
-  };
+  }
+  apiFetch('/api/instances/' + id + '/logs', { signal: controller.signal }).then(function(res) {
+    if (!res.ok) return;
+    var reader = res.body.getReader();
+    var decoder = new TextDecoder();
+    var buffer = '';
+    function readNext() {
+      return reader.read().then(function(chunk) {
+        if (chunk.done) return;
+        buffer += decoder.decode(chunk.value, { stream: true });
+        var events = buffer.split('\\n\\n');
+        buffer = events.pop();
+        events.forEach(function(evt) {
+          if (evt.indexOf('data: ') === 0) appendLogEntry(evt.slice(6));
+        });
+        return readNext();
+      });
+    }
+    return readNext();
+  }).catch(function() {}).finally(function() {
+    if (esMap[id] === logStream) delete esMap[id];
+  });
 }
 
 function closeLog(id) {
@@ -339,7 +386,7 @@ function closeLog(id) {
 }
 
 fetchInstances();
-setInterval(fetchInstances, 3000);
+pollTimer = setInterval(fetchInstances, 3000);
 </script>
 </body>
 </html>`

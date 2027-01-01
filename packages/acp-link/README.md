@@ -116,7 +116,15 @@ acp-link --manager
 acp-link --manager --port 3210
 ```
 
-在浏览器打开 `http://localhost:<port>` 即可访问管理界面，创建、停止、删除多个 acp-link 子进程实例并实时查看日志。
+在浏览器打开启动时打印的 URL 即可访问管理界面，创建、停止、删除多个 acp-link 子进程实例并实时查看日志。
+
+Security:
+
+- Every Manager API route needs `Authorization: Bearer <token>`.
+- Set `ACP_MANAGER_TOKEN` to use a fixed token. If it is not set, a random token is generated at start and printed once in the console, together with a URL that carries it after `#token=`.
+- The page asks for the token if the URL does not carry it.
+- The Manager listens on `127.0.0.1` by default. Set `ACP_MANAGER_HOST` to listen on another address.
+- `group` accepts letters, digits, `-` and `_` (64 characters at most). `command` accepts 4096 characters at most and no control characters.
 
 通过 Manager UI 创建的子进程会自动跳过 Manager UI。
 
