@@ -608,6 +608,16 @@ export const SettingsSchema = lazySchema(() =>
         .describe(
           'Shell commands run after every Edit/Write/NotebookEdit; non-zero exit feeds the output back to the model (synthesized PostToolUse hook).',
         ),
+      completionChecks: z
+        .object({
+          evidence: z.boolean().optional(),
+          intentNudge: z.boolean().optional(),
+          finalCheck: z.boolean().optional(),
+        })
+        .optional()
+        .describe(
+          'Checks that stop the model from ending a task too early. All default to false. evidence: the main agent is reminded once per turn when a check command failed, or when files changed after the last check command. intentNudge: reminded once per turn when the reply ends by announcing an action and makes no tool call. finalCheck: compare the result with the request once before finishing (always on in lean mode).',
+        ),
       agentModels: z
         .record(z.string(), z.string())
         .optional()

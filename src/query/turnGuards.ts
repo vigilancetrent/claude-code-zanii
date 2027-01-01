@@ -6,6 +6,12 @@ import { getSessionId } from '../bootstrap/state.js'
 import type { Message } from '../types/message.js'
 import { getSettings_DEPRECATED } from '../utils/settings/settings.js'
 import { getTaskListId, isTodoV2Enabled, listTasks } from '../utils/tasks.js'
+import { buildTurnRecord, messagesOfLastTurn } from '../utils/turnRecord.js'
+import {
+  announcesAction,
+  evidenceReminderFor,
+  INTENT_NUDGE_REMINDER,
+} from './completionChecks.js'
 
 export const REPEAT_WARN_AT = 3
 export const REPEAT_LAST_CHANCE_AT = 5
@@ -62,6 +68,8 @@ export type TurnGuards = {
   emptyReplyReminder(reply: Message[]): string | undefined
   longJobReminder(request: string): string | undefined
   finalCheckReminder(reply: Message[], request: string): string | undefined
+  evidenceReminder(turnMessages: Message[]): string | undefined
+  intentNudgeReminder(reply: Message[]): string | undefined
   openTaskReminder(reply: Message[], openTasks: string[]): string | undefined
   usedTaskList(): boolean
 }
@@ -147,6 +155,8 @@ export function createTurnGuards(): TurnGuards {
   let lostCallRetries = 0
   let rounds = 0
   let checkedAtEnd = false
+  let remindedOfEvidence = false
+  let nudgedAnnouncedIntent = false
   let taskReminders = 0
   let calledToolsSinceReminder = true
 
@@ -235,6 +245,25 @@ export function createTurnGuards(): TurnGuards {
     return `Before you finish, compare the result with the request, point by point:\n\n${request}\n\nIf a point is missing or was never checked, do it now. If everything is done and checked, give your final answer again without calling tools.`
   }
 
+  function evidenceReminder(turnMessages: Message[]): string | undefined {
+    if (remindedOfEvidence) return
+    const reminder = evidenceReminderFor(
+      buildTurnRecord(messagesOfLastTurn(turnMessages), ''),
+    )
+    if (reminder) remindedOfEvidence = true
+    return reminder
+  }
+
+  function intentNudgeReminder(reply: Message[]): string | undefined {
+    if (nudgedAnnouncedIntent) return
+    const calledTool = reply
+      .flatMap(blocksOf)
+      .some(block => block.type === 'tool_use')
+    if (calledTool || !announcesAction(replyText(reply))) return
+    nudgedAnnouncedIntent = true
+    return INTENT_NUDGE_REMINDER
+  }
+
   function emptyReplyReminder(reply: Message[]): string | undefined {
     if (lostToolCall(reply) && lostCallRetries < MAX_LOST_CALL_RETRIES) {
       lostCallRetries++
@@ -271,6 +300,8 @@ export function createTurnGuards(): TurnGuards {
     emptyReplyReminder,
     longJobReminder,
     finalCheckReminder,
+    evidenceReminder,
+    intentNudgeReminder,
     openTaskReminder,
     usedTaskList: () => taskListUsed,
   }

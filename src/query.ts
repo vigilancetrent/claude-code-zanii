@@ -6,7 +6,7 @@ import {
   planOverflowRecovery,
   TRIM_SWITCH_ENV_NAME,
 } from './services/compact/trimToolResults.js'
-import { wantsFinalCheck } from './query/completionChecks.js'
+import { completionReminder } from './query/completionChecks.js'
 import type {
   ToolResultBlockParam,
   ToolUseBlock,
@@ -1709,14 +1709,24 @@ async function* queryLoop(
               await findOpenTasks(toolUseContext),
             )
           : undefined
-      const finalCheck =
-        !emptyReply && !openTasks && wantsFinalCheck()
-          ? turnGuards?.finalCheckReminder(assistantMessages, request)
+      const completion =
+        !emptyReply && !openTasks && turnGuards
+          ? completionReminder(turnGuards, {
+              reply: assistantMessages,
+              turnMessages: [...messagesForQuery, ...assistantMessages],
+              request,
+              isMainAgent: !toolUseContext.agentId,
+              cancelled: toolUseContext.abortController.signal.aborted,
+            })
           : undefined
-      const reminder = emptyReply ?? openTasks ?? finalCheck
+      const reminder = emptyReply ?? openTasks ?? completion?.text
       if (reminder && !toolUseContext.abortController.signal.aborted) {
         recordHarnessEvent(
-          emptyReply ? 'empty_reply' : openTasks ? 'open_tasks' : 'final_check',
+          emptyReply
+            ? 'empty_reply'
+            : openTasks
+              ? 'open_tasks'
+              : (completion?.event ?? 'final_check'),
         )
         state = {
           messages: [

@@ -17,6 +17,8 @@ export type HarnessEventName =
   | 'empty_reply'
   | 'open_tasks'
   | 'final_check'
+  | 'evidence_check'
+  | 'intent_nudge'
   | 'long_job'
   | 'goal_continuation'
   | 'stalled_tool'

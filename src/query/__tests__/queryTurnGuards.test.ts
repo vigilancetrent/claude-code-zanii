@@ -219,3 +219,26 @@ describe('turn guards in the query loop', () => {
     expect(ran).toEqual([{ q: 'a' }])
   })
 })
+
+describe('announced intent in the query loop', () => {
+  const announce = () => [text('Let me run the tests.')]
+
+  test('with the switch off the turn ends after one request', async () => {
+    delete process.env.CCZ_INTENT_NUDGE
+    const turn = await runTurn(announce)
+    expect(turn.reason).toBe('completed')
+    expect(turn.sent).toHaveLength(1)
+  })
+
+  test('with the switch on the model is nudged once', async () => {
+    process.env.CCZ_INTENT_NUDGE = '1'
+    try {
+      const turn = await runTurn(announce)
+      expect(turn.reason).toBe('completed')
+      expect(turn.sent).toHaveLength(2)
+      expect(JSON.stringify(turn.sent[1])).toContain('made no tool call')
+    } finally {
+      delete process.env.CCZ_INTENT_NUDGE
+    }
+  })
+})
