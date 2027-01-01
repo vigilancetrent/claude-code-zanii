@@ -1,3 +1,4 @@
+import { getMainLoopModelOverride } from '../../bootstrap/state.js'
 import { currentModelProfile } from './modelProfile.js'
 import { getAPIProvider } from './providers.js'
 import { activeServerProfile } from './serverProfile.js'
@@ -68,10 +69,15 @@ export function chooseLeanMode(choice: LeanChoice): boolean {
   return isOpenModel(choice.model ?? '')
 }
 
+export function currentMainModel(): string | undefined {
+  const override = getMainLoopModelOverride()
+  return typeof override === 'string' ? override : process.env.OPENAI_MODEL
+}
+
 export function isLeanMode(): boolean {
   return chooseLeanMode({
     provider: getAPIProvider(),
-    model: process.env.OPENAI_MODEL,
+    model: currentMainModel(),
     signedIn: Boolean(process.env.OPENAI_AUTH_MODE),
     override: process.env.CCZ_PROMPT,
     serverSetting: activeServerProfile()?.prompt,
