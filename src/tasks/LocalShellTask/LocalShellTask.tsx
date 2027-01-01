@@ -213,10 +213,13 @@ export const LocalShellTask: Task = {
 };
 
 export async function spawnShellTask(
-  input: LocalShellSpawnInput & { shellCommand: ShellCommand },
+  input: LocalShellSpawnInput & {
+    shellCommand: ShellCommand;
+    onExit?: (exit: { killed: boolean; code: number }) => void | Promise<void>;
+  },
   context: TaskContext,
 ): Promise<TaskHandle> {
-  const { command, description, shellCommand, toolUseId, agentId, kind } = input;
+  const { command, description, shellCommand, toolUseId, agentId, kind, onExit } = input;
   const { setAppState } = context;
 
   // TaskOutput owns the data — use its taskId so disk writes are consistent
@@ -269,6 +272,12 @@ export async function spawnShellTask(
         endTime: Date.now(),
       };
     });
+
+    try {
+      await onExit?.({ killed: wasKilled, code: result.code });
+    } catch (error) {
+      logError(error);
+    }
 
     enqueueShellNotification(
       taskId,
