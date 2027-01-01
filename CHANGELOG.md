@@ -2,6 +2,21 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.47 - 2027-01-01
+
+- ccz has its own browser connection (`agency.zanii.ccz_browser_extension`) and no longer opens a page in the browser at start. It used to take the connection that Claude Code and the Claude extension share. Reload the "ccz in Chrome" extension (now 1.2.1) after updating. Set `CCZ_BROWSER_EXTENSION=claude` to also register for Anthropic's Claude extension.
+- `ccz setup-report` shows the provider, model, prompt style, system prompt size by section, and every tool loaded at start with its size. `--json` prints the same as JSON. `--dump-system-prompt` now works in the release build and uses the model and server saved in settings.
+- Helper agents and side tasks stay on models the server serves. On an OpenAI-style server the names haiku, sonnet and opus resolve to the model in use unless a tier model is set. A helper model the server does not list gives one warning at start and falls back to the main model. New setting `sideTaskModel`. The agent wizard lists the server's models.
+- Tool time limits. An MCP tool call now times out after 30 minutes by default (it was about 27 hours). `mcpToolTimeoutMs` and `MCP_TOOL_TIMEOUT` change it. The optional setting `toolCallTimeoutMs` limits other tool calls.
+- The system prompt builds its list of directly callable tools from the tools that are loaded, and two pairs of contradicting instructions about tool search are replaced by one instruction each. A test fails when the prompt or the tool text grows past the limits in `src/constants/contextBudget.json`. `bun run context:report` writes `docs/features/model-context.md`.
+- After a turn that changed files or ran commands, ccz shows a record of files changed, commands run and whether the last check passed, with the word checked, failed or unchecked. Setting `turnRecord` (on by default). It is shown to the user only.
+- At start, ccz lists sessions of the project that were interrupted in the middle of a turn, with the command to resume each. Setting `resumeInterruptedSessions` (`notify` or `off`).
+- The session goal stays in the system prompt while it is active, so it survives compaction. `/branch` copies the goal, and `--fork-session` loads it for the right session. New setting `goalContinuation` (on by default, as before).
+- `SessionSearch` uses ripgrep, can filter by session and role, accepts a regular expression, and escapes what it returns.
+- A helper agent can be carried out by an external command-line program. Only agent files in the user's own config may name a program, and each run goes through the Bash permission check. See `docs/features/external-helper-agents.md`.
+- Off by default, for testing: `CCZ_TRIM_TOOL_RESULTS=1` trims oversized tool results and retries once before compacting when a request no longer fits. `CCZ_AUTO_BATCH_REVIEW=1` reviews the tool calls of one response in a single auto mode check.
+- `docs/features/windows-sandbox.md` records why ccz has no shell sandbox on Windows yet and what would make one possible.
+
 ## 2.14.46 - 2027-01-01
 
 - Security: `ccz update` now installs `claude-code-zanii`. It installed a package from another publisher.

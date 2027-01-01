@@ -1,6 +1,6 @@
 {
   "name": "claude-code-zanii",
-  "version": "2.14.46",
+  "version": "2.14.47",
   "description": "Claude Code Zanii (ccz): a terminal AI coding assistant owned and maintained by Zanii.",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
