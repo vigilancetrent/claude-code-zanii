@@ -24,9 +24,14 @@ import {
 import { cleanupTempDir, createTempDir } from '../../../tests/mocks/file-system'
 
 let tempDir = ''
+let configDir = ''
+let previousConfigDir: string | undefined
 
 beforeEach(async () => {
   tempDir = await createTempDir('cron-baseline-')
+  configDir = await createTempDir('cron-baseline-config-')
+  previousConfigDir = process.env.CLAUDE_CONFIG_DIR
+  process.env.CLAUDE_CONFIG_DIR = configDir
   resetStateForTests()
   setOriginalCwd(tempDir)
   setProjectRoot(tempDir)
@@ -34,8 +39,13 @@ beforeEach(async () => {
 
 afterEach(async () => {
   resetStateForTests()
+  if (previousConfigDir === undefined) delete process.env.CLAUDE_CONFIG_DIR
+  else process.env.CLAUDE_CONFIG_DIR = previousConfigDir
   if (tempDir) {
     await cleanupTempDir(tempDir)
+  }
+  if (configDir) {
+    await cleanupTempDir(configDir)
   }
 })
 

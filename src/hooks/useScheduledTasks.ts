@@ -19,7 +19,10 @@ import {
 } from '../utils/autonomyRuns.js'
 import { logForDebugging } from '../utils/debug.js'
 import { enqueuePendingNotification } from '../utils/messageQueueManager.js'
-import { createScheduledTaskFireMessage } from '../utils/messages.js'
+import {
+  createScheduledTaskFireMessage,
+  createSystemMessage,
+} from '../utils/messages.js'
 import { WORKLOAD_CRON } from '../utils/workloadContext.js'
 import type { QueuedCommand } from '../types/textInputTypes.js'
 
@@ -218,6 +221,8 @@ export function useScheduledTasks({
       assistantMode,
       getJitterConfig: getCronJitterConfig,
       isKilled: () => !isKairosCronEnabled(),
+      onUnapprovedTasks: notice =>
+        setMessages(prev => [...prev, createSystemMessage(notice, 'warning')]),
     })
     scheduler.start()
     return () => {

@@ -1,5 +1,7 @@
 import { isManagedRun } from '../conductor/managedState.js'
 import { isEnvTruthy } from './envUtils.js'
+import { logError } from './log.js'
+import { getSettingsForSource } from './settings/settings.js'
 
 /**
  * Env vars to strip from subprocess environments when running inside GitHub
@@ -61,15 +63,6 @@ const OTHER_MODEL_KEYS = [
   'XAI_API_KEY',
 ] as const
 
-/**
- * Returns a copy of process.env with sensitive secrets stripped, for use when
- * spawning subprocesses (Bash tool, shell snapshot, MCP stdio servers, LSP
- * servers, shell hooks).
- *
- * Gated on CLAUDE_CODE_SUBPROCESS_ENV_SCRUB. claude-code-action sets this
- * automatically when `allowed_non_write_users` is configured — the flag that
- * exposes a workflow to untrusted content (prompt injection surface).
- */
 // Registered by init.ts after the upstreamproxy module is dynamically imported
 // in CCR sessions. Stays undefined in non-CCR startups so we never pull in the
 // upstreamproxy module graph (upstreamproxy.ts + relay.ts) via a static import.
@@ -85,27 +78,68 @@ export function registerUpstreamProxyEnvFn(
   _getUpstreamProxyEnv = fn
 }
 
-export function subprocessEnv(): NodeJS.ProcessEnv {
-  // CCR upstreamproxy: inject HTTPS_PROXY + CA bundle vars so curl/gh/python
-  // in agent subprocesses route through the local relay. Returns {} when the
-  // proxy is disabled or not registered (non-CCR), so this is a no-op outside
-  // CCR containers.
-  const proxyEnv = _getUpstreamProxyEnv?.() ?? {}
+const SCRUBBED_VARIABLE_NAMES: ReadonlySet<string> = new Set([
+  ...GHA_SUBPROCESS_SCRUB,
+  ...OTHER_MODEL_KEYS,
+])
+const ACTION_INPUT_PREFIX = 'INPUT_'
+const BASE_URL_SUFFIX = '_BASE_URL'
+const URL_USER_INFO = /^([a-z][a-z0-9+.-]*:\/\/)[^/?#]*@/i
+const KEEP_LIST_SETTING_SOURCES = [
+  'policySettings',
+  'flagSettings',
+  'userSettings',
+] as const
 
-  if (!isEnvTruthy(process.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB)) {
-    return Object.keys(proxyEnv).length > 0
-      ? { ...process.env, ...proxyEnv }
-      : process.env
+export function stripUrlCredentials(value: string): string {
+  return value.replace(URL_USER_INFO, '$1')
+}
+
+function isScrubbedVariable(upperCaseName: string): boolean {
+  if (SCRUBBED_VARIABLE_NAMES.has(upperCaseName)) return true
+  return (
+    upperCaseName.startsWith(ACTION_INPUT_PREFIX) &&
+    SCRUBBED_VARIABLE_NAMES.has(upperCaseName.slice(ACTION_INPUT_PREFIX.length))
+  )
+}
+
+export function scrubSubprocessEnv(
+  env: NodeJS.ProcessEnv,
+  keepNames: readonly string[],
+): NodeJS.ProcessEnv {
+  const keep = new Set(keepNames.map(name => name.toUpperCase()))
+  const scrubbed: NodeJS.ProcessEnv = { ...env }
+  for (const [name, value] of Object.entries(scrubbed)) {
+    const upperCaseName = name.toUpperCase()
+    if (keep.has(upperCaseName)) continue
+    if (isScrubbedVariable(upperCaseName)) {
+      delete scrubbed[name]
+      continue
+    }
+    if (value !== undefined && upperCaseName.endsWith(BASE_URL_SUFFIX)) {
+      scrubbed[name] = stripUrlCredentials(value)
+    }
   }
-  const env = { ...process.env, ...proxyEnv }
-  for (const k of GHA_SUBPROCESS_SCRUB) {
-    delete env[k]
-    // GitHub Actions auto-creates INPUT_<NAME> for `with:` inputs, duplicating
-    // secrets like INPUT_ANTHROPIC_API_KEY. No-op for vars that aren't action inputs.
-    delete env[`INPUT_${k}`]
+  return scrubbed
+}
+
+function readSubprocessEnvKeep(): string[] {
+  if (isEnvTruthy(process.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB)) return []
+  if (isManagedRun()) return []
+  try {
+    return KEEP_LIST_SETTING_SOURCES.flatMap(
+      source => getSettingsForSource(source)?.subprocessEnvKeep ?? [],
+    )
+  } catch (error) {
+    logError(error)
+    return []
   }
-  if (isManagedRun()) {
-    for (const name of OTHER_MODEL_KEYS) delete env[name]
-  }
-  return env
+}
+
+export function subprocessEnv(): NodeJS.ProcessEnv {
+  const proxyEnv = _getUpstreamProxyEnv?.() ?? {}
+  return scrubSubprocessEnv(
+    { ...process.env, ...proxyEnv },
+    readSubprocessEnvKeep(),
+  )
 }

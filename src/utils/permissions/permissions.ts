@@ -109,6 +109,7 @@ import {
   takeBatchVerdict,
 } from './autoModeBatchReview.js'
 import type { YoloClassifierResult } from '../../types/permissions.js'
+import { guardSensitiveRead, isExplicitAskRule } from './sensitiveReadGuard.js'
 
 const BATCH_REVIEW_MODEL_LABEL = 'auto-mode-batch-review'
 
@@ -485,7 +486,16 @@ export const hasPermissionsToUseTool: CanUseToolFn = async (
   assistantMessage,
   toolUseID,
 ): Promise<PermissionDecision> => {
-  const result = await hasPermissionsToUseToolInner(tool, input, context)
+  const innerResult = await hasPermissionsToUseToolInner(tool, input, context)
+  const permissionContextForGuard = context.getAppState().toolPermissionContext
+  const result =
+    guardSensitiveRead(
+      tool,
+      input,
+      permissionContextForGuard,
+      innerResult,
+      isAutoModeClassifierActive(permissionContextForGuard.mode),
+    ) ?? innerResult
 
   // Reset consecutive denials on any allowed tool use in auto mode.
   // This ensures that a successful tool use (even one auto-allowed by rules)
@@ -554,6 +564,23 @@ export const hasPermissionsToUseTool: CanUseToolFn = async (
         return result
       }
       if (tool.requiresUserInteraction?.() && result.behavior === 'ask') {
+        return result
+      }
+      if (
+        isExplicitAskRule(result.decisionReason) &&
+        classifierDecisionModule!.isAutoModeAllowlistedTool(tool.name)
+      ) {
+        if (appState.toolPermissionContext.shouldAvoidPermissionPrompts) {
+          return {
+            behavior: 'deny',
+            message: result.message,
+            decisionReason: {
+              type: 'asyncAgent',
+              reason:
+                'An ask rule requires interactive approval and permission prompts are not available in this context',
+            },
+          }
+        }
         return result
       }
 

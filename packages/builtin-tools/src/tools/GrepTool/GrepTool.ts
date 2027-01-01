@@ -14,7 +14,10 @@ import { buildTool, type ToolDef } from 'src/Tool.js'
 import { getCwd } from 'src/utils/cwd.js'
 import { isENOENT } from 'src/utils/errors.js'
 import { FILE_NOT_FOUND_CWD_NOTE, suggestPathUnderCwd } from 'src/utils/file.js'
-import { getFsImplementation } from 'src/utils/fsOperations.js'
+import {
+  getFsImplementation,
+  getPathsForPermissionCheck,
+} from 'src/utils/fsOperations.js'
 import { lazySchema } from 'src/utils/lazySchema.js'
 import { expandPath, toRelativePath } from 'src/utils/path.js'
 import {
@@ -23,6 +26,11 @@ import {
   normalizePatternsToPath,
 } from 'src/utils/permissions/filesystem.js'
 import type { PermissionDecision } from 'src/utils/permissions/PermissionResult.js'
+import { isAutoModeClassifierActive } from 'src/utils/permissions/permissions.js'
+import {
+  isSensitivePath,
+  sensitiveFileExclusionGlobs,
+} from 'src/utils/permissions/sensitivePaths.js'
 import { matchWildcardPattern } from 'src/utils/permissions/shellRuleMatching.js'
 import { getGlobExclusionsForPluginCache } from 'src/utils/plugins/orphanedPluginFilter.js'
 import { ripGrep } from 'src/utils/ripgrep.js'
@@ -451,6 +459,15 @@ export const GrepTool = buildTool({
         ? `!${ignorePattern}`
         : `!**/${ignorePattern}`
       args.push('--glob', rgIgnorePattern)
+    }
+
+    if (
+      isAutoModeClassifierActive(appState.toolPermissionContext.mode) &&
+      !getPathsForPermissionCheck(absolutePath).some(isSensitivePath)
+    ) {
+      for (const exclusion of sensitiveFileExclusionGlobs()) {
+        args.push('--iglob', exclusion)
+      }
     }
 
     // Exclude orphaned plugin version directories

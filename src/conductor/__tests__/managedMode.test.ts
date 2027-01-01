@@ -113,14 +113,14 @@ describe('MCP servers', () => {
 })
 
 describe('model keys in commands', () => {
-  test('are removed only with --managed', () => {
+  test('are removed with and without --managed', () => {
     const previous = { ...process.env }
     try {
       process.env.OPENAI_API_KEY = 'model-key'
       delete process.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB
-      expect(subprocessEnv().OPENAI_API_KEY).toBe('model-key')
+      expect(subprocessEnv().OPENAI_API_KEY).toBeUndefined()
       process.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB = '1'
-      expect(subprocessEnv().OPENAI_API_KEY).toBe('model-key')
+      expect(subprocessEnv().OPENAI_API_KEY).toBeUndefined()
       setManagedJob(makeJob())
       expect(subprocessEnv().OPENAI_API_KEY).toBeUndefined()
       expect(process.env.OPENAI_API_KEY).toBe('model-key')

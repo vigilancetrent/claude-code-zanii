@@ -20,6 +20,7 @@ import {
   removeSessionCronTasks,
 } from '../bootstrap/state.js'
 import { computeNextCronRun, parseCronExpression } from './cron.js'
+import { approveCronTasks, isCronTaskListApproved } from './cronTaskApproval.js'
 import { logForDebugging } from './debug.js'
 import { isFsInaccessible } from './errors.js'
 import { getFsImplementation } from './fsOperations.js'
@@ -167,6 +168,10 @@ export async function writeCronTasks(
   dir?: string,
 ): Promise<void> {
   const root = dir ?? getProjectRoot()
+  const previousListWasApproved = await isCronTaskListApproved(
+    await readCronTasks(root),
+    root,
+  )
   await mkdir(join(root, '.claude'), { recursive: true })
   // Strip the runtime-only `durable` flag — everything on disk is durable
   // by definition, and keeping the flag out means readCronTasks() naturally
@@ -179,6 +184,9 @@ export async function writeCronTasks(
     jsonStringify(body, null, 2) + '\n',
     'utf-8',
   )
+  if (previousListWasApproved) {
+    await approveCronTasks(body.tasks, root)
+  }
 }
 
 /**

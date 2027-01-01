@@ -251,6 +251,7 @@ import skillDoctor from './commands/skill-doctor/index.js'
 import listAgents from './commands/list-agents/index.js'
 import subtask from './commands/subtask/index.js'
 import focus from './commands/focus/index.js'
+import scheduledTasks from './commands/scheduled-tasks/index.js'
 import autocompact from './commands/autocompact/index.js'
 import connect from './commands/connect/index.js'
 import importCmd from './commands/import/index.js'
@@ -371,6 +372,7 @@ const COMMANDS = memoize((): Command[] => [
   listAgents,
   subtask,
   focus,
+  scheduledTasks,
   autocompact,
   connect,
   importCmd,

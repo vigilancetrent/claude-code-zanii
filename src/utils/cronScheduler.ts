@@ -35,6 +35,13 @@ import {
   releaseSchedulerLock,
   tryAcquireSchedulerLock,
 } from './cronTasksLock.js'
+import {
+  formatUnapprovedTasksNotice,
+  getCronApprovalGeneration,
+  hashCronTasks,
+  isApprovalCommandPrompt,
+  isCronTaskListApproved,
+} from './cronTaskApproval.js'
 import { logForDebugging } from './debug.js'
 
 const CHECK_INTERVAL_MS = 1000
@@ -116,6 +123,7 @@ type CronSchedulerOptions = {
    * tengu_kairos_cron gate off stops already-running schedulers (not just
    * new ones). Daemon callers omit this, same rationale as getJitterConfig.
    */
+  onUnapprovedTasks?: (notice: string) => void
   isKilled?: () => boolean
   /**
    * Per-task gate applied before any side effect. Tasks returning false are
@@ -152,6 +160,7 @@ export function createCronScheduler(
     lockIdentity,
     getJitterConfig,
     isKilled,
+    onUnapprovedTasks,
     filter,
   } = options
   const lockOpts = dir || lockIdentity ? { dir, lockIdentity } : undefined
@@ -175,11 +184,35 @@ export function createCronScheduler(
   let watcher: FSWatcher | null = null
   let stopped = false
   let isOwner = false
+  let approvedLoadDone = false
+  let seenApprovalGeneration = getCronApprovalGeneration()
+  let reportedUnapprovedHash: string | null = null
+
+  function reportUnapprovedTasks(unapproved: CronTask[]) {
+    const hash = hashCronTasks(unapproved)
+    if (hash === reportedUnapprovedHash) return
+    reportedUnapprovedHash = hash
+    logForDebugging(
+      `[ScheduledTasks] ${unapproved.length} task(s) in the project file are not approved and will not run`,
+    )
+    onUnapprovedTasks?.(formatUnapprovedTasksNotice(unapproved))
+  }
 
   async function load(initial: boolean) {
+    seenApprovalGeneration = getCronApprovalGeneration()
     const next = await readCronTasks(dir)
     if (stopped) return
+    const approved = await isCronTaskListApproved(next, dir)
+    if (stopped) return
+    if (!approved) {
+      tasks = []
+      nextFireAt.clear()
+      reportUnapprovedTasks(next)
+      return
+    }
     tasks = next
+    const surfaceMissedTasks = initial || !approvedLoadDone
+    approvedLoadDone = true
 
     // Only surface missed tasks on initial load. Chokidar-triggered
     // reloads leave overdue tasks to check() (which anchors from createdAt
@@ -189,7 +222,7 @@ export function createCronScheduler(
     // Recurring tasks are NOT surfaced or deleted — check() handles them
     // correctly (fires on first tick, reschedules forward). Only one-shot
     // missed tasks need user input (run once now, or discard forever).
-    if (!initial) return
+    if (!surfaceMissedTasks) return
 
     const now = Date.now()
     const missed = findMissedTasks(next, now).filter(
@@ -229,6 +262,9 @@ export function createCronScheduler(
 
   function check() {
     if (isKilled?.()) return
+    if (seenApprovalGeneration !== getCronApprovalGeneration()) {
+      void load(false)
+    }
     if (isLoading() && !assistantMode) return
     const now = Date.now()
     const seen = new Set<string>()
@@ -247,6 +283,7 @@ export function createCronScheduler(
     // through the async removeCronTasks + chokidar reload.
     function process(t: CronTask, isSession: boolean) {
       if (filter && !filter(t)) return
+      if (isApprovalCommandPrompt(t.prompt)) return
       seen.add(t.id)
       if (inFlight.has(t.id)) return
 

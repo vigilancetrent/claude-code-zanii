@@ -605,6 +605,12 @@ export const SettingsSchema = lazySchema(() =>
         .describe(
           'Inject a ranked map of exported symbols (CodeGraph) into the system prompt so the model knows the codebase shape without grepping.',
         ),
+      subprocessEnvKeep: z
+        .array(z.string())
+        .optional()
+        .describe(
+          'Names of credential environment variables that shell commands, hooks, MCP servers and helper programs may still inherit (for example ["OPENAI_API_KEY"]). Read from user, flag and policy settings only, never from project settings.',
+        ),
       postEditChecks: z
         .object({
           lint: z.string().optional(),

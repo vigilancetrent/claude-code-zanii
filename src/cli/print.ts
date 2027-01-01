@@ -2950,6 +2950,9 @@ function runHeadlessStreaming(
       isLoading: () => running || inputClosed,
       getJitterConfig: cronJitterConfigModule?.getCronJitterConfig,
       isKilled: () => !cronGate?.isKairosCronEnabled(),
+      onUnapprovedTasks: notice => {
+        process.stderr.write(`${notice}\n`)
+      },
     })
     cronScheduler.start()
   }
