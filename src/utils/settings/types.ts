@@ -575,6 +575,12 @@ export const SettingsSchema = lazySchema(() =>
         .describe(
           'Path to a Zanii Calls worker config. When set in user settings, opening an interactive session starts `ccz work <config>` in the background if it is not already running. Ignored in project settings.',
         ),
+      turnRecord: z
+        .boolean()
+        .optional()
+        .describe(
+          'Show a short record at the end of each turn of the files changed, the commands run and whether the last check passed. Built from the tool history and shown to the user only. Default: true.',
+        ),
       repoMap: z
         .boolean()
         .optional()

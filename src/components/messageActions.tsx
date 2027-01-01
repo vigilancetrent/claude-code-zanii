@@ -66,6 +66,7 @@ export function isNavigableMessage(msg: NavigableMessage): boolean {
         case 'api_metrics':
         case 'stop_hook_summary':
         case 'turn_duration':
+        case 'turn_record':
         case 'memory_saved':
         case 'agents_killed':
         case 'away_summary':

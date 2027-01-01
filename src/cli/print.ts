@@ -137,6 +137,7 @@ import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import type { PermissionMode as InternalPermissionMode } from 'src/types/permissions.js'
 import { cwd } from 'process'
 import { getCwd } from 'src/utils/cwd.js'
+import { buildTurnRecord, messagesOfLastTurn } from 'src/utils/turnRecord.js'
 import omit from 'lodash-es/omit.js'
 import reject from 'lodash-es/reject.js'
 import { isPolicyAllowed } from 'src/services/policyLimits/index.js'
@@ -168,6 +169,7 @@ import {
 } from 'src/constants/outputStyles.js'
 import { TEAMMATE_MESSAGE_TAG, TICK_TAG } from 'src/constants/xml.js'
 import {
+  getInitialSettings,
   getSettings_DEPRECATED,
   getSettingsWithSources,
 } from 'src/utils/settings/settings.js'
@@ -287,6 +289,7 @@ import { modelSupportsAdaptiveThinking } from 'src/utils/thinking.js'
 import { modelSupportsAutoMode } from 'src/utils/betas.js'
 import { ensureModelStringsInitialized } from 'src/utils/model/modelStrings.js'
 import {
+  getOriginalCwd,
   getSessionId,
   setMainLoopModelOverride,
   setMainThreadAgentType,
@@ -922,6 +925,7 @@ export async function runHeadless(
           message.subtype === 'task_notification' ||
           message.subtype === 'task_started' ||
           message.subtype === 'task_progress' ||
+          (message.subtype as string) === 'turn_record' ||
           message.subtype === 'post_turn_summary')
       ) &&
       message.type !== 'stream_event' &&
@@ -2373,6 +2377,8 @@ function runHeadlessStreaming(
           // Forward messages to bridge after each turn
           forwardMessagesToBridge()
           bridgeHandle?.sendResult()
+
+          emitTurnRecord(mutableMessages, options.verbose, output)
 
           if (feature('FILE_PERSISTENCE') && turnStartTime !== undefined) {
             void executeFilePersistence(
@@ -5090,6 +5096,24 @@ function reregisterChannelHandlerAfterReconnect(
       })
     },
   )
+}
+
+function emitTurnRecord(
+  messages: Message[],
+  verbose: boolean | undefined,
+  output: Stream<StdoutMessage>,
+): void {
+  if (!verbose) return
+  if (getInitialSettings().turnRecord === false) return
+  const record = buildTurnRecord(messagesOfLastTurn(messages), getOriginalCwd())
+  if (!record) return
+  output.enqueue({
+    type: 'system',
+    subtype: 'turn_record',
+    record,
+    uuid: randomUUID(),
+    session_id: getSessionId(),
+  } as unknown as StdoutMessage)
 }
 
 /**

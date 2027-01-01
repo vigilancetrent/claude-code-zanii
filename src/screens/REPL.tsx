@@ -168,6 +168,8 @@ import { useSwarmInitialization } from '../hooks/useSwarmInitialization.js';
 import { useTeammateViewAutoExit } from '../hooks/useTeammateViewAutoExit.js';
 import { errorMessage, toError } from '../utils/errors.js';
 import { isHumanTurn } from '../utils/messagePredicates.js';
+import { getInitialSettings } from '../utils/settings/settings.js';
+import { buildTurnRecord, messagesOfLastTurn } from '../utils/turnRecord.js';
 import { logError } from '../utils/log.js';
 import { getCwd } from '../utils/cwd.js';
 // Dead code elimination: conditional imports
@@ -238,6 +240,7 @@ import {
   createUserMessage,
   createAssistantMessage,
   createTurnDurationMessage,
+  createTurnRecordMessage,
   createAgentsKilledMessage,
   createApiMetricsMessage,
   createSystemMessage,
@@ -3909,6 +3912,14 @@ export function REPL({
               };
             }
             snapshotOutputTokensForTurn(null);
+          }
+
+          const turnRecord =
+            getInitialSettings().turnRecord === false
+              ? null
+              : buildTurnRecord(messagesOfLastTurn(messagesRef.current), getOriginalCwd());
+          if (turnRecord) {
+            setMessages(prev => [...prev, createTurnRecordMessage(turnRecord)]);
           }
 
           // Add turn duration message for turns longer than 30s or with a budget

@@ -159,6 +159,7 @@ import {
 } from './toolInputRepair.js'
 import { renameToolParameters, resolveToolName } from './toolNames.js'
 import { logError, logMCPDebug } from './log.js'
+import type { TurnRecord } from './turnRecord.js'
 import { normalizeLegacyToolName } from './permissions/permissionRuleParser.js'
 import {
   getPlanModeV2AgentCount,
@@ -4918,6 +4919,17 @@ export function createTurnDurationMessage(
     budgetLimit: budget?.limit,
     budgetNudges: budget?.nudges,
     messageCount,
+    timestamp: new Date().toISOString(),
+    uuid: randomUUID(),
+    isMeta: false,
+  }
+}
+
+export function createTurnRecordMessage(record: TurnRecord): SystemMessage {
+  return {
+    type: 'system',
+    subtype: 'turn_record',
+    record,
     timestamp: new Date().toISOString(),
     uuid: randomUUID(),
     isMeta: false,

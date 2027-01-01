@@ -27,6 +27,8 @@ import type {
 import { SystemAPIErrorMessage } from './SystemAPIErrorMessage.js';
 import { formatDuration, formatNumber, formatSecondsShort } from '../../utils/format.js';
 import { getGlobalConfig } from '../../utils/config.js';
+import type { Theme } from '../../utils/theme.js';
+import { type TurnRecord, type TurnVerdict, turnRecordFileLine, turnRecordHeadline } from '../../utils/turnRecord.js';
 import ThemedText from '../design-system/ThemedText.js';
 import { CtrlOToExpand } from '../CtrlOToExpand.js';
 import { useAppStateStore } from '../../state/AppState.js';
@@ -46,6 +48,10 @@ export function SystemTextMessage({ message, addMargin, verbose, isTranscriptMod
   // Turn duration messages are always shown in grey
   if (message.subtype === 'turn_duration') {
     return <TurnDurationMessage message={message} addMargin={addMargin} />;
+  }
+
+  if (message.subtype === 'turn_record') {
+    return <TurnRecordMessage record={message.record as TurnRecord} addMargin={addMargin} />;
   }
 
   if (message.subtype === 'memory_saved') {
@@ -334,6 +340,40 @@ function TurnDurationMessage({
         {budgetSuffix}
         {backgroundTaskSummary && ` \u00B7 ${backgroundTaskSummary} still running`}
       </Text>
+    </Box>
+  );
+}
+
+const TURN_VERDICT_COLORS: Record<TurnVerdict, keyof Theme> = {
+  checked: 'success',
+  failed: 'error',
+  unchecked: 'warning',
+};
+
+function TurnRecordMessage({ record, addMargin }: { record: TurnRecord; addMargin: boolean }): React.ReactNode {
+  const bg = useSelectedMessageBg();
+  return (
+    <Box flexDirection="column" marginTop={addMargin ? 1 : 0} backgroundColor={bg} width="100%">
+      <Box flexDirection="row">
+        <Box minWidth={2}>
+          <Text dimColor>{TEARDROP_ASTERISK}</Text>
+        </Box>
+        <Text wrap="wrap">
+          <Text dimColor>{turnRecordHeadline(record)}</Text>
+          {record.verdict && <Text dimColor> {'\u00B7'} </Text>}
+          {record.verdict && <Text color={TURN_VERDICT_COLORS[record.verdict]}>{record.verdict}</Text>}
+        </Text>
+      </Box>
+      {record.files.map(file => (
+        <Box key={file.path} paddingLeft={4}>
+          <Text dimColor>{turnRecordFileLine(file)}</Text>
+        </Box>
+      ))}
+      {record.hiddenFileCount > 0 && (
+        <Box paddingLeft={4}>
+          <Text dimColor>and {record.hiddenFileCount} more</Text>
+        </Box>
+      )}
     </Box>
   );
 }
