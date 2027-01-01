@@ -41,6 +41,7 @@ import { getRuntimeMainLoopModel, type ModelName, renderModelName } from '../uti
 import { getCurrentSessionTitle } from '../utils/sessionStorage.js';
 import { doesMostRecentAssistantMessageExceed200k, getCurrentUsage } from '../utils/tokens.js';
 import { getCurrentWorktreeSession } from '../utils/worktree.js';
+import { type EffortValue, getDisplayedEffortLevel, modelSupportsEffort } from '../utils/effort.js';
 import { isVimModeEnabled } from './PromptInput/utils.js';
 import { computeHitRate, tokenSignature } from '../utils/cacheStats.js';
 import { onResponse as cacheOnResponse, getCacheStatsState, initCacheStatsState } from '../utils/cacheStatsState.js';
@@ -221,6 +222,7 @@ function buildStatusLineCommandInput(
   addedDirs: string[],
   mainLoopModel: ModelName,
   vimMode?: VimMode,
+  effortValue?: EffortValue,
 ): StatusLineCommandInput {
   const agentType = getMainThreadAgentType();
   const worktreeSession = getCurrentWorktreeSession();
@@ -284,6 +286,9 @@ function buildStatusLineCommandInput(
       remaining_percentage: contextPercentages.remaining,
     },
     exceeds_200k_tokens: exceeds200kTokens,
+    ...(modelSupportsEffort(runtimeModel) && {
+      effort: { level: getDisplayedEffortLevel(runtimeModel, effortValue) },
+    }),
     ...((rateLimits.five_hour || rateLimits.seven_day) && {
       rate_limits: rateLimits,
     }),
@@ -344,6 +349,9 @@ function StatusLineInner({ messagesRef, lastAssistantMessageId, vimMode }: Props
   settingsRef.current = settings;
   const vimModeRef = useRef(vimMode);
   vimModeRef.current = vimMode;
+  const effortValue = useAppState(s => s.effortValue);
+  const effortValueRef = useRef(effortValue);
+  effortValueRef.current = effortValue;
   const permissionModeRef = useRef(permissionMode);
   permissionModeRef.current = permissionMode;
   const addedDirsRef = useRef(additionalWorkingDirectories);
@@ -411,6 +419,7 @@ function StatusLineInner({ messagesRef, lastAssistantMessageId, vimMode }: Props
         Array.from(addedDirsRef.current.keys()),
         mainLoopModelRef.current,
         vimModeRef.current,
+        effortValueRef.current,
       );
 
       const text = await executeStatusLineCommand(statusInput, controller.signal, undefined, logResult);
@@ -459,6 +468,17 @@ function StatusLineInner({ messagesRef, lastAssistantMessageId, vimMode }: Props
   }, [lastAssistantMessageId, permissionMode, vimMode, mainLoopModel, scheduleUpdate]);
 
   // When the statusLine command changes (hot reload), log the next result
+  useEffect(() => {
+    scheduleUpdate();
+  }, [effortValue, scheduleUpdate]);
+
+  const refreshIntervalSeconds = settings?.statusLine?.refreshInterval;
+  useEffect(() => {
+    if (!refreshIntervalSeconds || refreshIntervalSeconds < 1) return;
+    const timer = setInterval(() => void doUpdate(), refreshIntervalSeconds * 1000);
+    return () => clearInterval(timer);
+  }, [refreshIntervalSeconds, doUpdate]);
+
   const statusLineCommand = settings?.statusLine?.command;
   const isFirstSettingsRender = useRef(true);
   useEffect(() => {

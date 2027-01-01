@@ -48,6 +48,9 @@ export type StatusLineCommandInput = {
     five_hour?: { used_percentage: number; resets_at: number } // 5 小时窗口用量与重置时间戳
     seven_day?: { used_percentage: number; resets_at: number } // 7 天窗口
   }
+  effort?: {
+    level: string
+  }
   vim?: {
     mode: string // 当前 Vim 模式标签（如 INSERT）
   }

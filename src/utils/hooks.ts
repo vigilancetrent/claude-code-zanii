@@ -967,6 +967,10 @@ async function execCommandHook(
     ...subprocessEnv(),
     CLAUDE_PROJECT_DIR: toHookPath(projectDir),
   }
+  if (hookEvent === 'StatusLine' && process.stdout.columns) {
+    envVars.COLUMNS = String(process.stdout.columns)
+    envVars.LINES = String(process.stdout.rows ?? '')
+  }
 
   // Plugin and skill hooks both set CLAUDE_PLUGIN_ROOT (skills use the same
   // name for consistency — skills can migrate to plugins without code changes)
