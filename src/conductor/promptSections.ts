@@ -13,6 +13,7 @@ export const PROMPT_SECTIONS = [
   'repo_map',
   'frontend_verification',
   'focus_mode',
+  'session_goal',
   'model_notes',
   'memory',
   'ant_model_override',

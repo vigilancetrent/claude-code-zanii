@@ -53,3 +53,15 @@ export function persistGoalClear(): void {
   const sessionId = getSessionId() as UUID
   clearGoalEntryOnDisk(sessionId)
 }
+
+export function copyGoalToFork(
+  forkSessionId: UUID,
+  forkTranscriptPath: string,
+  saveGoalEntry: typeof saveGoalOnDisk = saveGoalOnDisk,
+): GoalState | undefined {
+  const goal = getGoal()
+  if (!goal) return undefined
+  const copy = { ...goal }
+  saveGoalEntry(forkSessionId, copy, forkTranscriptPath)
+  return copy
+}

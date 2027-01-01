@@ -38,6 +38,8 @@ import {
   buildBudgetLimitPrompt,
   buildContinuationPrompt,
 } from 'src/services/goal/prompts.js'
+import { recordHarnessEvent } from 'src/utils/harnessEvents.js'
+import { getInitialSettings } from 'src/utils/settings/settings.js'
 import {
   enqueue,
   getCommandQueueSnapshot,
@@ -112,6 +114,11 @@ export function useGoalContinuation(opts: UseGoalContinuationOpts): void {
       return
     }
 
+    if (getInitialSettings().goalContinuation === false) {
+      hookLog('skip: goalContinuation setting is false')
+      return
+    }
+
     const goal = getGoal()
     if (!goal) {
       budgetLimitFiredRef.current = false
@@ -164,6 +171,7 @@ export function useGoalContinuation(opts: UseGoalContinuationOpts): void {
 
     const turns = incrementGoalTurns()
     persistCurrentGoal()
+    recordHarnessEvent('goal_continuation', `round ${turns}`)
 
     const prompt = buildContinuationPrompt(goal)
     logForDebugging(

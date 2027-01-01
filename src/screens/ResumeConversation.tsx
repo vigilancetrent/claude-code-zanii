@@ -3,7 +3,7 @@ import type { UUID } from 'crypto';
 import { dirname } from 'path';
 import React from 'react';
 import { useTerminalSize } from 'src/hooks/useTerminalSize.js';
-import { getOriginalCwd, switchSession } from '../bootstrap/state.js';
+import { getOriginalCwd, getSessionId, switchSession } from '../bootstrap/state.js';
 import type { Command } from '../commands.js';
 import { LogSelector } from '../components/LogSelector.js';
 import { Spinner } from '../components/Spinner.js';
@@ -301,8 +301,9 @@ export function ResumeConversation({
         const { hydrateGoalFromTranscript } =
           require('src/services/goal/goalStorage.js') as typeof import('src/services/goal/goalStorage.js');
         const goalsMap = new Map<UUID, import('src/types/logs.js').GoalState>();
-        goalsMap.set(result.sessionId, result.goal);
-        hydrateGoalFromTranscript(goalsMap, result.sessionId);
+        const goalSessionId = forkSession ? (getSessionId() as UUID) : result.sessionId;
+        goalsMap.set(goalSessionId, result.goal);
+        hydrateGoalFromTranscript(goalsMap, goalSessionId);
       }
 
       if (feature('CONTEXT_COLLAPSE')) {

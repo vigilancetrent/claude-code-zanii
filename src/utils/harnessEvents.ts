@@ -18,6 +18,7 @@ export type HarnessEventName =
   | 'open_tasks'
   | 'final_check'
   | 'long_job'
+  | 'goal_continuation'
   | 'stalled_tool'
   | 'file_claim_conflict'
   | 'agent_idle_stop'

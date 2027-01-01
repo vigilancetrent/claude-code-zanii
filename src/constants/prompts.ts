@@ -86,6 +86,8 @@ import { isUndercover } from '../utils/undercover.js'
 import { getAntModelOverrideConfig } from '../utils/model/antModels.js'
 import { isMcpInstructionsDeltaEnabled } from '../utils/mcpInstructionsDelta.js'
 import { getCurrentMode } from 'src/modes/store.js'
+import { getGoal } from '../services/goal/goalState.js'
+import { buildActiveGoalSection } from '../services/goal/prompts.js'
 
 // Dead code elimination: conditional imports for feature-gated modules
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -500,6 +502,10 @@ function getFocusModeSection(): string | null {
   return isFocusModeActive() ? FOCUS_MODE_PROMPT : null
 }
 
+function getSessionGoalSection(): string | null {
+  return buildActiveGoalSection(getGoal())
+}
+
 function getModePersonaSection(): string | null {
   const mode = getCurrentMode()
   if (!mode.systemPrompt) return null
@@ -567,6 +573,10 @@ ${CYBER_RISK_INSTRUCTION}`,
         getOutputStyleSection(outputStyleConfig),
       ),
       conductorSection('focus_mode', getFocusModeSection()),
+      conductorSection(
+        'session_goal',
+        feature('GOAL') ? getSessionGoalSection() : null,
+      ),
       conductorSection('scratchpad', getScratchpadInstructions()),
     ].filter(section => section !== null)
   }
@@ -603,6 +613,17 @@ ${CYBER_RISK_INSTRUCTION}`,
           () => getFocusModeSection(),
           '/focus toggles between turns',
         ),
+    ...(feature('GOAL')
+      ? [
+          freezeSections
+            ? systemPromptSection('session_goal', () => getSessionGoalSection())
+            : DANGEROUS_uncachedSystemPromptSection(
+                'session_goal',
+                () => getSessionGoalSection(),
+                '/goal and the goal tool change it between turns',
+              ),
+        ]
+      : []),
     ...(freezeSections
       ? []
       : [

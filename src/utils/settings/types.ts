@@ -587,6 +587,12 @@ export const SettingsSchema = lazySchema(() =>
         .describe(
           'Show a short record at the end of each turn of the files changed, the commands run and whether the last check passed. Built from the tool history and shown to the user only. Default: true.',
         ),
+      goalContinuation: z
+        .boolean()
+        .optional()
+        .describe(
+          'While a /goal is active, start another turn automatically when the model stops, until the goal is complete, paused or blocked (default true). Set false to keep the goal in the prompt without automatic turns.',
+        ),
       repoMap: z
         .boolean()
         .optional()

@@ -3,10 +3,12 @@ import { mkdir, readFile, writeFile } from 'fs/promises'
 import { getOriginalCwd, getSessionId } from '../../bootstrap/state.js'
 import type { LocalJSXCommandContext } from '../../commands.js'
 import { logEvent } from '../../services/analytics/index.js'
+import { copyGoalToFork } from '../../services/goal/goalStorage.js'
 import type { LocalJSXCommandOnDone } from '../../types/command.js'
 import type {
   ContentReplacementEntry,
   Entry,
+  GoalState,
   LogOption,
   SerializedMessage,
   TranscriptMessage,
@@ -66,6 +68,7 @@ async function createFork(customTitle?: string): Promise<{
   forkPath: string
   serializedMessages: SerializedMessage[]
   contentReplacementRecords: ContentReplacementEntry['replacements']
+  goal: GoalState | undefined
 }> {
   const forkSessionId = randomUUID() as UUID
   const originalSessionId = getSessionId()
@@ -164,8 +167,10 @@ async function createFork(customTitle?: string): Promise<{
     encoding: 'utf8',
     mode: 0o600,
   })
+  const goal = copyGoalToFork(forkSessionId, forkSessionPath)
 
   return {
+    goal,
     sessionId: forkSessionId,
     title: customTitle,
     forkPath: forkSessionPath,
@@ -237,6 +242,7 @@ export async function call(
       forkPath,
       serializedMessages,
       contentReplacementRecords,
+      goal,
     } = await createFork(customTitle)
 
     // Build LogOption for resume
@@ -273,6 +279,7 @@ export async function call(
       sessionId,
       customTitle: effectiveTitle,
       contentReplacements: contentReplacementRecords,
+      goal,
     }
 
     // Resume into the fork
