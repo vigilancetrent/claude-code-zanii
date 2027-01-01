@@ -58,6 +58,7 @@ import {
   isDeferredTool,
   SEARCH_EXTRA_TOOLS_TOOL_NAME,
 } from '@claude-code-best/builtin-tools/tools/SearchExtraToolsTool/prompt.js'
+import { EXECUTE_TOOL_NAME } from '@claude-code-best/builtin-tools/tools/ExecuteTool/constants.js'
 import { getAllBaseTools } from '../../tools.js'
 import type { HookProgress } from '../../types/hooks.js'
 import { recordToolObservation } from '../langfuse/index.js'
@@ -644,17 +645,10 @@ export function buildSchemaNotSentHint(
     : tool.name
 
   return (
-    `\n\nTool "${toolDisplayName}" is deferred-loading and needs to be discovered before use.\n` +
-    `When using OpenAI-compatible models (DeepSeek, Ollama, etc.), follow these steps:\n` +
-    `1. First discover the tool with SearchExtraTools: ${SEARCH_EXTRA_TOOLS_TOOL_NAME}("select:${tool.name}")\n` +
-    `2. Then call ${toolDisplayName} tool\n` +
-    `\nExample:\n` +
-    `${SEARCH_EXTRA_TOOLS_TOOL_NAME}("select:${tool.name}") → ${toolDisplayName}({ ... })\n` +
-    `\nImportant notes:\n` +
-    `• Use camelCase parameter names (e.g., taskId), not snake_case (task_id)\n` +
-    `• All task tools (TaskGet, TaskCreate, TaskUpdate, TaskList) need to be discovered first\n` +
-    `• You can discover them all at once: ${SEARCH_EXTRA_TOOLS_TOOL_NAME}("select:TaskGet,TaskCreate,TaskUpdate,TaskList")\n` +
-    `\nSee docs/openai-task-tools.md for detailed guide.`
+    `\n\nTool "${toolDisplayName}" is a deferred tool. Its parameters were not loaded, so this call guessed them.\n` +
+    `Call it in two steps:\n` +
+    `1. ${SEARCH_EXTRA_TOOLS_TOOL_NAME}({"query": "select:${tool.name}"}) to see its parameters.\n` +
+    `2. ${EXECUTE_TOOL_NAME}({"tool_name": "${tool.name}", "params": {...}}) to run it.`
   )
 }
 

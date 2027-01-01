@@ -33,5 +33,5 @@ Example — MCP tool:
 - params: Object with the target tool's parameters. Check the tool's schema from SearchExtraTools discover: response.
 
 ## Failure handling
-If this tool returns an error, do NOT retry or re-search. Tell the user what failed and suggest alternatives.`
+If this tool returns an error, do NOT re-search for the same tool, it will loop. Read the error. Fix the parameters if they were wrong. Otherwise do the task another way, and tell the user what failed only when no other way is left.`
 }

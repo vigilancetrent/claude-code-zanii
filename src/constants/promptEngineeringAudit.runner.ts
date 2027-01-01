@@ -217,6 +217,9 @@ const standardTools: Tools = [
   { name: 'Agent' },
   { name: 'AskUserQuestion' },
   { name: 'TaskCreate' },
+  { name: 'SearchExtraTools' },
+  { name: 'ExecuteExtraTool' },
+  { name: 'CronCreate' },
 ] as any
 
 async function getFullPrompt(
@@ -252,8 +255,9 @@ describe('Opus 4.7 Prompt Engineering Audit', () => {
 
     test('lists core tools as directly callable', async () => {
       const prompt = await getFullPrompt()
-      expect(prompt).toContain('Core tools')
-      expect(prompt).toContain('can be called directly')
+      expect(prompt).toContain('These tools are in your tool list')
+      expect(prompt).toContain('Call them directly')
+      expect(prompt).not.toContain('CronCreate,')
     })
 
     test('provides concrete tool preference examples', async () => {
@@ -359,7 +363,7 @@ describe('Opus 4.7 Prompt Engineering Audit', () => {
 
     test('core tools are enumerated', async () => {
       const prompt = await getFullPrompt()
-      expect(prompt).toContain('Core tools')
+      expect(prompt).toContain('AskUserQuestion, TaskCreate, SearchExtraTools')
     })
   })
 
@@ -532,7 +536,7 @@ describe('Opus 4.7 Prompt Engineering Audit', () => {
 
     test('core tools are listed as always available', async () => {
       const prompt = await getFullPrompt()
-      expect(prompt).toContain('call them directly')
+      expect(prompt).toContain('Call them directly')
     })
   })
 

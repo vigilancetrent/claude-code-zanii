@@ -7,7 +7,7 @@ export { SEARCH_EXTRA_TOOLS_TOOL_NAME } from './constants.js'
 
 import { SEARCH_EXTRA_TOOLS_TOOL_NAME } from './constants.js'
 
-const PROMPT_HEAD = `Search for deferred tools by name or keyword. LOW PRIORITY — only use this tool when no core tool can accomplish the task. Core tools (Read, Edit, Write, Bash, Glob, Grep, Agent, WebFetch, WebSearch, Skill) are always available and should be used directly. This tool is for discovering additional capabilities like MCP tools, cron scheduling, worktree management, agent teams (TeamCreate, TeamDelete, SendMessage), etc.
+const PROMPT_HEAD = `Search for deferred tools by name or keyword. When a tool already in your tool list can do the task, call that tool directly. Search here when none can, when the task names a deferred tool, and always before telling the user a capability is unavailable. This tool is for discovering additional capabilities like MCP tools, cron scheduling, worktree management, agent teams (TeamCreate, TeamDelete, SendMessage), etc.
 
 `
 
@@ -58,7 +58,8 @@ If you don't know the exact tool name, use keyword search first:
 - "+slack send" — require "slack" in the name, rank by remaining terms
 
 ## Failure policy
-If ExecuteExtraTool fails, do NOT re-search for the same tool — it will loop. Stop and tell the user what failed.`
+If a search finds nothing, try different keywords once, then do the task another way with the tools you have.
+If ExecuteExtraTool fails, do NOT re-search for the same tool, it will loop. Read the error. Fix the parameters if they were wrong. Otherwise do the task another way, and tell the user what failed only when no other way is left.`
 
 /**
  * Check if a tool should be deferred (requires SearchExtraTools to load).

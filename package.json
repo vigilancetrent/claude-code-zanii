@@ -73,6 +73,7 @@
     "test:production:bun": "bun run scripts/production-test.ts --bun",
     "check:bundle": "bun run scripts/check-bundle-integrity.ts",
     "check:unused": "knip-bun",
+    "context:report": "bun run scripts/context-report.ts",
     "health": "bun run scripts/health-check.ts",
     "setup:ripgrep": "node scripts/postinstall.cjs",
     "setup:chrome": "node scripts/setup-chrome-mcp.mjs",

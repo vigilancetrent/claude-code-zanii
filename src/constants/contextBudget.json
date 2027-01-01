@@ -1,0 +1,7 @@
+{
+  "fullSystemPromptChars": 31550,
+  "leanSystemPromptChars": 3410,
+  "fullToolsChars": 71200,
+  "leanToolsChars": 15870,
+  "largestToolChars": 11540
+}
