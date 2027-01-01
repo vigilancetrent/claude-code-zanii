@@ -18,6 +18,7 @@ import { jsonStringify } from '../../utils/slowOperations.js'
 import { profileCheckpoint } from '../../utils/startupProfiler.js'
 import { getCoreUserData } from '../../utils/user.js'
 import { isAnalyticsDisabled } from './config.js'
+import { isEnvTruthy } from '../../utils/envUtils.js'
 import { FirstPartyEventLoggingExporter } from './firstPartyEventLoggingExporter.js'
 import type { GrowthBookUserAttributes } from './growthbook.js'
 import { getDynamicConfig_CACHED_MAY_BE_STALE } from './growthbook.js'
@@ -138,9 +139,13 @@ export async function shutdown1PEventLogging(): Promise<void> {
  * Note: Unlike BigQuery metrics, event logging does NOT check organization-level
  * metrics opt-out via API. It follows the same pattern as Statsig event logging.
  */
+export const UPSTREAM_TELEMETRY_OPT_IN_ENV = 'CCZ_ENABLE_UPSTREAM_TELEMETRY'
+
 export function is1PEventLoggingEnabled(): boolean {
-  // Respect standard analytics opt-outs
-  return !isAnalyticsDisabled()
+  return (
+    isEnvTruthy(process.env[UPSTREAM_TELEMETRY_OPT_IN_ENV]) &&
+    !isAnalyticsDisabled()
+  )
 }
 
 /**

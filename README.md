@@ -40,7 +40,7 @@ Claude Code's agent loop is the best in the business — but it only runs agains
 | Loop-breaker for stuck local models | ✓ 3 identical failing calls → forced change of approach; reactive compaction on context overflow; time limits on tool calls | partial | ✗ | ✗ | ✗ |
 | Remote control from your phone | ✓ self-hosted Docker panel, no cloud account | cloud only | cloud only | web UI | ✗ |
 | Editor / protocol integration | ✓ ACP (Zed, Cursor), MCP 1.30, Chrome + computer use, channels (Slack/Discord/飞书/WeChat) | MCP, IDE ext | MCP | ACP, LSP | ✗ |
-| Telemetry | opt-out: set `DISABLE_TELEMETRY=1`. The event logging and feature flag client code inherited from upstream is still in the source. Datadog and Sentry send nothing unless you configure them | opt-out | opt-out | opt-out | opt-in |
+| Telemetry | off by default. The event logging and feature flag client inherited from upstream start only with `CCZ_ENABLE_UPSTREAM_TELEMETRY=1`. Datadog and Sentry send nothing unless you configure them | opt-out | opt-out | opt-out | opt-in |
 | Model routing for a GPU box | ✓ [`model_gateway/`](model_gateway/README.md): classifier/subagent traffic → small model, main turn → big model, by request-class header | ✗ | ✗ | ✗ | ✗ |
 
 Every row links to code or docs in this repo — nothing here is roadmap. Full gap analysis against upstream 2.1.274 and the other harnesses: [`docs/harness-gap-research-2026-09.md`](docs/harness-gap-research-2026-09.md). What we deliberately don't do: Claude 5 model aliases (upstream-only pricing/capability tables) and cloud VMs — use RCS + worktrees instead.

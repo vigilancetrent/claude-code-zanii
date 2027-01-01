@@ -328,7 +328,7 @@ Each feature has a page under `docs/features/` (index: `docs/features/README.md`
 | OpenAI/Gemini/Grok 兼容层 | Restored |
 | Remote Control Server | Restored — 自托管 RCS + Web UI |
 | `packages/shell/`, `packages/swarm/`, `packages/mcp-server/`, `packages/cc-knowledge/` | Removed — 功能合并或废弃 |
-| Analytics / GrowthBook / Sentry | Not empty. `src/services/analytics/growthbook.ts` holds a local table (`LOCAL_GATE_DEFAULTS`) that switches about 35 features on without a GrowthBook server (`CLAUDE_CODE_DISABLE_LOCAL_GATES=1` bypasses it). The upstream event logging and GrowthBook client code is still present and is switched off by `DISABLE_TELEMETRY=1`. Datadog needs `DATADOG_LOGS_ENDPOINT` + `DATADOG_CLIENT_TOKEN`, Sentry needs `SENTRY_DSN`; both do nothing when unset |
+| Analytics / GrowthBook / Sentry | Not empty. `src/services/analytics/growthbook.ts` holds a local table (`LOCAL_GATE_DEFAULTS`) that switches about 35 features on without a GrowthBook server (`CLAUDE_CODE_DISABLE_LOCAL_GATES=1` bypasses it). The upstream event logging and GrowthBook client code is still present but starts only with `CCZ_ENABLE_UPSTREAM_TELEMETRY=1` (`is1PEventLoggingEnabled` in `firstPartyEventLogger.ts`); `DISABLE_TELEMETRY=1` still wins. Datadog needs `DATADOG_LOGS_ENDPOINT` + `DATADOG_CLIENT_TOKEN`, Sentry needs `SENTRY_DSN`; both do nothing when unset |
 | Magic Docs / LSP Server | Restored — Magic Docs 自动更新 + LSP 服务器管理器 |
 | Plugins / Marketplace | Restored — 插件安装/卸载/启用/禁用 + Marketplace 浏览 |
 | MCP OAuth | Simplified |
