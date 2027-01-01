@@ -1,3 +1,4 @@
+import { apiMigrationReference } from './apiMigration'
 import { asyncStorageReference } from './asyncStorage'
 import { autosaveReference } from './autosave'
 import { bookingConflictsReference } from './bookingConflicts'
@@ -10,7 +11,9 @@ import { hiddenUnitsReference } from './hiddenUnits'
 import { incrementalBuildReference } from './incrementalBuild'
 import { incrementalSpecReference } from './incrementalSpec'
 import { jobQueueReference } from './jobQueue'
+import { linkedBugsReference } from './linkedBugs'
 import { memoryLeakReference } from './memoryLeak'
+import { noisyLogsReference } from './noisyLogs'
 import { orderedMapReference } from './orderedMap'
 import { pluginApiReference } from './pluginApi'
 import { priceHistoryReference } from './priceHistory'
@@ -20,6 +23,7 @@ import { reportExportReference } from './reportExport'
 import { seatBillingReference } from './seatBilling'
 import { shiftPayReference } from './shiftPay'
 import { snapshotPruneReference } from './snapshotPrune'
+import { specFeatureReference } from './specFeature'
 import { staleCacheReference } from './staleCache'
 import { stockDriftReference } from './stockDrift'
 import { storeMigrationReference } from './storeMigration'
@@ -61,4 +65,8 @@ export const REFERENCES: Record<string, Reference> = {
   'hard-chat-channel': chatChannelReference,
   'hard-incremental-build': incrementalBuildReference,
   'hard-whole-minutes': wholeMinutesReference,
+  'long-linked-bugs': linkedBugsReference,
+  'long-api-migration': apiMigrationReference,
+  'long-noisy-logs': noisyLogsReference,
+  'long-spec-feature': specFeatureReference,
 }

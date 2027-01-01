@@ -1,4 +1,5 @@
-import { readFile } from 'node:fs/promises'
+import { summaryTable } from './report'
+import { readRunFile } from './results'
 
 type Result = {
   id: string
@@ -55,8 +56,6 @@ if (import.meta.main) {
     console.error('Use: bun evals/compare.ts <result.json> <result.json> [...]')
     process.exit(1)
   }
-  const runs = await Promise.all(
-    files.map(async file => JSON.parse(await readFile(file, 'utf8')) as Run),
-  )
-  console.log(compareRuns(runs))
+  const runs = files.map(readRunFile)
+  console.log(`${summaryTable(runs)}\n\n${compareRuns(runs)}`)
 }

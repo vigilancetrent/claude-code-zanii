@@ -2,6 +2,7 @@ import { readdir, readFile, stat } from 'fs/promises'
 import { join } from 'path'
 import { getProjectDir, getProjectsDir } from './sessionStorage.js'
 import { type HarnessEvent, readHarnessEvents } from './harnessEvents.js'
+import { summarizeTurns, type TurnStats } from './harnessTurns.js'
 
 const MAX_FILE_BYTES = 100_000_000
 const REFUSED =
@@ -47,6 +48,7 @@ export type HarnessMetrics = {
   models: Record<string, ModelCount>
   tools: Record<string, ToolCount>
   events: Record<string, number>
+  turns?: Record<string, TurnStats>
 }
 
 export function emptyMetrics(): HarnessMetrics {
@@ -137,7 +139,8 @@ export function addTranscript(
 
 function countEvents(events: HarnessEvent[]): Record<string, number> {
   const counts: Record<string, number> = {}
-  for (const { event } of events) counts[event] = (counts[event] ?? 0) + 1
+  for (const { event } of events)
+    if (event !== 'turn') counts[event] = (counts[event] ?? 0) + 1
   return counts
 }
 
@@ -177,13 +180,16 @@ export async function collectMetrics(options: {
     else metrics.sessions++
     addTranscript(metrics, parseRows(await readFile(path, 'utf8')), since)
   }
-  metrics.events = countEvents(await readHarnessEvents(since))
+  const events = await readHarnessEvents(since)
+  metrics.events = countEvents(events)
+  metrics.turns = summarizeTurns(events)
   return metrics
 }
 
 const percent = (part: number, whole: number) =>
   whole ? `${Math.round((part / whole) * 100)}%` : '-'
 const thousands = (value: number) => value.toLocaleString('en-US')
+const seconds = (milliseconds: number) => `${(milliseconds / 1000).toFixed(1)}s`
 
 function table(header: string[], rows: string[][]): string {
   const widths = header.map((title, column) =>
@@ -224,6 +230,22 @@ export function formatMetrics(metrics: HarnessMetrics, days: number): string {
   const events = Object.entries(metrics.events)
     .sort((a, b) => b[1] - a[1])
     .map(([name, count]) => [name.replaceAll('_', ' '), thousands(count)])
+  const turns = Object.entries(metrics.turns ?? {})
+    .sort((a, b) => b[1].turns - a[1].turns)
+    .map(([name, stats]) => [
+      name,
+      thousands(stats.turns),
+      seconds(stats.medianMs),
+      seconds(stats.p90Ms),
+      stats.modelWaitShare === null
+        ? '-'
+        : `${Math.round(stats.modelWaitShare * 100)}%`,
+      percent(stats.toolFailures, stats.toolCalls),
+      percent(stats.checked, stats.turns),
+      percent(stats.failed, stats.turns),
+      percent(stats.unchecked, stats.turns),
+      percent(stats.noVerdict, stats.turns),
+    ])
   return [
     `Last ${days} days: ${thousands(metrics.sessions)} sessions, ${thousands(metrics.userTurns)} requests from the user, ${thousands(metrics.agentRuns)} sub-agent runs, ${thousands(metrics.compactions)} compactions`,
     table(
@@ -242,5 +264,24 @@ export function formatMetrics(metrics: HarnessMetrics, days: number): string {
     events.length
       ? table(['Harness event', 'Times'], events)
       : 'No harness events recorded.',
+    ...(turns.length
+      ? [
+          `Turns of interactive sessions, all projects:\n${table(
+            [
+              'Model',
+              'Turns',
+              'Median',
+              '90th pct',
+              'Model wait',
+              'Tools failed',
+              'Checked',
+              'Failed',
+              'Unchecked',
+              'No verdict',
+            ],
+            turns,
+          )}`,
+        ]
+      : []),
   ].join('\n\n')
 }

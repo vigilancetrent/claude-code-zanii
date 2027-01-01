@@ -1,10 +1,14 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { frozenBuildHash } from './freeze'
 import { HARD_TASKS } from './hardTasks'
-import { judgeRun, readReport } from './outcome'
+import { LONG_TASKS } from './long'
+import { measureCpuBusy } from './machine'
+import { createStreamClock, judgeRun, modelWaitMs, readReport } from './outcome'
 import { runProcess, stopAllOnInterrupt } from './processes'
 import { reportRun } from './report'
 import {
@@ -32,6 +36,16 @@ const ALLOWED_TOOLS = [
     command => `Bash(${command}:*)`,
   ),
 ].join(',')
+const AGENT_STARTING_TOOLS = [
+  'Agent',
+  'Workflow',
+  'Skill',
+  'TeamCreate',
+  'SendMessage',
+].join(',')
+const AGENT_CHOICES = ['on', 'off']
+const ENV_FORM = /^[A-Za-z_][A-Za-z0-9_]*=/
+const CONFIG_HOME_VARIABLE = 'CLAUDE_CONFIG_DIR'
 
 type Attempt = { id: string; run: number; task: EvalTask }
 
@@ -52,8 +66,23 @@ const { values } = parseArgs({
     split: { type: 'string', default: 'all' },
     notes: { type: 'string' },
     resume: { type: 'boolean', default: false },
+    agents: { type: 'string', default: 'on' },
+    'clean-home': { type: 'boolean', default: false },
+    env: { type: 'string', multiple: true, default: [] },
   },
 })
+
+if (!AGENT_CHOICES.includes(values.agents))
+  throw new Error('--agents must be on or off')
+const badEnv = values.env.filter(pair => !ENV_FORM.test(pair))
+if (badEnv.length)
+  throw new Error(`--env must be NAME=VALUE, got: ${badEnv.join(', ')}`)
+const armEnv = Object.fromEntries(
+  values.env.map(pair => {
+    const at = pair.indexOf('=')
+    return [pair.slice(0, at), pair.slice(at + 1)]
+  }),
+)
 
 function agentArgs(): string[] {
   return [
@@ -66,6 +95,9 @@ function agentArgs(): string[] {
     'acceptEdits',
     '--allowedTools',
     ALLOWED_TOOLS,
+    ...(values.agents === 'off'
+      ? ['--disallowedTools', AGENT_STARTING_TOOLS]
+      : []),
     ...(values.settings ? ['--settings', resolve(values.settings)] : []),
     ...(values.model ? ['--model', values.model] : []),
     ...(values.effort ? ['--effort', values.effort] : []),
@@ -110,7 +142,7 @@ function readTrace(stdout: string): string {
 }
 
 function selectTasks(): EvalTask[] {
-  const all = [...TASKS, ...HARD_TASKS]
+  const all = [...TASKS, ...HARD_TASKS, ...LONG_TASKS]
   const names = values.only?.split(',')
   const unknown = names?.filter(name => !all.some(task => task.id === name))
   if (unknown?.length) throw new Error(`Unknown tasks: ${unknown.join(', ')}`)
@@ -118,7 +150,8 @@ function selectTasks(): EvalTask[] {
   const levels = new Map([
     ['normal', TASKS],
     ['hard', HARD_TASKS],
-    ['all', all],
+    ['long', LONG_TASKS],
+    ['all', [...TASKS, ...HARD_TASKS]],
   ])
   const chosen = levels.get(values.level)
   if (!chosen) throw new Error(`Unknown level: ${values.level}`)
@@ -142,13 +175,13 @@ function hashFile(path: string | undefined): string {
   return existsSync(path) ? hashText(readFileSync(path)) : MISSING_FILE
 }
 
-function describeSettings(): RunSettings {
-  const tasks = [...TASKS, ...HARD_TASKS].map(task => [
-    task.id,
-    task.prompt,
-    task.files,
-    checkSource(task),
-  ])
+function describeSettings(selected: EvalTask[]): RunSettings {
+  const usesLongTasks = selected.some(task => LONG_TASKS.includes(task))
+  const tasks = [
+    ...TASKS,
+    ...HARD_TASKS,
+    ...(usesLongTasks ? LONG_TASKS : []),
+  ].map(task => [task.id, task.prompt, task.files, checkSource(task)])
   return {
     ccz: resolve(values.ccz),
     cczHash: hashFile(values.ccz),
@@ -160,6 +193,10 @@ function describeSettings(): RunSettings {
     notes: values.notes ? resolve(values.notes) : '',
     notesHash: hashFile(values.notes),
     tasksHash: hashText(JSON.stringify(tasks)),
+    agents: values.agents,
+    cleanHome: values['clean-home'] ? 'on' : 'off',
+    env: [...values.env].sort().join(' '),
+    buildHash: frozenBuildHash(values.ccz),
   }
 }
 
@@ -167,17 +204,25 @@ async function runAgent(
   { id, run, task }: Attempt,
   folder: string,
   started: number,
+  home: string | undefined,
 ): Promise<Result> {
+  const cpuBusyAtStart = await measureCpuBusy()
+  const clock = createStreamClock()
+  const agentStarted = Date.now()
   const agent = await runProcess('node', agentArgs(), {
     cwd: folder,
     timeoutMs: positive('minutes', values.minutes) * 60_000,
     input: task.prompt,
+    onStdout: clock.take,
     env: {
+      ...armEnv,
       CCZ_HEADLESS_MEMORY: '0',
       ...(values.notes ? { CCZ_MODEL_NOTES_FILE: resolve(values.notes) } : {}),
+      ...(home ? { [CONFIG_HOME_VARIABLE]: home } : {}),
     },
   })
-  const seconds = Math.round((Date.now() - started) / 1000)
+  const ended = Date.now()
+  const seconds = Math.round((ended - started) / 1000)
   const report = readReport(agent.stdout)
   const check = await runHiddenCheck(task, folder)
   await writeFile(
@@ -191,9 +236,19 @@ async function runAgent(
     checkPassed: check.passed,
     seconds,
     turns: report.turns,
+    requests: report.requests,
     inputTokens: report.inputTokens,
+    cachedTokens: report.cachedTokens,
     outputTokens: report.outputTokens,
     tokensKnown: report.finished,
+    ...(report.apiSeconds === undefined
+      ? {}
+      : { apiSeconds: report.apiSeconds }),
+    modelWaitSeconds: Math.round(
+      modelWaitMs(clock.stamps, agentStarted, ended) / 1000,
+    ),
+    ...(cpuBusyAtStart === undefined ? {} : { cpuBusyAtStart }),
+    agentCalls: report.agentCalls,
     timedOut: agent.timedOut,
     model: report.model,
   }
@@ -202,9 +257,12 @@ async function runAgent(
 async function runTask(attempt: Attempt): Promise<Result> {
   const started = Date.now()
   let folder: string | undefined
+  let home: string | undefined
   try {
     folder = await createFolder(attempt.task)
-    return await runAgent(attempt, folder, started)
+    if (values['clean-home'])
+      home = await mkdtemp(join(tmpdir(), 'ccz-eval-home-'))
+    return await runAgent(attempt, folder, started, home)
   } catch (error) {
     return {
       id: attempt.id,
@@ -220,6 +278,7 @@ async function runTask(attempt: Attempt): Promise<Result> {
       timedOut: false,
     }
   } finally {
+    if (home) await removeFolder(home)
     if (folder && values.keep) console.log(`  kept ${folder}`)
     else if (folder) await removeFolder(folder)
   }
@@ -258,13 +317,14 @@ stopAllOnInterrupt()
 const repeat = positive('repeat', values.repeat)
 const parallel = positive('parallel', values.parallel)
 positive('minutes', values.minutes)
+const selected = selectTasks()
 const planned: Attempt[] = Array.from({ length: repeat }, (_, index) =>
-  selectTasks().map(task => ({ id: task.id, run: index + 1, task })),
+  selected.map(task => ({ id: task.id, run: index + 1, task })),
 ).flat()
 const traceFolder = resolve(values.out, `${values.label}-traces`)
 await mkdir(traceFolder, { recursive: true })
 const resultPath = join(values.out, `${values.label}.json`)
-const runSettings = describeSettings()
+const runSettings = describeSettings(selected)
 const results = loadFinished(resultPath, runSettings)
 const queue = remainingAttempts(planned, results)
 const total = results.length + queue.length

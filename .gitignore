@@ -69,3 +69,4 @@ credentials.json
 # VCR fixtures recorded by tests (src/services/vcr.ts); never commit
 /fixtures/
 evals/results/
+.eval-builds/

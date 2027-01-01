@@ -32,12 +32,23 @@ export type HarnessEventName =
   | 'dream_backup_failed'
   | 'edit_failed'
   | 'edit_repaired'
+  | 'turn'
+
+export type TurnMetrics = {
+  model: string
+  wallMs: number
+  apiMs?: number
+  toolCalls: number
+  toolFailures: number
+  verdict?: 'checked' | 'failed' | 'unchecked'
+}
 
 export type HarnessEvent = {
   at: string
   session: string
   event: HarnessEventName
   detail: string
+  turn?: TurnMetrics
 }
 
 const MAX_DETAIL_CHARS = 200
@@ -46,7 +57,11 @@ export function harnessEventsPath(): string {
   return join(getClaudeConfigHomeDir(), 'harness-events.jsonl')
 }
 
-export function recordHarnessEvent(event: HarnessEventName, detail = ''): void {
+export function recordHarnessEvent(
+  event: HarnessEventName,
+  detail = '',
+  turn?: TurnMetrics,
+): void {
   logForDebugging(`[harness] ${event} ${detail}`)
   if (process.env.NODE_ENV === 'test') return
   const entry: HarnessEvent = {
@@ -54,6 +69,7 @@ export function recordHarnessEvent(event: HarnessEventName, detail = ''): void {
     session: getSessionId(),
     event,
     detail: detail.slice(0, MAX_DETAIL_CHARS),
+    ...(turn ? { turn } : {}),
   }
   void appendFile(harnessEventsPath(), `${JSON.stringify(entry)}\n`).catch(
     error => logForDebugging(`[harness] event was not saved: ${String(error)}`),

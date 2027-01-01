@@ -75,6 +75,7 @@
     "check:unused": "knip-bun",
     "context:report": "bun run scripts/context-report.ts",
     "health": "bun run scripts/health-check.ts",
+    "evals": "bun evals/cli.ts",
     "setup:ripgrep": "node scripts/postinstall.cjs",
     "setup:chrome": "node scripts/setup-chrome-mcp.mjs",
     "docs:dev": "npx mintlify dev",

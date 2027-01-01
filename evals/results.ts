@@ -16,9 +16,15 @@ export type Result = {
   passed: boolean
   seconds: number
   turns: number
+  requests?: number
   inputTokens?: number
+  cachedTokens?: number
   outputTokens: number
   tokensKnown?: boolean
+  apiSeconds?: number
+  modelWaitSeconds?: number
+  cpuBusyAtStart?: number
+  agentCalls?: number
   timedOut: boolean
   outcome?: Outcome
   checkPassed?: boolean
@@ -37,6 +43,17 @@ export type RunSettings = {
   notes: string
   notesHash: string
   tasksHash: string
+  agents: string
+  cleanHome: string
+  env: string
+  buildHash: string
+}
+
+const SETTINGS_OF_OLDER_RUNNERS: Partial<RunSettings> = {
+  agents: 'on',
+  cleanHome: 'off',
+  env: '',
+  buildHash: '',
 }
 
 export type RunFile = {
@@ -48,7 +65,9 @@ export type RunFile = {
   total: number
   seconds: number
   turns: number
+  requests?: number
   inputTokens?: number
+  cachedTokens?: number
   outputTokens: number
   results: Result[]
 }
@@ -77,7 +96,9 @@ export function buildRunFile(
     total,
     seconds: sum(result => result.seconds),
     turns: sum(result => result.turns),
+    requests: sum(result => result.requests ?? 0),
     inputTokens: sum(result => result.inputTokens ?? 0),
+    cachedTokens: sum(result => result.cachedTokens ?? 0),
     outputTokens: sum(result => result.outputTokens),
     results,
   }
@@ -100,7 +121,7 @@ export function changedSettings(
 ): string[] {
   if (!before) return ['a result file from an older runner']
   return (Object.keys(now) as (keyof RunSettings)[]).filter(
-    name => before[name] !== now[name],
+    name => (before[name] ?? SETTINGS_OF_OLDER_RUNNERS[name]) !== now[name],
   )
 }
 

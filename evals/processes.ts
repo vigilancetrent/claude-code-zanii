@@ -18,6 +18,7 @@ export type ProcessOptions = {
   timeoutMs: number
   input?: string
   env?: NodeJS.ProcessEnv
+  onStdout?: (chunk: Buffer) => void
 }
 
 function stopTree(pid: number | undefined): void {
@@ -85,7 +86,10 @@ export function runProcess(
       grace = setTimeout(() => finish(null), OUTPUT_GRACE_MS)
     }, options.timeoutMs)
 
-    child.stdout.on('data', chunk => stdout.push(chunk))
+    child.stdout.on('data', chunk => {
+      stdout.push(chunk)
+      options.onStdout?.(chunk)
+    })
     child.stderr.on('data', chunk => stderr.push(chunk))
     child.on('error', error => finish(null, String(error)))
     child.on('exit', code => {

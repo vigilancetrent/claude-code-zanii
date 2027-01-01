@@ -170,6 +170,7 @@ import { errorMessage, toError } from '../utils/errors.js';
 import { isHumanTurn } from '../utils/messagePredicates.js';
 import { getInitialSettings } from '../utils/settings/settings.js';
 import { buildTurnRecord, messagesOfLastTurn } from '../utils/turnRecord.js';
+import { markTurnStart, recordTurnMetrics } from '../utils/harnessTurns.js';
 import { logError } from '../utils/log.js';
 import { getCwd } from '../utils/cwd.js';
 // Dead code elimination: conditional imports
@@ -1245,6 +1246,7 @@ export function REPL({
     loadingStartTimeRef.current = Date.now();
     totalPausedMsRef.current = 0;
     pauseStartTimeRef.current = null;
+    markTurnStart();
   }, []);
 
   // Reset timing refs inline when isQueryActive transitions false→true.
@@ -3966,6 +3968,12 @@ export function REPL({
           // Skip if user aborted or if in loop mode (too noisy between ticks)
           // Defer if swarm teammates are still running (show when they finish)
           const turnDurationMs = Date.now() - loadingStartTimeRef.current - totalPausedMsRef.current;
+          recordTurnMetrics({
+            model: mainLoopModelParam,
+            wallMs: turnDurationMs,
+            messages: messagesOfLastTurn(messagesRef.current),
+            verdict: turnRecord?.verdict,
+          });
           if (
             (turnDurationMs > 30000 || budgetInfo !== undefined) &&
             !abortController.signal.aborted &&

@@ -2,6 +2,8 @@ import { readRunFile, type Result, type RunFile } from './results'
 
 const Z_95_PERCENT = 1.959964
 const MAX_CELL_CHARS = 200
+const BUSY_MODEL_SHARE = 0.5
+const BUSY_TIMEOUT = 'timeout, machine may have been busy'
 
 export function wilsonRange(
   passed: number,
@@ -23,9 +25,21 @@ export function wilsonRange(
 
 const percent = (share: number) => `${(share * 100).toFixed(1)}%`
 
-const outcomeOf = (result: Result) =>
-  result.outcome ??
-  (result.timedOut ? 'timeout' : result.passed ? 'passed' : 'failed')
+const thousands = (value: number) => Math.round(value).toLocaleString('en-US')
+
+export function machineMayHaveBeenBusy(result: Result): boolean {
+  if (!result.timedOut || !(result.seconds > 0)) return false
+  const waited = result.apiSeconds ?? result.modelWaitSeconds
+  return waited !== undefined && waited / result.seconds < BUSY_MODEL_SHARE
+}
+
+function outcomeOf(result: Result): string {
+  if (machineMayHaveBeenBusy(result)) return BUSY_TIMEOUT
+  return (
+    result.outcome ??
+    (result.timedOut ? 'timeout' : result.passed ? 'passed' : 'failed')
+  )
+}
 
 const countsAsPass = (result: Result) => result.passed && !result.timedOut
 
@@ -47,16 +61,90 @@ function countOutcomes(results: Result[]): string {
 }
 
 function tokenText(results: Result[]): string {
-  const known = results.filter(
-    result => result.tokensKnown ?? result.outputTokens > 0,
-  )
+  const unknown = results.filter(
+    result => !(result.tokensKnown ?? result.outputTokens > 0),
+  ).length
   const sum = (pick: (result: Result) => number) =>
-    known.reduce((value, result) => value + pick(result), 0)
-  const unknown = results.length - known.length
-  const input = known.every(result => result.inputTokens !== undefined)
-    ? `${sum(result => result.inputTokens ?? 0)} in`
+    results.reduce((value, result) => value + pick(result), 0)
+  const cached = sum(result => result.cachedTokens ?? 0)
+  const input = results.every(result => result.inputTokens !== undefined)
+    ? `${sum(result => result.inputTokens ?? 0)} in${cached ? ` (${cached} cached)` : ''}`
     : 'input unknown'
-  return `${input}, ${sum(result => result.outputTokens)} out${unknown ? ` (unknown for ${unknown} runs)` : ''}`
+  return `${input}, ${sum(result => result.outputTokens)} out${unknown ? ` (totals unknown for ${unknown} runs)` : ''}`
+}
+
+export type ArmSummary = {
+  label: string
+  agents: string
+  runs: number
+  passed: number
+  low: number
+  high: number
+  inputTokensPerPass?: number
+  outputTokensPerPass?: number
+  minutesPerPass?: number
+}
+
+export function summarizeArm(run: RunFile): ArmSummary {
+  const { results } = run
+  const passed = results.filter(countsAsPass).length
+  const sum = (pick: (result: Result) => number) =>
+    results.reduce((value, result) => value + pick(result), 0)
+  const usedAgents = results.filter(result => result.agentCalls).length
+  return {
+    label: run.label,
+    agents: run.runSettings?.agents
+      ? `${run.runSettings.agents}${usedAgents ? `, used in ${usedAgents} of ${results.length} runs` : ''}`
+      : 'not recorded',
+    runs: results.length,
+    passed,
+    ...wilsonRange(passed, results.length),
+    ...(passed
+      ? {
+          inputTokensPerPass: sum(result => result.inputTokens ?? 0) / passed,
+          outputTokensPerPass: sum(result => result.outputTokens) / passed,
+          minutesPerPass: sum(result => result.seconds) / 60 / passed,
+        }
+      : {}),
+  }
+}
+
+function costCells(summary: ArmSummary): string[] {
+  if (summary.minutesPerPass === undefined) return ['no passes', 'no passes']
+  return [
+    `${thousands(summary.inputTokensPerPass ?? 0)} in, ${thousands(summary.outputTokensPerPass ?? 0)} out`,
+    summary.minutesPerPass.toFixed(1),
+  ]
+}
+
+export function summaryTable(runs: RunFile[]): string {
+  const rows = runs
+    .map(summarizeArm)
+    .map(summary =>
+      [
+        summary.label,
+        summary.agents,
+        summary.runs,
+        summary.passed,
+        summary.runs ? percent(summary.passed / summary.runs) : 'unknown',
+        `${percent(summary.low)} to ${percent(summary.high)}`,
+        ...costCells(summary),
+      ].join(' | '),
+    )
+  return [
+    '| Arm | Helper agents | Runs | Passes | Pass rate | 95% range | Tokens per pass | Minutes per pass |',
+    '|---|---|---|---|---|---|---|---|',
+    ...rows.map(row => `| ${row} |`),
+  ].join('\n')
+}
+
+function settingsLine(run: RunFile): string[] {
+  if (!run.runSettings) return []
+  const { cleanHome, env, buildHash } = run.runSettings
+  return [
+    `Settings: helper agents ${summarizeArm(run).agents}; clean home ${cleanHome ?? 'off'}; switches ${env || 'none'}; ${buildHash ? `frozen build ${buildHash}` : 'build not frozen'}`,
+    '',
+  ]
 }
 
 function taskRows(results: Result[]): string[] {
@@ -85,6 +173,8 @@ export function reportRun(run: RunFile): string {
   ).length
   const missing = run.total - results.length
   const failures = failureRows(results)
+  const busy = results.filter(machineMayHaveBeenBusy).length
+  const [tokensPerPass, minutesPerPass] = costCells(summarizeArm(run))
   return [
     `# ${run.model ?? 'unknown model'} (${run.label})`,
     '',
@@ -100,9 +190,16 @@ export function reportRun(run: RunFile): string {
           '',
         ]
       : []),
-    '| Runs | Passes | Pass rate | 95% range | Tokens | Time |',
-    '|---|---|---|---|---|---|',
-    `| ${results.length} | ${passed} | ${results.length ? percent(passed / results.length) : 'unknown'} | ${percent(low)} to ${percent(high)} | ${tokenText(results)} | ${duration(seconds)} |`,
+    ...(busy > 0
+      ? [
+          `WARNING: ${busy} runs timed out while ccz spent less than half of the time waiting for the model. The machine may have been busy, run them again.`,
+          '',
+        ]
+      : []),
+    ...settingsLine(run),
+    '| Runs | Passes | Pass rate | 95% range | Tokens | Time | Tokens per pass | Minutes per pass |',
+    '|---|---|---|---|---|---|---|---|',
+    `| ${results.length} | ${passed} | ${results.length ? percent(passed / results.length) : 'unknown'} | ${percent(low)} to ${percent(high)} | ${tokenText(results)} | ${duration(seconds)} | ${tokensPerPass} | ${minutesPerPass} |`,
     '',
     `Results: ${countOutcomes(results) || 'none'}`,
     '',
