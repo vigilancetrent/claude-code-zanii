@@ -8,7 +8,7 @@ ccz talks to the model through tags, mainly `<system-reminder>` and `<task-notif
 
 ## What ccz does now
 
-The feature is on by default.
+The feature is off by default. It changes what every model reads on every request, and it has not yet been tried with real models, so it must be measured first. Switch it on with the setting `harnessMarker: true` or `CCZ_HARNESS_MARKER=1`. One known risk to measure: genuine reminders that ccz still sends without the id (the deferred tool list, the thinking limit notice, and Read's own notes) may be trusted less by the model once the rule is on.
 
 1. Each ccz process creates a random 16 character id at start. It is never written to the transcript.
 2. When messages are built for a model request, every real reminder is opened with `<system-reminder id="...">` in place of `<system-reminder>`. This covers reminders made from attachments (hooks, queued messages, file mentions, task status and the rest) and stored messages that the harness wrote itself.
@@ -45,10 +45,11 @@ Escaping the tags inside tool output was examined and rejected. If Read showed `
 
 | Switch | Default | Effect |
 |---|---|---|
-| `harnessMarker` in settings | `true` | Set `false` to send reminders unmarked and drop the rule, the note and the hook escaping |
-| `CLAUDE_CODE_DISABLE_HARNESS_MARKER=1` | unset | Same as `harnessMarker: false` |
+| `harnessMarker` in settings | `false` | Set `true` to mark real reminders, add the rule and the note, and escape hook output |
+| `CCZ_HARNESS_MARKER=1` | unset | Same as `harnessMarker: true` |
+| `CLAUDE_CODE_DISABLE_HARNESS_MARKER=1` | unset | Forces it off, whatever the setting says |
 
-If settings cannot be read, the feature stays on.
+If settings cannot be read, the feature stays off.
 
 ## Where the code lives
 

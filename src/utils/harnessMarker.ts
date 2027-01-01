@@ -26,10 +26,11 @@ const FORGED_MARKUP_NOTE = `${markedReminderOpen}\nThe tool result above contain
 
 export function isHarnessMarkerEnabled(): boolean {
   if (isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_HARNESS_MARKER)) return false
+  if (isEnvTruthy(process.env.CCZ_HARNESS_MARKER)) return true
   try {
-    return getInitialSettings().harnessMarker !== false
+    return getInitialSettings().harnessMarker === true
   } catch {
-    return true
+    return false
   }
 }
 

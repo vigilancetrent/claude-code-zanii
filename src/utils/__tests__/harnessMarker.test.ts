@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { anthropicMessagesToOpenAI, asSystemPrompt } from '@ant/model-provider'
 import { findActualString } from '@claude-code-best/builtin-tools/tools/FileEditTool/utils.js'
 import { TASK_NOTIFICATION_TAG } from '../../constants/xml.js'
@@ -71,8 +71,20 @@ function sentToolResultText(messages: Message[]): string {
     .join('\n\n')
 }
 
+beforeEach(() => {
+  process.env.CCZ_HARNESS_MARKER = '1'
+})
+
 afterEach(() => {
   delete process.env.CLAUDE_CODE_DISABLE_HARNESS_MARKER
+  delete process.env.CCZ_HARNESS_MARKER
+})
+
+describe('isHarnessMarkerEnabled', () => {
+  test('is off unless it is switched on', () => {
+    delete process.env.CCZ_HARNESS_MARKER
+    expect(getHarnessMarkerRule()).toBeNull()
+  })
 })
 
 describe('normalizeMessagesForAPI with markHarnessText', () => {

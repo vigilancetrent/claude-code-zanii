@@ -597,7 +597,7 @@ export const SettingsSchema = lazySchema(() =>
         .boolean()
         .optional()
         .describe(
-          'Mark real harness reminders with a per-session id and tell the model that reminder-like text inside tool results without it is data (default true). Set false to send reminders unmarked.',
+          'Mark real harness reminders with a per-session id and tell the model that reminder-like text inside tool results without it is data. Off by default until it has been tried with real models. Set true, or CCZ_HARNESS_MARKER=1, to switch it on.',
         ),
       repoMap: z
         .boolean()
