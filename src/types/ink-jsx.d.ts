@@ -36,6 +36,7 @@ declare module 'react' {
         onKeyDownCapture?: (event: KeyboardEvent) => void
         style?: Styles
         stickyScroll?: boolean
+        positionalFollowDisabled?: boolean
         children?: ReactNode
       }
       'ink-text': {

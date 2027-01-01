@@ -205,6 +205,7 @@ import antTrace from './commands/ant-trace/index.js'
 import perfIssue from './commands/perf-issue/index.js'
 import sandboxToggle from './commands/sandbox-toggle/index.js'
 import tui, { tuiNonInteractive } from './commands/tui/index.js'
+import scrollSpeed from './commands/scroll-speed/index.js'
 import chrome from './commands/chrome/index.js'
 import stickers from './commands/stickers/index.js'
 import advisor from './commands/advisor.js'
@@ -465,6 +466,7 @@ const COMMANDS = memoize((): Command[] => [
   share,
   teleport,
   tui,
+  scrollSpeed,
   tuiNonInteractive,
   onboarding,
   ...(process.env.USER_TYPE === 'ant' && !process.env.IS_DEMO

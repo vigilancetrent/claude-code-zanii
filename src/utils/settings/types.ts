@@ -1320,6 +1320,34 @@ export const SettingsSchema = lazySchema(() =>
               ),
           }
         : {}),
+      autoScrollEnabled: z
+        .boolean()
+        .optional()
+        .describe(
+          'Full-screen view: when false, the view does not start following new output again after you send a message or scroll to the bottom. Ctrl+End still resumes following. Used when not set: true.',
+        ),
+      scrollSpeed: z
+        .number()
+        .positive()
+        .max(20)
+        .optional()
+        .describe(
+          'Full-screen view: rows moved per mouse wheel event, above 0 and up to 20, fractions allowed. CLAUDE_CODE_SCROLL_SPEED overrides it. Used when not set: 1.',
+        ),
+      wheelScrollAccelerationEnabled: z
+        .boolean()
+        .optional()
+        .describe(
+          'Full-screen view: when false, a fast wheel spin moves the same distance per event as a slow one. Used when not set: true.',
+        ),
+      maxProseWidth: z
+        .number()
+        .int()
+        .min(20)
+        .optional()
+        .describe(
+          'Wrap response text at this many columns in a wide terminal. Tables keep the full width. Not set: text uses the full width.',
+        ),
       prefersReducedMotion: z
         .boolean()
         .optional()

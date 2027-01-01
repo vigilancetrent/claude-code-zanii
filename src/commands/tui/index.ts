@@ -1,6 +1,7 @@
 import { getIsNonInteractiveSession } from '../../bootstrap/state.js'
 import { isFullscreenChosen, saveTuiChoice } from '../../utils/fullscreen.js'
 import type { Command, LocalCommandResult } from '../../types/command.js'
+import { isEnvTruthy } from '../../utils/envUtils.js'
 
 const USAGE_TEXT = [
   'Usage: /tui [subcommand]',
@@ -16,6 +17,7 @@ const USAGE_TEXT = [
   'Environment override:',
   '  CLAUDE_CODE_NO_FLICKER=1   force on',
   '  CLAUDE_CODE_NO_FLICKER=0   force off',
+  '  CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1   force off, whatever is saved',
 ].join('\n')
 
 function chooseTui(enabled: boolean): LocalCommandResult {
@@ -36,7 +38,10 @@ export async function callTui(args: string): Promise<LocalCommandResult> {
     const enabled = isFullscreenChosen()
     const envVal = process.env.CLAUDE_CODE_NO_FLICKER
     let envLine: string
-    if (envVal === '1' || envVal === 'true') {
+    if (isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN)) {
+      envLine =
+        'CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 (forced off via env var)'
+    } else if (envVal === '1' || envVal === 'true') {
       envLine = 'CLAUDE_CODE_NO_FLICKER=1 (forced on via env var)'
     } else if (envVal === '0' || envVal === 'false') {
       envLine = 'CLAUDE_CODE_NO_FLICKER=0 (forced off via env var)'

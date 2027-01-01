@@ -15,6 +15,7 @@ import { fileURLToPath } from 'url';
 import { ModalContext } from '../context/modalContext.js';
 import { PromptOverlayProvider, usePromptOverlay, usePromptOverlayDialog } from '../context/promptOverlayContext.js';
 import { useTerminalSize } from '../hooks/useTerminalSize.js';
+import { useAppState } from '../state/AppState.js';
 import { Box, ScrollBox, type ScrollBoxHandle, Text, instances } from '@anthropic/ink';
 import type { Message } from '../types/message.js';
 import { openBrowser, openPath } from '../utils/browser.js';
@@ -295,6 +296,7 @@ export function FullscreenLayout({
   onPillClick,
 }: Props): React.ReactNode {
   const { rows: terminalRows, columns } = useTerminalSize();
+  const followsAtBottom = useAppState(s => s.settings.autoScrollEnabled) !== false;
   // Scroll-derived chrome state lives HERE, not in REPL. StickyTracker
   // writes via ScrollChromeContext; pillVisible subscribes directly to
   // ScrollBox. Both change rarely (pill flips once per threshold crossing,
@@ -375,6 +377,7 @@ export function FullscreenLayout({
                 flexDirection="column"
                 paddingTop={padCollapsed ? 0 : 1}
                 stickyScroll
+                followWhenScrolledToBottom={followsAtBottom}
               >
                 <ScrollChromeContext value={chromeCtx}>{scrollable}</ScrollChromeContext>
                 {overlay}

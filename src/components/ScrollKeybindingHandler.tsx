@@ -5,6 +5,7 @@ import type { ScrollBoxHandle, FocusMove, SelectionState } from '@anthropic/ink'
 import { useSelection, type Key, useInput, isXtermJs, getClipboardPath } from '@anthropic/ink';
 import { useKeybindings } from '../keybindings/useKeybinding.js';
 import { logForDebugging } from '../utils/debug.js';
+import { isAutoScrollEnabled, isWheelScrollAccelerationEnabled, readScrollSpeed } from '../utils/fullscreenScroll.js';
 
 type Props = {
   scrollRef: RefObject<ScrollBoxHandle | null>;
@@ -172,13 +173,30 @@ export type WheelAccelState = {
    *  signature → disengage wheel mode so device-switch doesn't leak mouse
    *  accel to trackpad. */
   burstCount: number;
+  accelerationEnabled: boolean;
 };
+
+function wholeRowsCarryingFraction(state: WheelAccelState, rows: number): number {
+  const total = rows + state.frac;
+  const wholeRows = Math.floor(total);
+  state.frac = total - wholeRows;
+  return wholeRows;
+}
+
+function nativeWheelRows(state: WheelAccelState): number {
+  return state.base < 1 ? wholeRowsCarryingFraction(state, state.mult) : Math.floor(state.mult);
+}
 
 /** Compute rows for one wheel event, mutating accel state. Returns 0 when
  *  a direction flip is deferred for bounce detection — call sites no-op on
  *  step=0 (scrollBy(0) is a no-op, onScroll(false) is idempotent). Exported
  *  for tests. */
 export function computeWheelStep(state: WheelAccelState, dir: 1 | -1, now: number): number {
+  if (!state.accelerationEnabled) {
+    state.time = now;
+    state.dir = dir;
+    return wholeRowsCarryingFraction(state, state.base);
+  }
   if (!state.xtermJs) {
     // Device-switch guard ①: idle disengage. Runs BEFORE pendingFlip resolve
     // so a pending bounce (28% of last-mouse-events) doesn't bypass it via
@@ -201,7 +219,7 @@ export function computeWheelStep(state: WheelAccelState, dir: 1 | -1, now: numbe
         state.dir = dir;
         state.time = now;
         state.mult = state.base;
-        return Math.floor(state.mult);
+        return nativeWheelRows(state);
       }
       // Bounce confirmed: flipped back to original dir within the window.
       // state.dir/mult unchanged from pre-bounce. state.time was advanced to
@@ -268,7 +286,7 @@ export function computeWheelStep(state: WheelAccelState, dir: 1 | -1, now: numbe
       const cap = Math.max(WHEEL_ACCEL_MAX, state.base * 2);
       state.mult = Math.min(cap, state.mult + WHEEL_ACCEL_STEP);
     }
-    return Math.floor(state.mult);
+    return nativeWheelRows(state);
   }
 
   // ─── VSCODE (xterm.js, browser wheel events) ───
@@ -309,15 +327,12 @@ export function computeWheelStep(state: WheelAccelState, dir: 1 | -1, now: numbe
  *  detect which kind of terminal we're in, hence the knob. Called lazily
  *  from initAndLogWheelAccel so globalSettings.env has loaded. */
 export function readScrollSpeedBase(): number {
-  const raw = process.env.CLAUDE_CODE_SCROLL_SPEED;
-  if (!raw) return 1;
-  const n = parseFloat(raw);
-  return Number.isNaN(n) || n <= 0 ? 1 : Math.min(n, 20);
+  return readScrollSpeed();
 }
 
 /** Initial wheel accel state. xtermJs=true selects the decay curve.
  *  base is the native-path baseline rows/event (default 1). */
-export function initWheelAccel(xtermJs = false, base = 1): WheelAccelState {
+export function initWheelAccel(xtermJs = false, base = 1, accelerationEnabled = true): WheelAccelState {
   return {
     time: 0,
     mult: base,
@@ -328,6 +343,7 @@ export function initWheelAccel(xtermJs = false, base = 1): WheelAccelState {
     pendingFlip: false,
     wheelMode: false,
     burstCount: 0,
+    accelerationEnabled,
   };
 }
 
@@ -340,10 +356,19 @@ export function initWheelAccel(xtermJs = false, base = 1): WheelAccelState {
 function initAndLogWheelAccel(): WheelAccelState {
   const xtermJs = isXtermJs();
   const base = readScrollSpeedBase();
+  const accelerationEnabled = isWheelScrollAccelerationEnabled();
   logForDebugging(
-    `wheel accel: ${xtermJs ? 'decay (xterm.js)' : 'window (native)'} · base=${base} · TERM_PROGRAM=${process.env.TERM_PROGRAM ?? 'unset'}`,
+    `wheel accel: ${xtermJs ? 'decay (xterm.js)' : 'window (native)'} · base=${base} · acceleration=${accelerationEnabled} · TERM_PROGRAM=${process.env.TERM_PROGRAM ?? 'unset'}`,
   );
-  return initWheelAccel(xtermJs, base);
+  return initWheelAccel(xtermJs, base, accelerationEnabled);
+}
+
+function wheelAccelForCurrentSettings(current: WheelAccelState | null): WheelAccelState {
+  const isCurrent =
+    current !== null &&
+    current.base === readScrollSpeedBase() &&
+    current.accelerationEnabled === isWheelScrollAccelerationEnabled();
+  return isCurrent ? current : initAndLogWheelAccel();
 }
 
 // Drag-to-scroll: when dragging past the viewport edge, scroll by this many
@@ -477,7 +502,7 @@ export function ScrollKeybindingHandler({ scrollRef, isActive, onScroll, isModal
         // the wheel event instead (e.g. Settings Config's list navigation
         // inside the centered Modal, where the paginated slice always fits).
         if (!s || s.getScrollHeight() <= s.getViewportHeight()) return false;
-        wheelAccel.current ??= initAndLogWheelAccel();
+        wheelAccel.current = wheelAccelForCurrentSettings(wheelAccel.current);
         scrollUp(s, computeWheelStep(wheelAccel.current, -1, performance.now()));
         onScroll?.(false, s);
       },
@@ -485,7 +510,7 @@ export function ScrollKeybindingHandler({ scrollRef, isActive, onScroll, isModal
         selection.clearSelection();
         const s = scrollRef.current;
         if (!s || s.getScrollHeight() <= s.getViewportHeight()) return false;
-        wheelAccel.current ??= initAndLogWheelAccel();
+        wheelAccel.current = wheelAccelForCurrentSettings(wheelAccel.current);
         const step = computeWheelStep(wheelAccel.current, 1, performance.now());
         const reachedBottom = scrollDown(s, step);
         onScroll?.(reachedBottom, s);
@@ -512,6 +537,10 @@ export function ScrollKeybindingHandler({ scrollRef, isActive, onScroll, isModal
         onScroll?.(true, s);
       },
       'selection:copy': copyAndToast,
+      'selection:clear': () => {
+        if (!selection.hasSelection()) return false;
+        selection.clearSelection();
+      },
     },
     { context: 'Scroll', isActive },
   );
@@ -854,9 +883,17 @@ export function dragScrollDirection(
 // wheel smoothness, wrong for PgUp/ctrl+u where the user expects a snap.
 // Target is relative to scrollTop+pendingDelta so a jump mid-wheel-burst
 // lands where the wheel was heading.
-export function jumpBy(s: ScrollBoxHandle, delta: number): boolean {
+function staysPausedAtBottom(s: ScrollBoxHandle, autoScrollEnabled = isAutoScrollEnabled()): boolean {
+  return !autoScrollEnabled && !s.isSticky();
+}
+
+export function jumpBy(s: ScrollBoxHandle, delta: number, autoScrollEnabled = isAutoScrollEnabled()): boolean {
   const max = Math.max(0, s.getScrollHeight() - s.getViewportHeight());
   const target = s.getScrollTop() + s.getPendingDelta() + delta;
+  if (target >= max && staysPausedAtBottom(s, autoScrollEnabled)) {
+    s.scrollTo(max);
+    return false;
+  }
   if (target >= max) {
     // Eager-write scrollTop so follow-scroll sees followDelta=0. Callers
     // that ran translateSelectionForJump already shifted; scrollToBottom()
@@ -879,6 +916,10 @@ function scrollDown(s: ScrollBoxHandle, amount: number): boolean {
   // a batch of wheel events. Without this, wheeling to the bottom never
   // re-enables sticky scroll.
   const effectiveTop = s.getScrollTop() + s.getPendingDelta();
+  if (effectiveTop + amount >= max && staysPausedAtBottom(s)) {
+    s.scrollTo(max);
+    return false;
+  }
   if (effectiveTop + amount >= max) {
     s.scrollToBottom();
     return true;

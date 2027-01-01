@@ -114,6 +114,8 @@ export function _resetTmuxControlModeProbeForTesting(): void {
 
 export function isFullscreenEnvEnabled(): boolean {
   // Explicit user opt-out always wins.
+  if (isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN))
+    return false
   if (isEnvDefinedFalsy(process.env.CLAUDE_CODE_NO_FLICKER)) return false
   // Explicit opt-in overrides auto-detection (escape hatch).
   if (isEnvTruthy(process.env.CLAUDE_CODE_NO_FLICKER)) return true

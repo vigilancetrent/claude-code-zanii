@@ -68,6 +68,7 @@ An index of every page in this folder. Each line gives the page title and its fi
 - [TEAMMEM: 团队共享记忆](teammem.md): Feature Flag: `FEATURE_TEAMMEM=1`
 - [Tier 3: 纯 Stub / N/A 低优先级 Feature 概览](tier3-stubs.md): 本文档汇总所有 Tier 3 feature。
 - [TOKEN_BUDGET: Token 预算自动持续模式](token-budget.md): Feature Flag: `FEATURE_TOKEN_BUDGET=1`
+- [Terminal display switches](terminal-display-switches.md): Switches for full repaint, synchronized output, the classic renderer, Ctrl+Backspace, scroll speed, auto-scroll and prose width.
 - [Tool time limits](tool-time-limits.md): A tool call that hangs no longer stalls the session.
 - [Tools that are easier to use correctly](tools-for-open-models.md): Open-weight models make the same few mistakes with tools.
 - [TREE_SITTER_BASH: Bash AST 解析](tree-sitter-bash.md): Feature Flag: `FEATURE_TREE_SITTER_BASH=1`

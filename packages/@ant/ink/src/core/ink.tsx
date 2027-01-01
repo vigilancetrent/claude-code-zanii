@@ -93,7 +93,8 @@ import {
   wrapForMultiplexer,
 } from './termio/osc.js';
 import { TerminalWriteProvider } from '../hooks/useTerminalNotification.js';
-import { effectiveColumns } from './legacyConsole.js';
+import { blankPreviousFrameForFullRepaint, canRepaintEveryCell } from './fullRepaint.js';
+import { effectiveColumns, isAltScreenFullRepaintEnabled } from './legacyConsole.js';
 
 // Alt-screen: renderer.ts sets cursor.visible = !isTTY || screen.height===0,
 // which is always false in alt-screen (TTY + content fills screen).
@@ -676,6 +677,12 @@ export default class Ink {
     if (this.altScreenActive) {
       prevFrame = { ...this.frontFrame, cursor: ALT_SCREEN_ANCHOR_CURSOR };
     }
+    const repaintEveryCell =
+      this.altScreenActive && isAltScreenFullRepaintEnabled() && canRepaintEveryCell(prevFrame, frame);
+    if (repaintEveryCell) {
+      prevFrame = blankPreviousFrameForFullRepaint(prevFrame, frame, this.stylePool);
+      this.needsEraseBeforePaint = true;
+    }
 
     const tDiff = performance.now();
     const diff = this.log.render(
@@ -686,7 +693,7 @@ export default class Ink {
       // renders the scrolled-but-not-yet-repainted intermediate state.
       // tmux is the main case (re-emits DECSTBM with its own timing and
       // doesn't implement DEC 2026, so SYNC_OUTPUT_SUPPORTED is false).
-      SYNC_OUTPUT_SUPPORTED,
+      SYNC_OUTPUT_SUPPORTED && !repaintEveryCell,
     );
     const diffMs = performance.now() - tDiff;
     // Swap buffers

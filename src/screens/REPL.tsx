@@ -169,6 +169,7 @@ import { useTeammateViewAutoExit } from '../hooks/useTeammateViewAutoExit.js';
 import { errorMessage, toError } from '../utils/errors.js';
 import { isHumanTurn } from '../utils/messagePredicates.js';
 import { getInitialSettings } from '../utils/settings/settings.js';
+import { isAutoScrollEnabled } from '../utils/fullscreenScroll.js';
 import { buildTurnRecord, messagesOfLastTurn } from '../utils/turnRecord.js';
 import { markTurnStart, recordTurnMetrics } from '../utils/harnessTurns.js';
 import { logError } from '../utils/log.js';
@@ -1595,6 +1596,10 @@ export function REPL({
     onRepin();
     setCursor(null);
   }, [onRepin, setCursor]);
+  const repinScrollUnlessPaused = useCallback(() => {
+    if (!isAutoScrollEnabled() && scrollRef.current?.isSticky() === false) return;
+    repinScroll();
+  }, [repinScroll]);
   // Backstop for the submit-handler repin at onSubmit. If a buffered stdin
   // event (wheel/drag) races between handler-fire and state-commit, the
   // handler's scrollToBottom can be undone. This effect fires on the render
@@ -1605,9 +1610,9 @@ export function REPL({
   const lastMsgIsHuman = lastMsg != null && isHumanTurn(lastMsg);
   useEffect(() => {
     if (lastMsgIsHuman) {
-      repinScroll();
+      repinScrollUnlessPaused();
     }
-  }, [lastMsgIsHuman, lastMsg, repinScroll]);
+  }, [lastMsgIsHuman, lastMsg, repinScrollUnlessPaused]);
   // Assistant-chat: lazy-load remote history on scroll-up. No-op unless
   // KAIROS build + config.viewerOnly. feature() is build-time constant so
   // the branch is dead-code-eliminated in non-KAIROS builds (same pattern
@@ -1700,7 +1705,7 @@ export function REPL({
         value !== '' &&
         Date.now() - lastUserScrollTsRef.current >= RECENT_SCROLL_REPIN_WINDOW_MS
       ) {
-        repinScroll();
+        repinScrollUnlessPaused();
       }
       // Sync ref immediately (like setMessages) so callers that read
       // inputValueRef before React commits — e.g. the auto-restore finally
@@ -1709,7 +1714,7 @@ export function REPL({
       setInputValueRaw(value);
       setIsPromptInputActive(value.trim().length > 0);
     },
-    [setIsPromptInputActive, repinScroll, trySuggestBgPRIntercept],
+    [setIsPromptInputActive, repinScrollUnlessPaused, trySuggestBgPRIntercept],
   );
 
   // Schedule a timeout to stop suppressing dialogs after the user stops typing.
@@ -4180,7 +4185,7 @@ export function REPL({
     ) => {
       // Re-pin scroll to bottom on submit so the user always sees the new
       // exchange (matches OpenCode's auto-scroll behavior).
-      repinScroll();
+      repinScrollUnlessPaused();
 
       // Resume loop mode if paused
       if (feature('PROACTIVE') || feature('KAIROS')) {
@@ -4643,7 +4648,7 @@ export function REPL({
       remoteSession,
       setMessages,
       awaitPendingHooks,
-      repinScroll,
+      repinScrollUnlessPaused,
     ],
   );
 

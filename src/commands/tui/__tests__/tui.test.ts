@@ -153,4 +153,20 @@ describe('tui status env var display', () => {
     expect(result.value).toContain('forced off via env var')
     delete process.env.CLAUDE_CODE_NO_FLICKER
   })
+
+  test('CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 forces the classic renderer over CLAUDE_CODE_NO_FLICKER=1', async () => {
+    process.env.CLAUDE_CODE_NO_FLICKER = '1'
+    process.env.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN = '1'
+    try {
+      const { isFullscreenEnvEnabled } = await import(
+        '../../../utils/fullscreen.js'
+      )
+      expect(isFullscreenEnvEnabled()).toBe(false)
+      const result = await invokeCmd('status')
+      expect(result.value).toContain('CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1')
+    } finally {
+      delete process.env.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN
+      delete process.env.CLAUDE_CODE_NO_FLICKER
+    }
+  })
 })

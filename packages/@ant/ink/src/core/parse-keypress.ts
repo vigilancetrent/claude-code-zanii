@@ -476,6 +476,13 @@ function decodeModifier(modifier: number): {
   }
 }
 
+export function isControlHReadAsCtrlBackspace(
+  env: Record<string, string | undefined>,
+): boolean {
+  if (env.TERM_PROGRAM === 'mintty' || env.TERM === 'cygwin') return false
+  return env.CLAUDE_CODE_BS_AS_CTRL_BACKSPACE === '1'
+}
+
 /**
  * Map keycode to key name for modifyOtherKeys/CSI u sequences.
  * Handles both ASCII keycodes and Kitty keyboard protocol functional keys.
@@ -707,6 +714,7 @@ function parseKeypress(s: string = ''): ParsedKey {
   } else if (s === '\b' || s === '\x1b\b') {
     key.name = 'backspace'
     key.meta = s.charAt(0) === '\x1b'
+    key.ctrl = isControlHReadAsCtrlBackspace(process.env)
   } else if (s === '\x7f' || s === '\x1b\x7f') {
     key.name = 'backspace'
     key.meta = s.charAt(0) === '\x1b'

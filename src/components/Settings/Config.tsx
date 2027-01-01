@@ -350,6 +350,20 @@ export function Config({
       },
     },
     {
+      id: 'autoScrollEnabled',
+      label: 'Auto-scroll',
+      value: settingsData?.autoScrollEnabled ?? true,
+      type: 'boolean' as const,
+      onChange(autoScrollEnabled: boolean) {
+        updateSettingsForSource('userSettings', { autoScrollEnabled });
+        setSettingsData(prev => ({ ...prev, autoScrollEnabled }));
+        setAppState(prev => ({
+          ...prev,
+          settings: { ...prev.settings, autoScrollEnabled },
+        }));
+      },
+    },
+    {
       id: 'prefersReducedMotion',
       label: 'Reduce motion',
       value: settingsData?.prefersReducedMotion ?? false,

@@ -34,6 +34,30 @@ function setting(
 
 export const HARNESS_SETTINGS: readonly HarnessSettingDescriptor[] = [
   setting(
+    'autoScrollEnabled',
+    'boolean',
+    'true',
+    'Full-screen view follows new output again after you send a message or scroll to the bottom.',
+  ),
+  setting(
+    'scrollSpeed',
+    'number',
+    '1',
+    'Rows moved per mouse wheel event in the full-screen view, above 0 and up to 20.',
+  ),
+  setting(
+    'wheelScrollAccelerationEnabled',
+    'boolean',
+    'true',
+    'A fast wheel spin scrolls further per event than a slow one.',
+  ),
+  setting(
+    'maxProseWidth',
+    'number',
+    'full width',
+    'Column count at which response text wraps in a wide terminal.',
+  ),
+  setting(
     'bashOutputMaxChars',
     'number',
     '30000',

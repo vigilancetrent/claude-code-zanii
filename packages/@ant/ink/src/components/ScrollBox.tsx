@@ -67,6 +67,7 @@ export type ScrollBoxProps = Except<Styles, 'textWrap' | 'overflow' | 'overflowX
    * grows. Unset manually via scrollTo/scrollBy to break the stickiness.
    */
   stickyScroll?: boolean;
+  followWhenScrolledToBottom?: boolean;
 };
 
 /**
@@ -79,7 +80,13 @@ export type ScrollBoxProps = Except<Styles, 'textWrap' | 'overflow' | 'overflowX
  *
  * Works best inside a fullscreen (constrained-height root) Ink tree.
  */
-function ScrollBox({ children, ref, stickyScroll, ...style }: PropsWithChildren<ScrollBoxProps>): React.ReactNode {
+function ScrollBox({
+  children,
+  ref,
+  stickyScroll,
+  followWhenScrolledToBottom = true,
+  ...style
+}: PropsWithChildren<ScrollBoxProps>): React.ReactNode {
   const domRef = useRef<DOMElement>(null);
   // scrollTo/scrollBy bypass React: they mutate scrollTop on the DOM node,
   // mark it dirty, and call the root's throttled scheduleRender directly.
@@ -228,6 +235,7 @@ function ScrollBox({ children, ref, stickyScroll, ...style }: PropsWithChildren<
         overflowY: 'scroll',
       }}
       {...(stickyScroll ? { stickyScroll: true } : {})}
+      positionalFollowDisabled={!followWhenScrolledToBottom}
     >
       <Box flexDirection="column" flexGrow={1} flexShrink={0} width="100%">
         {children}

@@ -49,8 +49,20 @@ export function parseLegacyConsoleResetMs(raw: string | undefined): number {
   return Math.min(10_000, Math.max(100, Math.floor(parsed)))
 }
 
+export function isEnvSwitchOn(value: string | undefined): boolean {
+  return ['1', 'true', 'yes', 'on'].includes((value ?? '').trim().toLowerCase())
+}
+
 let cachedMode: LegacyConsoleMode | undefined
 let cachedResetMs: number | undefined
+let cachedAltScreenFullRepaint: boolean | undefined
+
+export function isAltScreenFullRepaintEnabled(): boolean {
+  cachedAltScreenFullRepaint ??= isEnvSwitchOn(
+    process.env.CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT,
+  )
+  return cachedAltScreenFullRepaint
+}
 
 export function legacyConsoleMode(): LegacyConsoleMode {
   if (cachedMode === undefined) {
@@ -95,4 +107,5 @@ export function effectiveColumns(columns: number | undefined): number {
 export function resetLegacyConsoleCacheForTesting(): void {
   cachedMode = undefined
   cachedResetMs = undefined
+  cachedAltScreenFullRepaint = undefined
 }

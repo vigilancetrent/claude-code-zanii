@@ -762,8 +762,10 @@ function renderNodeToOutput(
         // spacer) making scrollTop >= prevMaxScroll true by artifact, not
         // because the user was at bottom.
         const grew = scrollHeight >= prevScrollHeight
+        const followsByPosition = !node.attributes['positionalFollowDisabled']
         const atBottom =
-          sticky || (grew && scrollTopBeforeFollow >= prevMaxScroll)
+          sticky ||
+          (followsByPosition && grew && scrollTopBeforeFollow >= prevMaxScroll)
         if (atBottom && (node.pendingScrollDelta ?? 0) >= 0) {
           node.scrollTop = maxScroll
           node.pendingScrollDelta = undefined
@@ -778,6 +780,7 @@ function renderNodeToOutput(
           // would make the sticky flag sticky-by-default and lock out
           // direct scrollTop writes (e.g. the alt-screen-perf test).
           if (
+            followsByPosition &&
             node.stickyScroll === false &&
             scrollTopBeforeFollow >= prevMaxScroll
           ) {

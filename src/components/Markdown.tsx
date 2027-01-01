@@ -2,6 +2,7 @@ import { marked, type Token, type Tokens } from 'marked';
 import React, { Suspense, use, useMemo, useRef } from 'react';
 import { LRUCache } from 'lru-cache';
 import { useSettings } from '../hooks/useSettings.js';
+import { resolveProseWidth } from '../utils/fullscreenScroll.js';
 import { Ansi, Box, useTheme } from '@anthropic/ink';
 import { type CliHighlight, getCliHighlightPromise } from '../utils/cliHighlight.js';
 import { hashContent } from '../utils/hash.js';
@@ -65,24 +66,32 @@ function cachedLexer(content: string): Token[] {
  */
 export function Markdown(props: Props): React.ReactNode {
   const settings = useSettings();
+  const proseWidth = resolveProseWidth(settings.maxProseWidth);
   if (settings.syntaxHighlightingDisabled) {
-    return <MarkdownBody {...props} highlight={null} />;
+    return <MarkdownBody {...props} proseWidth={proseWidth} highlight={null} />;
   }
   // Suspense fallback renders with highlight=null — plain markdown shows
   // for ~50ms on first ever render while cli-highlight loads.
   return (
-    <Suspense fallback={<MarkdownBody {...props} highlight={null} />}>
-      <MarkdownWithHighlight {...props} />
+    <Suspense fallback={<MarkdownBody {...props} proseWidth={proseWidth} highlight={null} />}>
+      <MarkdownWithHighlight {...props} proseWidth={proseWidth} />
     </Suspense>
   );
 }
 
-function MarkdownWithHighlight(props: Props): React.ReactNode {
+type ProseWidthProps = { proseWidth: number | undefined };
+
+function MarkdownWithHighlight(props: Props & ProseWidthProps): React.ReactNode {
   const highlight = use(getCliHighlightPromise());
   return <MarkdownBody {...props} highlight={highlight} />;
 }
 
-function MarkdownBody({ children, dimColor, highlight }: Props & { highlight: CliHighlight | null }): React.ReactNode {
+function MarkdownBody({
+  children,
+  dimColor,
+  highlight,
+  proseWidth,
+}: Props & ProseWidthProps & { highlight: CliHighlight | null }): React.ReactNode {
   const [theme] = useTheme();
   configureMarked();
 
@@ -93,10 +102,15 @@ function MarkdownBody({ children, dimColor, highlight }: Props & { highlight: Cl
 
     function flushNonTableContent(): void {
       if (nonTableContent) {
+        const prose = <Ansi dimColor={dimColor}>{nonTableContent.trim()}</Ansi>;
         elements.push(
-          <Ansi key={elements.length} dimColor={dimColor}>
-            {nonTableContent.trim()}
-          </Ansi>,
+          proseWidth === undefined ? (
+            <React.Fragment key={elements.length}>{prose}</React.Fragment>
+          ) : (
+            <Box key={elements.length} flexDirection="column" maxWidth={proseWidth}>
+              {prose}
+            </Box>
+          ),
         );
         nonTableContent = '';
       }
@@ -113,7 +127,7 @@ function MarkdownBody({ children, dimColor, highlight }: Props & { highlight: Cl
 
     flushNonTableContent();
     return elements;
-  }, [children, dimColor, highlight, theme]);
+  }, [children, dimColor, highlight, theme, proseWidth]);
 
   return (
     <Box flexDirection="column" gap={1}>
