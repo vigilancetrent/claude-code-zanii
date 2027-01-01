@@ -40,6 +40,7 @@ export function getMacroDefines(): Record<string, string> {
  */
 export const DEFAULT_BUILD_FEATURES = [
   'BUDDY', // 陪伴宠物角色（Squirtle Waddles）
+  'DUMP_SYSTEM_PROMPT',
   'TRANSCRIPT_CLASSIFIER', // 对话分类器，用于标注会话类型
   'BASH_CLASSIFIER', // auto mode: bash-specific classifier rules + permission UI (classifier already provider-agnostic via sideQuery)
   'TREE_SITTER_BASH', // pure-TS bash AST (src/utils/bash/bashParser.ts) for permission analysis — no wasm/napi

@@ -4669,6 +4669,19 @@ async function run(): Promise<CommanderCommand> {
     });
 
   program
+    .command('setup-report')
+    .description('Show the provider, model, prompt style, system prompt size and tools ccz will use')
+    .option('--model <model>', 'Report for this model instead of the configured one')
+    .option('--json', 'Print the report as JSON', () => true)
+    .action(async (opts: { model?: string; json?: boolean }) => {
+      const { collectSetupInput } = await import('./cli/handlers/setupReportInput.js');
+      const { buildSetupReport, formatSetupReport } = await import('./cli/handlers/setupReport.js');
+      const report = buildSetupReport(await collectSetupInput(opts.model));
+      console.log(opts.json ? JSON.stringify(report, null, 2) : formatSetupReport(report));
+      process.exit(0);
+    });
+
+  program
     .command('provider-doctor [name]')
     .description('Check a saved OpenAI-compatible server (from /provider add) step by step')
     .option(
