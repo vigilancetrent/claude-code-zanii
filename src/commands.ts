@@ -267,7 +267,7 @@ import undoCmd from './commands/undo/index.js'
 const usageReport: Command = {
   type: 'prompt',
   name: 'insights',
-  description: 'Generate a report analyzing your Claude Code sessions',
+  description: 'Generate a report analyzing your ccz sessions',
   contentLength: 0,
   progressMessage: 'analyzing your sessions',
   source: 'builtin',

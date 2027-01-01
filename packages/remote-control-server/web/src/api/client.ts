@@ -7,6 +7,7 @@ import type {
 import { generateMessageUuid } from '../lib/utils'
 
 const BASE = ''
+export const UUID_HEADER = 'X-UUID'
 
 export function getUuid(): string {
   let uuid = localStorage.getItem('rcs_uuid')
@@ -37,15 +38,16 @@ async function api<T>(
   path: string,
   body?: unknown,
 ): Promise<T> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    [UUID_HEADER]: getUuid(),
+  }
 
   if (_activeToken) {
     headers['Authorization'] = `Bearer ${_activeToken}`
   }
 
-  const uuid = getUuid()
-  const sep = path.includes('?') ? '&' : '?'
-  const url = `${BASE}${path}${sep}uuid=${encodeURIComponent(uuid)}`
+  const url = `${BASE}${path}`
   const opts: RequestInit = { method, headers }
   if (body !== undefined) opts.body = JSON.stringify(body)
 

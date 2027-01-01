@@ -1,29 +1,20 @@
 import { Hono } from 'hono'
 import { validateApiKey } from '../../auth/api-key'
-import { extractBearerToken } from '../../auth/middleware'
+import { extractBearerToken, getUuidFromRequest } from '../../auth/middleware'
+import { isIdentifier, readJsonObject } from '../../http/json-body'
 import {
   bindWebSession,
   resolveExistingWebSessionId,
   toWebSessionId,
 } from '../../services/session'
 
-const MAX_IDENTIFIER_LENGTH = 128
-
 const app = new Hono()
-
-function isIdentifier(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    value.length > 0 &&
-    value.length <= MAX_IDENTIFIER_LENGTH
-  )
-}
 
 /** POST /web/bind — Bind a session to a UUID (no-login auth) */
 app.post('/bind', async c => {
-  const body = await c.req.json().catch(() => null)
+  const body = await readJsonObject(c)
   const sessionId = body?.sessionId
-  const uuid = c.req.query('uuid') || body?.uuid
+  const uuid = getUuidFromRequest(c) || body?.uuid
 
   if (!isIdentifier(sessionId) || !isIdentifier(uuid)) {
     return c.json({ error: 'sessionId and uuid are required' }, 400)

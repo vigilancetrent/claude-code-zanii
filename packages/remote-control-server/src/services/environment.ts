@@ -2,6 +2,8 @@ import { config } from '../config'
 import {
   storeCreateEnvironment,
   storeCreateSession,
+  storeDeleteEnvironment,
+  storeListEnvironments,
   storeGetEnvironment,
   storeUpdateEnvironment,
   storeListActiveEnvironments,
@@ -98,6 +100,51 @@ export function listActiveEnvironmentsByUsername(
   username: string,
 ): EnvironmentResponse[] {
   return storeListActiveEnvironmentsByUsername(username).map(toResponse)
+}
+
+function isEnvironmentReachableBy(
+  environment: EnvironmentRecord,
+  uuid: string,
+  hasApiKey: boolean,
+): boolean {
+  if (environment.status !== 'active') return false
+  if (environment.username === null) return hasApiKey
+  return environment.username === uuid
+}
+
+export function listWebEnvironments(
+  uuid: string,
+  hasApiKey: boolean,
+): EnvironmentResponse[] {
+  return storeListActiveEnvironments()
+    .filter(environment =>
+      isEnvironmentReachableBy(environment, uuid, hasApiKey),
+    )
+    .map(toResponse)
+}
+
+export function canUseWebEnvironment(
+  environmentId: string,
+  uuid: string,
+  hasApiKey: boolean,
+): boolean {
+  const environment = storeGetEnvironment(environmentId)
+  return !!environment && isEnvironmentReachableBy(environment, uuid, hasApiKey)
+}
+
+export function purgeStaleEnvironments(
+  now: number,
+  retentionMs: number,
+): number {
+  let purged = 0
+  for (const environment of storeListEnvironments()) {
+    if (environment.status === 'active') continue
+    if (now - environment.updatedAt.getTime() <= retentionMs) continue
+    if (storeListSessionsByEnvironment(environment.id).length > 0) continue
+    storeDeleteEnvironment(environment.id)
+    purged++
+  }
+  return purged
 }
 
 export function reconnectEnvironment(envId: string) {

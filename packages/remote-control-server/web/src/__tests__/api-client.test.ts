@@ -102,27 +102,16 @@ describe('setUuid', () => {
 // =============================================================================
 
 describe('api functions', () => {
-  test('GET request appends uuid to URL', async () => {
+  test('the browser ID travels in the X-UUID header, never in the URL', async () => {
     store['rcs_uuid'] = 'test-uuid'
     fetchMock.responseData = []
     await client.apiFetchSessions()
-    expect(fetchMock.lastUrl).toContain('uuid=test-uuid')
+    expect(fetchMock.lastUrl).toBe('/web/sessions')
     expect(fetchMock.lastOpts.method).toBe('GET')
-  })
-
-  test('GET request uses ? for URL without existing query params', async () => {
-    store['rcs_uuid'] = 'test-uuid'
-    fetchMock.responseData = []
-    await client.apiFetchSessions()
-    expect(fetchMock.lastUrl).toContain('?uuid=')
-  })
-
-  test('GET request uses & for URL with existing query params', async () => {
-    store['rcs_uuid'] = 'test-uuid'
-    fetchMock.responseData = []
-    await client.apiFetchAllSessions()
-    // apiFetchAllSessions calls GET /web/sessions/all
-    expect(fetchMock.lastUrl).toContain('?uuid=')
+    expect(fetchMock.lastOpts.headers).toEqual({
+      'Content-Type': 'application/json',
+      'X-UUID': 'test-uuid',
+    })
   })
 
   test('POST request includes JSON body', async () => {
@@ -135,6 +124,7 @@ describe('api functions', () => {
     )
     expect(fetchMock.lastOpts.headers).toEqual({
       'Content-Type': 'application/json',
+      'X-UUID': 'test-uuid',
     })
   })
 
@@ -145,10 +135,11 @@ describe('api functions', () => {
 
     await client.apiFetchSessions()
 
-    expect(fetchMock.lastUrl).toContain('uuid=browser-uuid')
+    expect(fetchMock.lastUrl).not.toContain('browser-uuid')
     expect(fetchMock.lastUrl).not.toContain('secret-token')
     expect(fetchMock.lastOpts.headers).toEqual({
       'Content-Type': 'application/json',
+      'X-UUID': 'browser-uuid',
       Authorization: 'Bearer secret-token',
     })
   })

@@ -1,5 +1,5 @@
 import type { ChatTransport, UIMessage, UIMessageChunk } from 'ai'
-import { getUuid } from '../api/client'
+import { getUuid, UUID_HEADER } from '../api/client'
 import { generateMessageUuid } from './utils'
 import type { SessionEvent, EventPayload } from '../types'
 
@@ -111,21 +111,20 @@ export class RCSTransport implements ChatTransport<UIMessage> {
     }
 
     // POST user message to the RCS backend
-    const uuid = getUuid()
-    const response = await fetch(
-      `/web/sessions/${this.sessionId}/events?uuid=${encodeURIComponent(uuid)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: 'user',
-          uuid: generateMessageUuid(),
-          content: text,
-          message: { content: text },
-        }),
-        signal: abortSignal,
+    const response = await fetch(`/web/sessions/${this.sessionId}/events`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        [UUID_HEADER]: getUuid(),
       },
-    )
+      body: JSON.stringify({
+        type: 'user',
+        uuid: generateMessageUuid(),
+        content: text,
+        message: { content: text },
+      }),
+      signal: abortSignal,
+    })
 
     if (!response.ok) {
       const data = await response

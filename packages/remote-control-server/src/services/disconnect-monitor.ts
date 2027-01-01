@@ -6,9 +6,14 @@ import {
 } from '../store'
 import { storeListSessions } from '../store'
 import { config } from '../config'
-import { updateSessionStatus } from './session'
+import { CLOSED_SESSION_RETENTION_MS } from '../limits'
+import { purgeClosedSessions, updateSessionStatus } from './session'
+import { purgeStaleEnvironments } from './environment'
 
-export function runDisconnectMonitorSweep(now = Date.now()) {
+export function runDisconnectMonitorSweep(
+  now = Date.now(),
+  retentionMs = CLOSED_SESSION_RETENTION_MS,
+) {
   const timeoutMs = config.disconnectTimeout * 1000
 
   // Check environment heartbeat timeout
@@ -44,6 +49,14 @@ export function runDisconnectMonitorSweep(now = Date.now()) {
         updateSessionStatus(session.id, 'inactive')
       }
     }
+  }
+
+  const purgedSessions = purgeClosedSessions(now, retentionMs)
+  const purgedEnvironments = purgeStaleEnvironments(now, retentionMs)
+  if (purgedSessions > 0 || purgedEnvironments > 0) {
+    log(
+      `[RCS] Removed ${purgedSessions} closed session(s) and ${purgedEnvironments} stale environment(s)`,
+    )
   }
 }
 

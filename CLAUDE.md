@@ -87,7 +87,7 @@ bun run docs:dev
 - **为什么 Vite 必须代码分割**: Bun/JSC 会全量解析单个大 JS 文件的 bytecode 和 JIT，单文件 17MB 产物导致 RSS 暴涨至 ~1GB（Node/V8 懒解析仅需 ~220MB）。代码分割为 600+ 小 chunk 后 Bun 按需加载，`--version` RSS 从 966MB 降至 35MB，完整加载从 1GB+ 降至 ~500MB。
 - **Dev mode**: `scripts/dev.ts` 通过 Bun `-d` flag 注入 `MACRO.*` defines，运行 `src/entrypoints/cli.tsx`。默认启用全部 feature。
 - **Module system**: ESM (`"type": "module"`), TSX with `react-jsx` transform.
-- **Monorepo**: Bun workspaces — 17 个 workspace packages + 若干辅助目录 in `packages/` resolved via `workspace:*`。
+- **Monorepo**: Bun workspaces — 17 个 workspace packages in `packages/` resolved via `workspace:*`。
 - **Lint/Format**: Biome (`biome.json`)。覆盖 `src/`、`scripts/`、`packages/` 全项目（含 `packages/@ant/`）。`bun run lint` / `bun run lint:fix` / `bun run format` / `bun run check` / `bun run check:fix`。42 条规则因上游代码被关闭，仅保留 `recommended` 基线。
 - **Pre-commit**: husky + lint-staged。提交时自动对暂存文件执行 `biome check --fix`（TS/JS）和 `biome format --write`（JSON）。
 - **CI Lint**: `ci.yml` 在依赖安装后、类型检查前执行 `bunx biome ci .`，lint 或格式化不达标则 CI 失败。
@@ -186,8 +186,6 @@ bun run docs:dev
 | `packages/url-handler-napi/` | URL scheme 处理（环境变量 + CLI 参数读取） |
 | `packages/weixin/` | 微信集成（非 workspace 包） |
 
-辅助目录（无 package.json，非 workspace 包）: `langfuse-dashboard`（Langfuse 面板）、`shared-web-ui`（共享 Web UI 组件）、`highlight-code`（代码高亮）、`claude-pencil`（编辑器）、`vscode-ide-bridge`（VS Code 桥接）、`pokemon`（示例/测试）。
-
 ### Bridge / Remote Control
 
 - **`src/bridge/`** — Remote Control / Bridge 模式。feature-gated by `BRIDGE_MODE`。包含 bridge API、会话管理、JWT 认证、消息传输、权限回调等。Entry: `bridgeMain.ts`。
@@ -221,20 +219,20 @@ Feature flags control which functionality is enabled at runtime. 代码中统一
 
 **启用方式**: 环境变量 `FEATURE_<FLAG_NAME>=1`。例如 `FEATURE_BUDDY=1 bun run dev`。
 
-**Build 默认 features**（65+ 个，见 `build.ts` 中 `DEFAULT_BUILD_FEATURES`）:
+**Build 默认 features**（65+ 个，见 `scripts/defines.ts` 中 `DEFAULT_BUILD_FEATURES`）:
 - 基础: `BUDDY`, `TRANSCRIPT_CLASSIFIER`, `BRIDGE_MODE`, `AGENT_TRIGGERS_REMOTE`, `CHICAGO_MCP`, `VOICE_MODE`
 - 统计/缓存: `SHOT_STATS`, `PROMPT_CACHE_BREAK_DETECTION`, `TOKEN_BUDGET`
 - P0 本地: `AGENT_TRIGGERS`, `ULTRATHINK`, `BUILTIN_EXPLORE_PLAN_AGENTS`, `LODESTONE`
 - P1 API 依赖: `EXTRACT_MEMORIES`, `VERIFICATION_AGENT`, `KAIROS_BRIEF`, `AWAY_SUMMARY`, `ULTRAPLAN`
 - P2: `DAEMON`, `ACP`
-- 工作流: `WORKFLOW_SCRIPTS`, `HISTORY_SNIP`, `MONITOR_TOOL`, `KAIROS`
+- 工作流: `WORKFLOW_SCRIPTS`, `MONITOR_TOOL`, `KAIROS`
 - 多 worker: `COORDINATOR_MODE`, `BG_SESSIONS`, `TEMPLATES`
 - 连接器: `CONNECTOR_TEXT`, `COMMIT_ATTRIBUTION`, `DIRECT_CONNECT`
 - 实验性: `EXPERIMENTAL_SKILL_SEARCH`, `EXPERIMENTAL_SEARCH_EXTRA_TOOLS`
 - 模式: `POOR`, `SSH_REMOTE`
 - 权限/分类器: `BASH_CLASSIFIER`, `TREE_SITTER_BASH`（纯 TS bash AST）, `FORK_SUBAGENT`（`/fork` + 隐式 fork，所有 agent 后台运行）
 - 学习: `SKILL_LEARNING`（已编译进 build，运行时默认关闭，`/skill-learning start` 开启）
-- 已禁用: `CONTEXT_COLLAPSE`, `UDS_INBOX`, `LAN_PIPES`, `REVIEW_ARTIFACT`, `TEAMMEM`
+- 已禁用: `HISTORY_SNIP`, `CONTEXT_COLLAPSE`, `UDS_INBOX`, `LAN_PIPES`, `REVIEW_ARTIFACT`, `TEAMMEM`
 
 **Dev mode 默认**: 全部启用（见 `scripts/dev.ts`）。
 
@@ -276,7 +274,7 @@ Feature flags control which functionality is enabled at runtime. 代码中统一
 - **默认权限模式为 auto**（交互式会话；`-p`/SDK 保持 default）。决策逻辑在 `src/utils/permissions/autoModeState.ts#pickImplicitDefaultMode`，退出方式 `permissions.defaultMode` / `disableAutoMode`。
 - **子代理嵌套**：`ToolUseContext.agentDepth`（主线程 0，每层 +1）；上限由 `packages/builtin-tools/src/tools/AgentTool/limits.ts` 读取 env / settings（默认深度 3、并发 20）。`ALL_AGENT_DISALLOWED_TOOLS` 不再静态移除 AgentTool，改由 `filterToolsForAgent` 按深度过滤。
 - **子代理输出扫描**：`scanAgentOutput.ts` 对报告中的 `<system-reminder>` 等控制标签加反斜杠转义，提到权限模式时加 marker 行。
-- **Bash 权限**：`pathValidation.ts#expandNestedCommands` 展开 `sh -c` / `xargs` / `find -exec` 的内层命令（含其重定向）；`bashSecurity.ts#hasNestedCommandSubstitution` 在 auto 模式下直接 deny 嵌套命令替换。
+- **Bash 权限**：`pathValidation.ts#expandNestedCommands` 展开 `sh -c` / `xargs` / `find -exec` 的内层命令（含其重定向）；`bashSecurity.ts#hasNestedCommandSubstitution` 对嵌套命令替换在 auto 模式下 deny、其他模式 ask，但它属于旧的正则检查，只在 tree-sitter 解析不可用时运行（`bashPermissions.ts` 中 `astSubcommands === null` 的分支）。默认 build 启用 `TREE_SITTER_BASH`，此时走 AST 路径：可解析的命令按内层子命令逐个检查，无法表示的结构返回 `too-complex` 并 ask，不会因为嵌套命令替换而直接 deny。
 - **Effort 映射**：`src/utils/effort.ts` 对 openai/gemini 返回 supports=true；`openai/requestBody.ts#toChatCompletionsReasoningEffort`、`gemini/index.ts#effortToGeminiThinkingBudget`；`maxEffortLevel` 在 `resolveAppliedEffort` 里 clamp。
 - **网关提示头**：`src/services/api/gatewayHints.ts`，四个 provider 调用点都传；`model_gateway/gateway.py` 的 `ROUTE_BY_CLASS` 按请求类别路由。
 - **系统提示**：`src/constants/prompts.ts` 新增 `getWorkingStyleSection`（静态、缓存前）、`getFocusModeSection` / `repo_map`（`DANGEROUS_uncached`，缓存边界后）。`/focus` 通过 `src/utils/focusView.ts` 的模块级 flag 通知 prompt，避免 prompts.ts 引入 store。
@@ -284,6 +282,35 @@ Feature flags control which functionality is enabled at runtime. 代码中统一
 - **Hook 事件**：新增 `Interrupt`（`src/utils/hooks.ts#executeInterruptHooks`，REPL `onCancel` 触发）；`emitHookStarted` 多了 `async` 位，REPL 的 spinner 行会跳过异步 hook。
 - **自我改进闭环（v2.14）**：`src/utils/harnessMining.ts` 只做计数（transcript 在 `getProjectDir(cwd)` 下的 `*.jsonl`），判断留给 `src/skills/bundled/harnessImprove.ts` 的 prompt；可改表面限定为 CLAUDE.md / `.claude/rules` / settings hooks+permissions / skills / `postEditChecks`，账本 `.claude/harness-ledger.md`。`/run` `/run-skill-generator` 在 `runSkillGenerator.ts`（flag `RUN_SKILL_GENERATOR`），`/verify` 不再限 `USER_TYPE=ant`。`initBundledSkills` 整体 try/catch，缺失的 bundled skill 不得再挂起启动。
 - **测试注意**：`bun test` 下 `feature()` 恒为 false，tree-sitter 路径要直接调用 `parseForSecurityFromAst(cmd, getParserModule().parse(cmd))`；`agentToolUtils.test.ts` 全局 mock 了 `src/Tool.js`，同目录新测试不要 import `loadAgentsDir`。`udsMessaging.test.ts` 会隔离 `CLAUDE_CODE_MESSAGING_TOKEN`（父 Claude Code 会话会导出它）。
+
+### v2.14.47 及之后的 Harness 功能
+
+Each feature has a page under `docs/features/` (index: `docs/features/README.md`).
+
+- **Setup report**: `ccz setup-report` and `--dump-system-prompt` show what will be sent to a model. `docs/features/setup-report.md`
+- **Session goal**: `/goal` is kept across compaction, resume, fork and restart. `docs/features/session-goal.md`
+- **Monitor live alerts**: background command output reaches the model line by line. `docs/features/monitor-tool.md`
+- **Turn record**: files changed and checks run, shown at the end of a turn. `docs/features/turn-record.md`
+- **Tool time limits**: a hanging tool call returns an error result. `docs/features/tool-time-limits.md`
+- **Session search**: the model can search earlier sessions of the project. `docs/features/session-search.md`
+- **Helper models**: helper agents and side tasks stay on models the server serves. `docs/features/helper-models.md`
+- **Trim tool results on overflow** (experiment): `docs/features/trim-tool-results.md`
+- **Model context budget**: `docs/features/model-context.md`
+- **Auto mode batch review** (experiment): `docs/features/auto-mode-batch-review.md`
+- **Interrupted sessions**: start-up notice for a session killed mid turn. `docs/features/interrupted-sessions.md`
+- **External helper agents**: a helper run by another command-line program. `docs/features/external-helper-agents.md`
+- **Zanii Conductor link** (behind `CCZ_CONDUCTOR`): `docs/features/conductor-link.md`
+- **Windows shell sandbox** (design note, not built): `docs/features/windows-sandbox.md`
+- **Post-edit checks**: failing lint or test output is reported to the model. `docs/features/post-edit-checks.md`
+- **Memory safety and recall**: `docs/features/memory-safety.md`
+- **Completion checks** (off by default): `docs/features/completion-checks.md`
+- **Untrusted tool output**: harness reminders carry a session id that tool output cannot forge. `docs/features/untrusted-tool-output.md`
+- **Trust boundaries**: secret file reads, project scheduled tasks, provider keys in child processes. `docs/features/trust-boundaries.md`
+- **Model limits and downgrade notices**: `docs/features/model-limits-and-notices.md`
+- **Tools that are easier to use correctly**: `docs/features/tools-for-open-models.md`
+- **Provider parity**: retries, stop reasons, usage and stalled streams on non-Claude paths. `docs/features/provider-parity.md`
+- **Reliability fixes**: `docs/features/reliability-fixes.md`
+- **Remote Control Server hardening**: `docs/features/remote-control-server-hardening.md`
 
 ### 穷鬼模式（Budget Mode）
 
@@ -301,7 +328,7 @@ Feature flags control which functionality is enabled at runtime. 代码中统一
 | OpenAI/Gemini/Grok 兼容层 | Restored |
 | Remote Control Server | Restored — 自托管 RCS + Web UI |
 | `packages/shell/`, `packages/swarm/`, `packages/mcp-server/`, `packages/cc-knowledge/` | Removed — 功能合并或废弃 |
-| Analytics / GrowthBook / Sentry | Empty implementations |
+| Analytics / GrowthBook / Sentry | Not empty. `src/services/analytics/growthbook.ts` holds a local table (`LOCAL_GATE_DEFAULTS`) that switches about 35 features on without a GrowthBook server (`CLAUDE_CODE_DISABLE_LOCAL_GATES=1` bypasses it). The upstream event logging and GrowthBook client code is still present and is switched off by `DISABLE_TELEMETRY=1`. Datadog needs `DATADOG_LOGS_ENDPOINT` + `DATADOG_CLIENT_TOKEN`, Sentry needs `SENTRY_DSN`; both do nothing when unset |
 | Magic Docs / LSP Server | Restored — Magic Docs 自动更新 + LSP 服务器管理器 |
 | Plugins / Marketplace | Restored — 插件安装/卸载/启用/禁用 + Marketplace 浏览 |
 | MCP OAuth | Simplified |

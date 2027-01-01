@@ -961,7 +961,7 @@ describe('Web Session Routes', () => {
     expect(getRes.status).toBe(200)
   })
 
-  test('GET /web/sessions/:id/history — 404 for non-existent session', async () => {
+  test('GET /web/sessions/:id/history — 403 once the session and its owners are deleted', async () => {
     // Bind to a non-existent session won't work, but if ownership was set
     // and session deleted, we need to test the 404 path
     const createRes = await app.request('/web/sessions?uuid=user-1', {
@@ -976,19 +976,16 @@ describe('Web Session Routes', () => {
     storeDeleteSession(id)
 
     const histRes = await app.request(`/web/sessions/${id}/history?uuid=user-1`)
-    expect(histRes.status).toBe(404)
+    expect(histRes.status).toBe(403)
   })
 
-  test('POST /web/sessions with invalid environment_id — handles work item error', async () => {
+  test('POST /web/sessions with unknown environment_id — refused', async () => {
     const res = await app.request('/web/sessions?uuid=user-1', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ environment_id: 'env_nonexistent' }),
     })
-    // Session is still created even if work item fails
-    expect(res.status).toBe(200)
-    const body = await resJson(res)
-    expect(body.id).toMatch(/^session_/)
+    expect(res.status).toBe(403)
   })
 
   test('GET /web/sessions/:id/events — returns SSE stream', async () => {
@@ -1274,7 +1271,9 @@ describe('Web Environment Routes', () => {
       body: JSON.stringify({ machine_name: 'mac1' }),
     })
 
-    const res = await app.request('/web/environments?uuid=user-1')
+    const res = await app.request('/web/environments?uuid=testuser', {
+      headers: AUTH_HEADERS,
+    })
     expect(res.status).toBe(200)
     const envs = await resJson(res)
     expect(envs).toHaveLength(1)

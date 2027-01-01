@@ -1,5 +1,6 @@
 import {
   storeCreateSession,
+  storeDeleteSession,
   storeGetSession,
   storeIsSessionOwner,
   storeHasSessionOwner,
@@ -223,6 +224,25 @@ export function touchSession(sessionId: string) {
 export function archiveSession(sessionId: string) {
   updateSessionStatus(sessionId, 'archived')
   removeEventBus(sessionId)
+}
+
+export function purgeClosedSessions(now: number, retentionMs: number): number {
+  let purged = 0
+  for (const session of storeListSessions()) {
+    if (!isSessionClosedStatus(session.status)) continue
+    if (now - session.updatedAt.getTime() <= retentionMs) continue
+    removeEventBus(session.id)
+    storeDeleteSession(session.id)
+    purged++
+  }
+  removeEventBusesWithoutSession()
+  return purged
+}
+
+function removeEventBusesWithoutSession(): void {
+  for (const sessionId of [...getAllEventBuses().keys()]) {
+    if (!storeGetSession(sessionId)) removeEventBus(sessionId)
+  }
 }
 
 export function incrementEpoch(sessionId: string): number {

@@ -1,0 +1,85 @@
+# Feature pages
+
+An index of every page in this folder. Each line gives the page title and its first sentence.
+
+- [acp-link: ACP 代理服务器](acp-link.md): 源码目录：`packages/acp-link/`
+- [ACP (Agent Client Protocol): Zed / IDE 集成](acp-zed.md): Feature Flag: `FEATURE_ACP=1`（build 和 dev 模式默认启用）
+- [Claude Code Best (CCB): 全功能使用指南](all-features-guide.md): 本文档覆盖我们通过 13 个 PR 为 CCB 恢复/新增的全部功能，按类别组织，每个功能包含说明、使用方法和示例。
+- [Auto Dream: 自动记忆整理](auto-dream.md): Auto Dream 是 Claude Code 的后台记忆整合机制。
+- [Auto mode batch review](auto-mode-batch-review.md): This feature is an experiment.
+- [`/autofix-pr` 命令实现规格文档](autofix-pr.md): 状态：规划阶段（2026-04-29），等待评审通过后进入实施。
+- [Background Agent Selector: 底部统一后台 Agent 切换器](background-agent-selector.md): Feature Flag: 无（直接启用）
+- [BASH_CLASSIFIER: Bash 命令分类器](bash-classifier.md): Feature Flag: `FEATURE_BASH_CLASSIFIER=1`
+- [BRIDGE_MODE: 远程控制](bridge-mode.md): Feature Flag: `FEATURE_BRIDGE_MODE=1`
+- [Buddy 宠物系统](buddy.mdx): Buddy 是 Claude Code 内置的虚拟宠物系统。
+- [CCZ Memory System Improvements](ccz-memory-improvements.md): Plan to close gaps between CCZ and TencentDB Agent Memory (TAM).
+- [CCZ Memory Improvement Plan](ccz-memory-plan.md): Derived from analysis of TencentDB Agent Memory
+- [Channels: 外部频道消息接入](channels.md): 启动参数：`--channels` / `--dangerously-load-development-channels`
+- [Use your ChatGPT plan in Zanii](chatgpt-subscription.md): Zanii can authorize eligible model requests with your own ChatGPT account.
+- [Chrome Use: 浏览器自动化快速指南](chrome-use-mcp.md): 让 Claude Code 直接控制你的 Chrome 浏览器，用自然语言完成网页操作。
+- [Claude in Chrome: 用户操作指南](claude-in-chrome-mcp.md): Claude in Chrome 让 Claude Code 直接控制你的 Chrome 浏览器。
+- [Completion checks](completion-checks.md): Three checks that stop a model from ending a task too early.
+- [Computer Use 架构修正方案 v2](computer-use-architecture-v2.md): 更新时间：2026-04-04
+- [Computer Use MCP 工具测试报告](computer-use-mcp-test-report.md): 测试日期: 2026-04-04
+- [Computer Use 工具参考文档](computer-use-tools-reference.md): Computer Use 提供 38 个工具，分为三类：
+- [Computer Use Windows 增强实施计划](computer-use-windows-enhancement.md): 更新时间：2026-04-03
+- [Computer Use: macOS / Windows / Linux 跨平台实施计划](computer-use.md): 更新时间：2026-04-03
+- [Zanii Conductor link](conductor-link.md): Zanii Conductor can launch ccz as the engine for one of its jobs.
+- [CONTEXT_COLLAPSE: 上下文折叠](context-collapse.md): Feature Flag: `FEATURE_CONTEXT_COLLAPSE=1`
+- [COORDINATOR_MODE: 多 Agent 编排](coordinator-mode.md): Feature Flag: `FEATURE_COORDINATOR_MODE=1` + 环境变量 `CLAUDE_CODE_COORDINATOR_MODE=1`
+- [Daemon 重构设计方案](daemon-restructure-design.md): 分支: `feat/integrate-5-branches`
+- [DAEMON: 后台守护进程](daemon.md): Feature Flag: `FEATURE_DAEMON=1`
+- [Debug 模式](debug-mode.mdx): TUI (REPL) 模式需要真实终端，无法直接通过 VS Code launch 启动调试。
+- [EXPERIMENTAL_SKILL_SEARCH: 技能语义搜索](experimental-skill-search.md): Feature Flag: `FEATURE_EXPERIMENTAL_SKILL_SEARCH=1`
+- [External helper agents](external-helper-agents.md): An external helper agent is a helper that is carried out by another command-line program instead of a ccz helper loop.
+- [FORK_SUBAGENT: 上下文继承子 Agent](fork-subagent.md): Feature Flag: `FEATURE_FORK_SUBAGENT=1`
+- [GrowthBook 功能启用计划](growthbook-enablement-plan.md): 编制日期: 2026-04-06
+- [v2.12.0: Harness parity with Claude Code 2.1.274 (+ what the others do better)](harness-parity-2026-09.md): CCZ was forked from Claude Code ≈2.1.12x.
+- [Helper models](helper-models.md): Helper agents (Explore, Plan, custom agents) and small side tasks (titles, summaries, hook prompts) each need a model.
+- [Impact Analysis Tool](impact-analysis.md): See callers, callees, and blast radius before editing a function or method.
+- [Interrupted sessions](interrupted-sessions.md): When ccz is killed, crashes, or the machine restarts in the middle of a turn, the next interactive start in the same project folder tells you which session was interrupted and how to continue it.
+- [KAIROS: 常驻助手模式](kairos.md): Feature Flag: `FEATURE_KAIROS=1`（及子 Feature）
+- [Kimi Code subscription](kimi-subscription.md): Use a Kimi Code (Moonshot) subscription instead of an API key.
+- [LAN Pipes: 技术实现文档](lan-pipes-implementation.md): 面向开发者的实现细节。
+- [LAN Pipes: 局域网多机器群控指南](lan-pipes.md): LAN Pipes 让多台机器上的 Claude Code 实例通过局域网自动发现并协作。
+- [Langfuse 监控集成](langfuse-monitoring.md): 实现状态：已完成，通过环境变量启用
+- [MCP_SKILLS: MCP 技能发现](mcp-skills.md): Feature Flag: `FEATURE_MCP_SKILLS=1`
+- [Memory safety and recall](memory-safety.md): This page covers how ccz puts saved memories back into a session, how it marks where a memory came from, and how to undo a dream.
+- [Model context: what the model reads, and its budget](model-context.md): Every request sends the system prompt and the descriptions of the loaded tools.
+- [Model limits and downgrade notices](model-limits-and-notices.md): This page covers models that are not Claude, mainly self-hosted models on OpenAI-style servers.
+- [Monitor: live alerts from background commands](monitor-tool.md): Monitor runs a command in the background and tells the model about each line it prints, while the model keeps working or waits.
+- [Pipes + LAN Pipes 完整功能指南](pipes-and-lan.md): Pipes 系统提供 Claude Code CLI 实例之间的通讯能力，分两层：
+- [Post-edit checks](post-edit-checks.md): ccz can run a lint command and a test command after every file edit.
+- [PROACTIVE: 主动模式](proactive.md): Feature Flag: `FEATURE_PROACTIVE=1`（与 `FEATURE_KAIROS=1` 共享功能）
+- [Provider parity: retries, stop reasons, usage and stalled streams](provider-parity.md): ccz talks to four kinds of model server: Claude, OpenAI-style (Chat Completions), Gemini and Grok.
+- [Reliability fixes](reliability-fixes.md): Five bug fixes.
+- [Remote Control Server 私有化部署指南](remote-control-self-hosting.md): 本指南说明如何将 Remote Control Server (RCS) 部署到私有环境，并通过 Claude Code CLI 连接使用。
+- [Remote Control Server hardening](remote-control-server-hardening.md): A set of fixes to the self-hosted Remote Control Server (`packages/remote-control-server/`).
+- [Session goal](session-goal.md): A session goal is one statement of what "done" means for a session.
+- [Session search](session-search.md): `SessionSearch` is a read-only tool that lets the model search the text of earlier sessions of the current project.
+- [Setup report](setup-report.md): Two commands show what ccz will send to a model, without reading code.
+- [Skill Promotion Pipeline](skill-promotion.md): Promote skills from project scope to user scope with status tracking.
+- [SSH Remote: 远程主机运行 Claude Code](ssh-remote.md): SSH Remote 提供两种方式在远程 Linux 主机上运行 Claude Code：
+- [StatusLine 底部状态栏 - 自定义 shell 渲染管线](status-line.mdx): StatusLine 是 Claude Code REPL 底部显示的一行自定义文本，由用户提供的 shell 命令渲染。
+- [Stub 恢复设计 1-4](stub-recovery-design-1-4.md): 日期：2026-04-12
+- [TAM Proxy Integration](tam-proxy-integration.md): Zero-code path to team memory via TencentDB Agent Memory proxy.
+- [Team Loadouts: Role-based Memory Filtering](team-loadouts.md): Filter which team memory entries each agent can see based on roles.
+- [TEAMMEM: 团队共享记忆](teammem.md): Feature Flag: `FEATURE_TEAMMEM=1`
+- [Tier 3: 纯 Stub / N/A 低优先级 Feature 概览](tier3-stubs.md): 本文档汇总所有 Tier 3 feature。
+- [TOKEN_BUDGET: Token 预算自动持续模式](token-budget.md): Feature Flag: `FEATURE_TOKEN_BUDGET=1`
+- [Tool time limits](tool-time-limits.md): A tool call that hangs no longer stalls the session.
+- [Tools that are easier to use correctly](tools-for-open-models.md): Open-weight models make the same few mistakes with tools.
+- [TREE_SITTER_BASH: Bash AST 解析](tree-sitter-bash.md): Feature Flag: `FEATURE_TREE_SITTER_BASH=1`
+- [Trim tool results on overflow](trim-tool-results.md): This feature is an experiment.
+- [Trust boundaries](trust-boundaries.md): This change can break a script.
+- [Turn record](turn-record.md): At the end of a turn in which the agent changed files or ran commands, ccz shows a short record of what was done.
+- [UDS_INBOX / pipes](uds-inbox.md): `UDS_INBOX` 现在不是一个“空壳 flag”，而是一套已经落地的本机 IPC 能力。
+- [ULTRAPLAN: 增强规划](ultraplan.md): Feature Flag: `FEATURE_ULTRAPLAN=1`
+- [Untrusted tool output](untrusted-tool-output.md): Text that comes back from a tool (a file, a web page, shell output, an MCP server) can contain anything, including a block written to look like a message from ccz itself.
+- [VOICE_MODE: 语音输入](voice-mode.md): Feature Flag: `FEATURE_VOICE_MODE=1`
+- [WEB_BROWSER_TOOL: 浏览器工具](web-browser-tool.md): Feature Flag: `FEATURE_WEB_BROWSER_TOOL=1`
+- [WEB_SEARCH_TOOL: 网页搜索工具](web-search-tool.md): 实现状态：适配器架构完成，支持 API / Bing / Brave 三种后端
+- [Wiki-lite: Cross-link Search Across Magic Docs](wiki-lite.md): Built-in search across all Magic Docs with keyword matching, backlinks, and outbound link traversal.
+- [Windows shell sandbox: design note](windows-sandbox.md): Status: not built.
+- [WORKFLOW_SCRIPTS: 确定性多 agent 工作流编排](workflow-scripts.md): Feature Flag：`FEATURE_WORKFLOW_SCRIPTS=1`
+- [Zanii Proof of Action](zanii-proof.md): Claude Code Zanii (CCZ) can record every tool call as a signed receipt in a public transparency log, so that "what did the agent actually do" has a cryptographic answer instead of a verbal one.

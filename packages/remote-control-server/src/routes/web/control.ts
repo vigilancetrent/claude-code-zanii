@@ -1,4 +1,12 @@
-import { log, error as logError } from '../../logger'
+import { describeContentForLog, log } from '../../logger'
+import {
+  invalidBody,
+  isAbsentOr,
+  isBoundedString,
+  readJsonObject,
+} from '../../http/json-body'
+import type { JsonObject } from '../../http/json-body'
+import { MAX_EVENT_TYPE_LENGTH } from '../../limits'
 import { Hono } from 'hono'
 import type { Context } from 'hono'
 import { uuidAuth } from '../../auth/middleware'
@@ -42,6 +50,21 @@ function checkOwnership(c: Context, sessionId: string): OwnershipCheckResult {
   return { error: false, session, sessionId: resolvedSessionId }
 }
 
+type EventBody = JsonObject & { type?: string | null }
+
+async function readEventBody(c: Context): Promise<EventBody | null> {
+  const body = await readJsonObject(c)
+  if (!body) return null
+  const hasValidType = isAbsentOr(body.type, type =>
+    isBoundedString(type, MAX_EVENT_TYPE_LENGTH),
+  )
+  return hasValidType ? (body as EventBody) : null
+}
+
+function invalidEventBody(c: Context) {
+  return invalidBody(c, 'Body must be an object with an optional string type')
+}
+
 function closedSessionResponse(message: string) {
   return { error: { type: 'session_closed', message } }
 }
@@ -63,10 +86,11 @@ app.post('/sessions/:id/events', uuidAuth, async c => {
   }
   const { sessionId } = ownership
 
-  const body = await c.req.json()
+  const body = await readEventBody(c)
+  if (!body) return invalidEventBody(c)
   const eventType = body.type || 'user'
   log(
-    `[RC-DEBUG] web -> server: POST /web/sessions/${sessionId}/events type=${eventType} content=${JSON.stringify(body).slice(0, 200)}`,
+    `[RC-DEBUG] web -> server: POST /web/sessions/${sessionId}/events type=${eventType} ${describeContentForLog(JSON.stringify(body))}`,
   )
   const event = publishSessionEvent(sessionId, eventType, body, 'outbound')
   log(
@@ -92,7 +116,8 @@ app.post('/sessions/:id/control', uuidAuth, async c => {
   }
   const { sessionId } = ownership
 
-  const body = await c.req.json()
+  const body = await readEventBody(c)
+  if (!body) return invalidEventBody(c)
   const event = publishSessionEvent(
     sessionId,
     body.type || 'control_request',

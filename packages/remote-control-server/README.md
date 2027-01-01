@@ -44,6 +44,29 @@ docker run -d \
 - A session that already has an owner accepts another owner only with a valid API key in the `Authorization` header (add the key in the web page token manager), or by importing the first browser's identity.
 - Callers with a valid API key also see sessions that have no owner, such as ACP agent sessions registered without a group.
 
+### Environment ownership
+
+- `GET /web/environments` lists only the environments the caller owns (the environment was registered with `X-Username` equal to the caller's ID).
+- An environment registered with no owner is listed, and can be used to start a session, only when the request carries a valid API key.
+- `POST /web/sessions` answers 403 when `environment_id` names an environment the caller cannot reach.
+
+### Limits, logging and cleanup
+
+The limits are named constants in `src/limits.ts`.
+
+| Variable | Default | Meaning |
+|------|--------|------|
+| `RCS_WEB_RATE_LIMIT_PER_MINUTE` | `300` | Requests per minute allowed for one caller address on `/web/*`. Over the limit the answer is 429 with `Retry-After`. `0` switches the limit off |
+| `RCS_TRUST_PROXY` | _(空)_ | Set to `1` when the server sits behind a reverse proxy you control. The caller address is then read from `X-Forwarded-For`. Leave unset when clients connect directly, because the header can be forged |
+| `RCS_CLOSED_SESSION_RETENTION` | `86400` | Seconds an archived or inactive session is kept. After that the session, its owners, events and work items are removed. Environments that stayed deregistered or disconnected that long and have no sessions are removed too |
+| `RCS_LOG_MESSAGE_CONTENT` | _(空)_ | Set to `1` to write the first 300 characters of each message to the server log, for debugging. Off by default: the log then holds only the event type and the size |
+
+- Request bodies are limited to 1 MB on `/web/*` and 10 MB on the bridge routes (`/v1/*`, `/v2/*`, `/acp/*`). A larger body gets 413.
+- A body that is not JSON gets 400. Web routes also check the type and length of `title`, `environment_id`, `permission_mode` and `type`.
+- The request log no longer prints the query string.
+- The web page sends its ID in the `X-UUID` header. The server still accepts `?uuid=` because the event stream (`EventSource`) cannot set headers.
+- A second bridge WebSocket for the same session closes the first with code 4000.
+
 ### 超时与心跳
 
 | 变量 | 默认值 | 说明 |

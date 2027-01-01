@@ -230,7 +230,26 @@ export function storeListSessionsByEnvironment(envId: string): SessionRecord[] {
 
 export function storeDeleteSession(id: string): boolean {
   sessionWorkers.delete(id)
+  sessionOwners.delete(id)
+  for (const item of workItems.values()) {
+    if (item.sessionId === id) workItems.delete(item.id)
+  }
   return sessions.delete(id)
+}
+
+export function storeDeleteEnvironment(id: string): boolean {
+  for (const item of workItems.values()) {
+    if (item.environmentId === id) workItems.delete(item.id)
+  }
+  return environments.delete(id)
+}
+
+export function storeListEnvironments(): EnvironmentRecord[] {
+  return [...environments.values()]
+}
+
+export function storeCountWorkItems(): number {
+  return workItems.size
 }
 
 // ---------- Session Worker ----------

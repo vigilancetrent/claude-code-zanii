@@ -8,7 +8,7 @@
 [![Bun](https://img.shields.io/badge/runtime-Bun-black?style=flat-square&logo=bun)](https://bun.sh/)
 [![Discord](https://img.shields.io/badge/Discord-Join-5865F2?style=flat-square&logo=discord)](https://discord.gg/uApuzJWGKX)
 
-**Claude Code Zanii (CCZ)** is an independent project owned and maintained by Zanii — every core loop built in TypeScript on Bun, with telemetry and lock-ins removed and a few things added that other tools don't have. Not affiliated with or endorsed by Anthropic. Compatible with existing `CLAUDE.md` / `.claude` setups out of the box.
+**Claude Code Zanii (CCZ)** is an independent project owned and maintained by Zanii — every core loop built in TypeScript on Bun, with lock-ins removed and a few additions of its own. Not affiliated with or endorsed by Anthropic. Compatible with existing `CLAUDE.md` / `.claude` setups out of the box.
 
 中文文档：[ccb.agent-aura.top](https://ccb.agent-aura.top/) · [社区项目留影](./Friends.md)
 
@@ -26,21 +26,21 @@ Claude Code's agent loop is the best in the business — but it only runs agains
 | | **CCZ** | Claude Code | Codex CLI | OpenCode | Aider |
 |---|---|---|---|---|---|
 | Source you can read and change | ✓ readable TypeScript, `bun run dev` (source-available; © Zanii) | ✗ minified | ✓ | ✓ | ✓ |
-| Runs on local / self-hosted models | ✓ auto-detects context window from `/v1/models`, adapts `reasoning_effort` to what the server accepts, retries without images on text-only models | ✗ Anthropic only | partial (OpenAI-shaped) | ✓ | ✓ |
+| Runs on local / self-hosted models | ✓ auto-detects context window from `/v1/models`, adapts `reasoning_effort` to what the server accepts, retries without images on text-only models | ✗ Anthropic only | partial: built-in `ollama` and `lmstudio` providers; custom providers must speak the Responses protocol | ✓ | ✓ |
 | Auto-approve classifier that works on *your* model | ✓ provider-agnostic auto mode, on by default | Anthropic endpoint only | Guardian (OpenAI) | permission rules | ✗ |
-| Nested subagents with depth/concurrency caps, output scanning | ✓ depth 3, cap 20, `librarian` + Explore/Plan built-ins | ✓ | ✓ | depth knob | ✗ |
+| Nested subagents with depth/concurrency caps, output scanning | ✓ depth 3, cap 20, `librarian` + Explore/Plan built-ins | ✓ | ✓ | subagents with a per-agent `steps` limit; no depth setting documented | ✗ |
 | Deterministic multi-agent workflows | ✓ Ultracode: `agent`/`pipeline`/`parallel` JS with journal replay + live monitor | ✓ | ✗ | ✗ | ✗ |
 | Self-improving harness | ✓ `/harness-improve` mines your transcripts → bounded CLAUDE.md/hooks/permissions edits with a falsifiable prediction + ledger; Hermes-style skill learning | ✗ | ✗ | ✗ | ✗ |
-| Behavioural verification | ✓ `/verify` + `/run` launch and drive the app; independent verification agent before "done"; `postEditChecks` auto lint/test | `/verify` internal-only | ✗ | ✗ | `--auto-lint/--auto-test` |
+| Behavioural verification | ✓ `/verify` + `/run` launch and drive the app; independent verification agent before "done"; `postEditChecks` run lint/test after each edit and report failures to the model; a record of files changed and checks run at the end of each turn | bundled `/verify` skill | ✗ | ✗ | `--auto-lint/--auto-test` |
 | Tamper-evident audit trail | ✓ Zanii: every tool call → signed, hash-chained receipt, anchored on-chain, hashes only | ✗ | ✗ | ✗ | ✗ |
-| Memory | ✓ L1/L2/L3 layered memory, dream consolidation, team loadouts | auto-memory | ✗ | ✗ | ✗ |
+| Memory | ✓ L1/L2/L3 layered memory, dream consolidation, team loadouts; `/goal` session goal kept through compaction | auto-memory | Memories (off by default) | ✗ | ✗ |
 | Honest cost for any model | ✓ `modelPricing`, $0 + hint for unknown local models | Anthropic prices | OpenAI prices | ✓ | ✓ |
 | Architect/editor split across providers | ✓ `planModel` (plan on a big model, edit on a cheap one) | `opusplan` (Anthropic only) | ✗ | ✗ | ✓ |
 | Repo map in context | ✓ CodeGraph `repoMap` (incremental, ranked symbols) | ✗ | ✗ | ✗ | ✓ tree-sitter |
-| Loop-breaker for stuck local models | ✓ 3 identical failing calls → forced change of approach; reactive compaction on context overflow | partial | ✗ | ✗ | ✗ |
+| Loop-breaker for stuck local models | ✓ 3 identical failing calls → forced change of approach; reactive compaction on context overflow; time limits on tool calls | partial | ✗ | ✗ | ✗ |
 | Remote control from your phone | ✓ self-hosted Docker panel, no cloud account | cloud only | cloud only | web UI | ✗ |
 | Editor / protocol integration | ✓ ACP (Zed, Cursor), MCP 1.30, Chrome + computer use, channels (Slack/Discord/飞书/WeChat) | MCP, IDE ext | MCP | ACP, LSP | ✗ |
-| Telemetry | none — analytics/GrowthBook/Sentry are empty stubs | opt-out | opt-out | opt-out | opt-in |
+| Telemetry | opt-out: set `DISABLE_TELEMETRY=1`. The event logging and feature flag client code inherited from upstream is still in the source. Datadog and Sentry send nothing unless you configure them | opt-out | opt-out | opt-out | opt-in |
 | Model routing for a GPU box | ✓ [`model_gateway/`](model_gateway/README.md): classifier/subagent traffic → small model, main turn → big model, by request-class header | ✗ | ✗ | ✗ | ✗ |
 
 Every row links to code or docs in this repo — nothing here is roadmap. Full gap analysis against upstream 2.1.274 and the other harnesses: [`docs/harness-gap-research-2026-09.md`](docs/harness-gap-research-2026-09.md). What we deliberately don't do: Claude 5 model aliases (upstream-only pricing/capability tables) and cloud VMs — use RCS + worktrees instead.

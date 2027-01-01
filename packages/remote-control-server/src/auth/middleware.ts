@@ -149,7 +149,7 @@ export async function acceptCliHeaders(c: Context, next: Next) {
  * Extract UUID from request — query param ?uuid= or header X-UUID
  */
 export function getUuidFromRequest(c: Context): string | undefined {
-  return c.req.query('uuid') || c.req.header('X-UUID')
+  return c.req.header('X-UUID') || c.req.query('uuid')
 }
 
 /**

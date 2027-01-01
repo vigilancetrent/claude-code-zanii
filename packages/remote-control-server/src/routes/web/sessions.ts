@@ -13,29 +13,70 @@ import {
 } from '../../services/session'
 import { storeBindSession, storeGetSessionWorker } from '../../store'
 import { createWorkItem } from '../../services/work-dispatch'
+import { canUseWebEnvironment } from '../../services/environment'
+import {
+  invalidBody,
+  isAbsentOr,
+  isBoundedString,
+  isIdentifier,
+  readJsonObject,
+} from '../../http/json-body'
+import type { JsonObject } from '../../http/json-body'
+import { MAX_TITLE_LENGTH } from '../../limits'
 import { createSSEStream } from '../../transport/sse-writer'
 import { getEventBus } from '../../transport/event-bus'
 
 const app = new Hono()
 
+interface CreateSessionBody {
+  title?: string | null
+  environment_id?: string | null
+  permission_mode?: string | null
+}
+
+function isCreateSessionBody(
+  body: JsonObject,
+): body is JsonObject & CreateSessionBody {
+  return (
+    isAbsentOr(body.title, title => isBoundedString(title, MAX_TITLE_LENGTH)) &&
+    isAbsentOr(body.environment_id, isIdentifier) &&
+    isAbsentOr(body.permission_mode, isIdentifier)
+  )
+}
+
 /** POST /web/sessions — Create a session from web UI */
 app.post('/sessions', uuidAuth, async c => {
   const uuid = c.get('uuid')!
-  const body = await c.req.json()
+  const body = await readJsonObject(c)
+  if (!body || !isCreateSessionBody(body)) {
+    return invalidBody(
+      c,
+      'Body must be an object with optional string title, environment_id and permission_mode',
+    )
+  }
+  const environmentId = body.environment_id || null
+  if (
+    environmentId &&
+    !canUseWebEnvironment(environmentId, uuid, c.get('hasApiKey') === true)
+  ) {
+    return c.json(
+      { error: { type: 'forbidden', message: 'Environment not available' } },
+      403,
+    )
+  }
+
   const session = createSession({
-    environment_id: body.environment_id || null,
+    environment_id: environmentId,
     title: body.title || 'New Session',
     source: 'web',
     permission_mode: body.permission_mode || 'default',
   })
 
-  // Auto-bind to creator's UUID
   storeBindSession(session.id, uuid)
 
-  // Dispatch work to environment if specified
-  if (body.environment_id) {
+  if (environmentId) {
     try {
-      await createWorkItem(body.environment_id, session.id)
+      await createWorkItem(environmentId, session.id)
     } catch (err) {
       logError(`[RCS] Failed to create work item: ${(err as Error).message}`)
     }

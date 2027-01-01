@@ -1,4 +1,4 @@
-import { log, error as logError } from '../logger'
+import { describeContentForLog, log, error as logError } from '../logger'
 
 export interface SessionEvent {
   id: string
@@ -43,7 +43,9 @@ export class EventBus {
     }
     log(
       `[RC-DEBUG] bus publish: sessionId=${event.sessionId} type=${event.type} dir=${event.direction} seq=${full.seqNum} subscribers=${this.subscribers.size}`,
-      event.type === 'error' ? `payload=${JSON.stringify(event.payload)}` : '',
+      event.type === 'error'
+        ? `payload ${describeContentForLog(JSON.stringify(event.payload) ?? '')}`
+        : '',
     )
     for (const cb of this.subscribers) {
       try {

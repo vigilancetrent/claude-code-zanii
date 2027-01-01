@@ -13,6 +13,8 @@ import { fileURLToPath } from 'node:url'
 import acpRoutes from './routes/acp'
 import { webCorsOptions } from './auth/cors'
 import { assertApiKeysConfigured } from './auth/api-key'
+import { applyRequestGuards } from './http/guards'
+import { stripQueryString } from './logger'
 
 // Routes
 import v1Environments from './routes/v1/environments'
@@ -41,7 +43,10 @@ console.log('[RCS] In-memory store ready (no SQLite)')
 const app = new Hono()
 
 // Middleware
-app.use('*', logger())
+app.use(
+  '*',
+  logger(line => console.log(stripQueryString(line))),
+)
 app.use('*', async (c, next) => {
   // Normalize double slashes in path (e.g. //v1/environments/bridge → /v1/environments/bridge)
   const path = new URL(c.req.url).pathname
@@ -49,11 +54,12 @@ app.use('*', async (c, next) => {
     const normalized = path.replace(/\/+/g, '/')
     const url = new URL(c.req.url)
     url.pathname = normalized
-    return app.fetch(new Request(url.toString(), c.req.raw))
+    return app.fetch(new Request(url.toString(), c.req.raw), c.env)
   }
   await next()
 })
 app.use('/web/*', cors(webCorsOptions))
+applyRequestGuards(app)
 
 // Health check
 app.get('/health', c => c.json({ status: 'ok', version: config.version }))

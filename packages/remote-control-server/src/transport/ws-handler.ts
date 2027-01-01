@@ -2,80 +2,112 @@ import type { WSContext } from 'hono/ws'
 import { getEventBus } from './event-bus'
 import type { SessionEvent } from './event-bus'
 import { publishSessionEvent } from '../services/transport'
-import { log, error as logError } from '../logger'
+import { describeContentForLog, log, error as logError } from '../logger'
 import { toClientPayload } from './client-payload'
 import { config } from '../config'
 
-// Per-connection cleanup, keyed by sessionId (only one WS per session)
-interface CleanupEntry {
+interface ConnectionEntry {
   unsub: () => void
   keepalive: ReturnType<typeof setInterval>
   ws: WSContext
   openTime: number
   lastClientActivity: number
 }
-const cleanupBySession = new Map<string, CleanupEntry>()
+const connectionBySession = new Map<string, ConnectionEntry>()
 
-// Track all active WS connections for graceful shutdown
-const activeConnections = new Set<WSContext>()
-
-// Server-side keepalive interval (configurable via RCS_WS_KEEPALIVE_INTERVAL).
-// Sends data frames to keep reverse proxies from closing idle connections.
 const SERVER_KEEPALIVE_INTERVAL_MS = (config.wsKeepaliveInterval || 20) * 1000
+const CLIENT_SILENCE_KEEPALIVE_INTERVALS = 3
+export const CLIENT_ACTIVITY_TIMEOUT_MS =
+  SERVER_KEEPALIVE_INTERVAL_MS * CLIENT_SILENCE_KEEPALIVE_INTERVALS
+const WS_OPEN_STATE = 1
+const WS_CLOSE_NORMAL = 1000
+export const WS_CLOSE_REPLACED = 4000
+export const WS_CLOSE_REPLACED_REASON = 'replaced by a newer connection'
 
-// If no client data received within this threshold, the connection is
-// considered dead. Set to 3x keepalive to tolerate one missed interval.
-const CLIENT_ACTIVITY_TIMEOUT_MS = SERVER_KEEPALIVE_INTERVAL_MS * 3
-
-/**
- * Convert internal EventBus event -> SDK message for bridge client.
- */
 function toSDKMessage(event: SessionEvent): string {
-  // NDJSON format: each message MUST end with \n so the child process's
-  // line-based parser can split messages correctly.
   return JSON.stringify(toClientPayload(event)) + '\n'
 }
 
-/** Called from onOpen — subscribes to event bus, forwards outbound events to bridge WS */
-export function handleWebSocketOpen(ws: WSContext, sessionId: string) {
-  const openTime = Date.now()
-  const lastClientActivity = Date.now()
-  log(`[RC-DEBUG] [WS] Open session=${sessionId}`)
-  activeConnections.add(ws)
+function socketIdentity(ws: WSContext): unknown {
+  return ws.raw ?? ws
+}
 
-  // If there's an existing connection for this session, clean it up first
-  const existing = cleanupBySession.get(sessionId)
+function isSameSocket(entry: ConnectionEntry, ws: WSContext): boolean {
+  return socketIdentity(entry.ws) === socketIdentity(ws)
+}
+
+function releaseConnection(entry: ConnectionEntry): void {
+  entry.unsub()
+  clearInterval(entry.keepalive)
+}
+
+function closeReplacedConnection(
+  entry: ConnectionEntry,
+  sessionId: string,
+): void {
+  log(`[WS] Replacing existing connection for session=${sessionId}`)
+  releaseConnection(entry)
+  try {
+    entry.ws.close(WS_CLOSE_REPLACED, WS_CLOSE_REPLACED_REASON)
+  } catch (err) {
+    logError(`[WS] Failed to close replaced connection:`, err)
+  }
+}
+
+export function runKeepaliveTick(sessionId: string): void {
+  const entry = connectionBySession.get(sessionId)
+  if (!entry) return
+  const silenceMs = Date.now() - entry.lastClientActivity
+  if (silenceMs > CLIENT_ACTIVITY_TIMEOUT_MS) {
+    log(
+      `[WS] Client inactive for ${Math.round(silenceMs / 1000)}s on session=${sessionId}, closing dead connection`,
+    )
+    clearInterval(entry.keepalive)
+    try {
+      entry.ws.close(WS_CLOSE_NORMAL, 'client inactive')
+    } catch (err) {
+      logError('[WS] Failed to close inactive connection:', err)
+    }
+    return
+  }
+  try {
+    entry.ws.send('{"type":"keep_alive"}\n')
+  } catch {
+    clearInterval(entry.keepalive)
+  }
+}
+
+export function handleWebSocketOpen(ws: WSContext, sessionId: string) {
+  log(`[RC-DEBUG] [WS] Open session=${sessionId}`)
+
+  const existing = connectionBySession.get(sessionId)
   if (existing) {
-    log(`[WS] Replacing existing connection for session=${sessionId}`)
-    existing.unsub()
-    clearInterval(existing.keepalive)
-    activeConnections.delete(existing.ws)
+    closeReplacedConnection(existing, sessionId)
   }
 
   const bus = getEventBus(sessionId)
 
-  // Replay ALL events (inbound + outbound) so the bridge can reconstruct
-  // the full conversation history — assistant replies are inbound events.
   const missed = bus.getEventsSince(0)
   if (missed.length > 0) {
     log(`[WS] Replaying ${missed.length} missed event(s)`)
     for (const event of missed) {
-      if (ws.readyState !== 1) break
+      if (ws.readyState !== WS_OPEN_STATE) break
       try {
         ws.send(toSDKMessage(event))
-      } catch {
-        // ignore send errors during replay
+      } catch (err) {
+        logError('[WS] replay send error:', err)
+        break
       }
     }
   }
 
   const unsub = bus.subscribe((event: SessionEvent) => {
-    if (ws.readyState !== 1) return
+    if (ws.readyState !== WS_OPEN_STATE) return
     if (event.direction !== 'outbound') return
     try {
       const sdkMsg = toSDKMessage(event)
       log(
-        `[RC-DEBUG] [WS] -> bridge (outbound): type=${event.type} len=${sdkMsg.length} msg=${sdkMsg.slice(0, 300)}`,
+        `[RC-DEBUG] [WS] -> bridge (outbound): type=${event.type} ${describeContentForLog(sdkMsg)}`,
       )
       ws.send(sdkMsg)
     } catch (err) {
@@ -83,51 +115,27 @@ export function handleWebSocketOpen(ws: WSContext, sessionId: string) {
     }
   })
 
-  const keepalive = setInterval(() => {
-    if (ws.readyState !== 1) {
-      clearInterval(keepalive)
-      return
-    }
-    // Check if client is still alive — close if no data received for too long
-    const silenceMs = Date.now() - lastClientActivity
-    if (silenceMs > CLIENT_ACTIVITY_TIMEOUT_MS) {
-      log(
-        `[WS] Client inactive for ${Math.round(silenceMs / 1000)}s on session=${sessionId}, closing dead connection`,
-      )
-      try {
-        ws.close(1000, 'client inactive')
-      } catch {
-        clearInterval(keepalive)
-      }
-      return
-    }
-    try {
-      ws.send('{"type":"keep_alive"}\n')
-    } catch {
-      clearInterval(keepalive)
-    }
-  }, SERVER_KEEPALIVE_INTERVAL_MS)
-
-  cleanupBySession.set(sessionId, {
+  const now = Date.now()
+  const entry: ConnectionEntry = {
     unsub,
-    keepalive,
+    keepalive: setInterval(
+      () => runKeepaliveTick(sessionId),
+      SERVER_KEEPALIVE_INTERVAL_MS,
+    ),
     ws,
-    openTime,
-    lastClientActivity,
-  })
+    openTime: now,
+    lastClientActivity: now,
+  }
+  connectionBySession.set(sessionId, entry)
 }
 
-/**
- * Called from onMessage — bridge sends newline-delimited JSON.
- */
 export function handleWebSocketMessage(
   ws: WSContext,
   sessionId: string,
   data: string,
 ) {
-  // Track client activity for dead-connection detection
-  const entry = cleanupBySession.get(sessionId)
-  if (entry) {
+  const entry = connectionBySession.get(sessionId)
+  if (entry && isSameSocket(entry, ws)) {
     entry.lastClientActivity = Date.now()
   }
   const lines = data.split('\n').filter(l => l.trim())
@@ -140,27 +148,29 @@ export function handleWebSocketMessage(
   }
 }
 
-/** Called from onClose — unsubscribes from event bus */
 export function handleWebSocketClose(
   ws: WSContext,
   sessionId: string,
   code?: number,
   reason?: string,
 ) {
-  activeConnections.delete(ws)
-
-  const entry = cleanupBySession.get(sessionId)
-  const duration = entry ? Math.round((Date.now() - entry.openTime) / 1000) : -1
+  const entry = connectionBySession.get(sessionId)
+  const ownsEntry = !!entry && isSameSocket(entry, ws)
+  const duration = ownsEntry
+    ? Math.round((Date.now() - entry.openTime) / 1000)
+    : -1
 
   log(
     `[WS] Close session=${sessionId} code=${code ?? 'none'} reason=${reason || '(none)'} duration=${duration}s`,
   )
 
-  if (entry) {
-    entry.unsub()
-    clearInterval(entry.keepalive)
-    cleanupBySession.delete(sessionId)
-  }
+  if (!ownsEntry) return
+  releaseConnection(entry)
+  connectionBySession.delete(sessionId)
+}
+
+export function activeConnectionCount(): number {
+  return connectionBySession.size
 }
 
 /**
@@ -200,7 +210,7 @@ export function ingestBridgeMessage(
   const eventType = deriveEventType(msg)
 
   log(
-    `[RC-DEBUG] [WS] <- bridge (inbound): sessionId=${sessionId} type=${eventType}${msg.uuid ? ` uuid=${msg.uuid}` : ''} msg=${JSON.stringify(msg).slice(0, 300)}`,
+    `[RC-DEBUG] [WS] <- bridge (inbound): sessionId=${sessionId} type=${eventType}${msg.uuid ? ` uuid=${msg.uuid}` : ''} ${describeContentForLog(JSON.stringify(msg))}`,
   )
 
   let payload: unknown
@@ -249,26 +259,20 @@ export function ingestBridgeMessage(
   publishSessionEvent(sessionId, eventType, payload, 'inbound')
 }
 
-/**
- * Gracefully close all active WebSocket connections.
- */
 export function closeAllConnections(): void {
-  const count = activeConnections.size
-  if (count === 0) return
+  if (connectionBySession.size === 0) return
 
-  log(`[WS] Gracefully closing ${count} active connection(s)...`)
-  for (const [sessionId, entry] of cleanupBySession) {
+  log(
+    `[WS] Gracefully closing ${connectionBySession.size} active connection(s)...`,
+  )
+  for (const entry of connectionBySession.values()) {
+    releaseConnection(entry)
     try {
-      entry.unsub()
-      clearInterval(entry.keepalive)
-      if (entry.ws.readyState === 1) {
-        entry.ws.close(1001, 'server_shutdown')
-      }
-    } catch {
-      // ignore errors during shutdown
+      entry.ws.close(1001, 'server_shutdown')
+    } catch (err) {
+      logError('[WS] close error during shutdown:', err)
     }
   }
-  cleanupBySession.clear()
-  activeConnections.clear()
+  connectionBySession.clear()
   log('[WS] All connections closed')
 }
