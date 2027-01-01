@@ -7,6 +7,8 @@ import { logUnaryEvent } from 'src/utils/unaryLogging.js';
 import { PermissionDialog } from 'src/components/permissions/PermissionDialog.js';
 import { PermissionPrompt, type PermissionPromptOption } from 'src/components/permissions/PermissionPrompt.js';
 import type { PermissionRequestProps } from 'src/components/permissions/PermissionRequest.js';
+import type { WorkflowInput } from '@claude-code-best/workflow-engine';
+import { summarizeWorkflowCall } from './workflowPermission.js';
 import { PermissionRuleExplanation } from 'src/components/permissions/PermissionRuleExplanation.js';
 
 type OptionValue = 'yes' | 'yes-dont-ask-again' | 'no';
@@ -25,10 +27,10 @@ export function WorkflowPermissionRequest({
   const [themeName] = useTheme();
   const theme = getTheme(themeName);
 
-  const input = toolUseConfirm.input as {
-    workflow: string;
-    args?: string;
-  };
+  const summary = useMemo(
+    () => summarizeWorkflowCall(toolUseConfirm.input as Partial<WorkflowInput>),
+    [toolUseConfirm.input],
+  );
 
   const showAlwaysAllowOptions = useMemo(() => shouldShowAlwaysAllowOptions(), []);
 
@@ -133,9 +135,11 @@ export function WorkflowPermissionRequest({
       <Box flexDirection="column" gap={1}>
         <Box flexDirection="column">
           <Text bold color={theme.permission as keyof Theme}>
-            Execute workflow: {input.workflow}
+            Run workflow from {summary.source}
           </Text>
-          {input.args && <Text dimColor>Arguments: {input.args}</Text>}
+          <Text dimColor>The script runs inside ccz and can start agents.</Text>
+          {summary.scriptPreview && <Text>{summary.scriptPreview}</Text>}
+          {summary.hiddenLineCount > 0 && <Text dimColor>({summary.hiddenLineCount} more lines)</Text>}
         </Box>
         <PermissionRuleExplanation permissionResult={toolUseConfirm.permissionResult} toolType="command" />
         <PermissionPrompt<OptionValue> options={options} onSelect={handleSelect} onCancel={handleCancel} />

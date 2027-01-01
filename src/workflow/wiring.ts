@@ -6,6 +6,7 @@ import {
 } from '@claude-code-best/workflow-engine'
 import { buildTool, type Tool } from '../Tool.js'
 import { getWorkflowService } from './service.js'
+import { workflowClassifierInput } from './workflowPermission.js'
 
 /**
  * Adapts the engine's self-contained descriptor into a buildTool-compatible Tool.
@@ -34,6 +35,13 @@ function buildWorkflowTool(): Tool {
     isEnabled: () => descriptor().isEnabled(),
     isReadOnly: input => descriptor().isReadOnly(input),
     isConcurrencySafe: () => true,
+    async checkPermissions() {
+      return {
+        behavior: 'passthrough',
+        message: 'A workflow runs a script inside ccz and starts agents.',
+      }
+    },
+    toAutoClassifierInput: input => workflowClassifierInput(input),
     async description() {
       return descriptor().description()
     },

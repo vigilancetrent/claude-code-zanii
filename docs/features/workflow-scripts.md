@@ -181,3 +181,7 @@ return results.flat().filter(Boolean)
 | `src/tools.ts:152-153,254` | 工具注册 |
 | `src/commands.ts:95-97,392` | `/workflows` 命令注册 |
 | `packages/workflow-engine/` | 引擎包（hooks / journal / budget / 并发） |
+
+## Permission
+
+A workflow script runs inside the ccz process, so the Workflow tool asks for a permission decision before each run. In default mode a dialog shows where the script comes from and its first lines. In auto mode the classifier receives the script text. In non-interactive runs, allow it explicitly with `--allowedTools Workflow` or a permission rule for `Workflow`.
