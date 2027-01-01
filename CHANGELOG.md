@@ -2,6 +2,18 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.46 - 2027-01-01
+
+- Security: `ccz update` now installs `claude-code-zanii`. It installed a package from another publisher.
+- Security: the Workflow tool asks for a permission decision before a script runs, and the auto mode classifier now receives the script. In non-interactive runs allow it with `--allowedTools Workflow`.
+- Security: an agent file from a project or plugin can no longer raise a helper agent's permission mode above its parent's. It may only make it stricter.
+- Security: the Remote Control Server no longer gives sessions without an owner to any caller. A session that has an owner needs an API key to gain another, and the server refuses to start when `RCS_API_KEYS` is empty unless `RCS_ALLOW_NO_AUTH=1` is set.
+- Security: the acp-link Manager requires a token on every route (`ACP_MANAGER_TOKEN`, or one printed at start) and listens on the local machine unless `ACP_MANAGER_HOST` is set.
+- Monitor sends live alerts. Each line a monitored command prints reaches the model as a notification while it works or waits. Monitors expire after 5 minutes by default (30 at most), stop after more than 30 notifications in 60 seconds, and send the last output when the command fails. See `docs/features/monitor-tool.md`.
+- When an OpenAI-style, Gemini or Grok server says the prompt is too long, ccz compacts the conversation and retries. This recovery ran only for Claude before.
+- Two completion checks can be switched on for testing with `CCZ_FINAL_CHECK=1` and `CCZ_MAIN_EVIDENCE_CHECK=1`. Both are off by default.
+- `evals/raw.ts` runs the hard benchmark tasks against a model with no harness.
+
 ## 2.14.45 - 2027-01-01
 
 - Zanii Conductor link. With `CCZ_CONDUCTOR=1` and `CCZ_CONDUCTOR_JOB` set, ccz reads the job file once at startup, runs as the Conductor agent (its system prompt, lessons, tools, model and effort), and tags every model request with `x-conductor-agent-id`, `x-conductor-agent-version` and `x-conductor-job-id`. A missing or invalid job file stops ccz with exit code 78.
