@@ -113,6 +113,13 @@ import {
   formatError,
   formatZodValidationError,
 } from '../../utils/toolErrors.js'
+import { createChildAbortController } from '../../utils/abortController.js'
+import { getInitialSettings } from '../../utils/settings/settings.js'
+import {
+  formatToolCallTimeoutMessage,
+  resolveToolCallTimeoutMs,
+  runWithTimeLimit,
+} from './toolTimeLimits.js'
 import { coerceToolInput } from '../../utils/toolInputCoercion.js'
 import { takeMalformedToolInputError } from '../../utils/toolInputRepair.js'
 import { suggestToolNames } from '../../utils/toolNames.js'
@@ -1369,11 +1376,20 @@ async function checkPermissionsAndCallTool(
     //
     // The invoke lambda is shared between the flag-on (wrapper) and flag-off
     // (direct) paths so that post-call processing is never duplicated.
-    const invokeToolCall = () =>
+    const toolCallTimeoutMs = resolveToolCallTimeoutMs({
+      toolName: tool.name,
+      settingValue: getInitialSettings().toolCallTimeoutMs,
+    })
+    const toolCallAbortController =
+      toolCallTimeoutMs === undefined
+        ? toolUseContext.abortController
+        : createChildAbortController(toolUseContext.abortController)
+    const callTool = () =>
       tool.call(
         callInput,
         {
           ...toolUseContext,
+          abortController: toolCallAbortController,
           toolUseId: toolUseID,
           userModified: permissionDecision.userModified ?? false,
         },
@@ -1386,6 +1402,18 @@ async function checkPermissionsAndCallTool(
           })
         },
       )
+    const invokeToolCall = () =>
+      toolCallTimeoutMs === undefined
+        ? callTool()
+        : runWithTimeLimit(callTool, toolCallTimeoutMs, () => {
+            toolCallAbortController.abort()
+            return new Error(
+              formatToolCallTimeoutMessage({
+                toolName: tool.name,
+                timeoutMs: toolCallTimeoutMs,
+              }),
+            )
+          })
     // Fast-path: skip wrapper entirely when skill-learning is disabled to
     // avoid even the cached-import resolution on the hot path.
     const result = isSkillLearningEnabled()

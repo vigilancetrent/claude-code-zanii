@@ -494,6 +494,22 @@ export const SettingsSchema = lazySchema(() =>
         .describe(
           'Max characters of Bash/PowerShell output kept inline before truncation (default 30000, max 150000)',
         ),
+      mcpToolTimeoutMs: z
+        .number()
+        .int()
+        .positive()
+        .optional()
+        .describe(
+          'Time limit in milliseconds for one MCP tool call (default 1800000, 30 minutes). The MCP_TOOL_TIMEOUT environment variable wins over this setting.',
+        ),
+      toolCallTimeoutMs: z
+        .number()
+        .int()
+        .positive()
+        .optional()
+        .describe(
+          'Optional time limit in milliseconds for any tool call, except tools that manage their own time (Bash, PowerShell, Agent, Workflow, Monitor, Sleep and tools that wait for the user). Unset means no limit.',
+        ),
       taskOutputMaxChars: z
         .number()
         .int()

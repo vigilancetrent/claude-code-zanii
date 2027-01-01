@@ -23,7 +23,7 @@ import {
 } from 'src/tasks/LocalShellTask/monitorEventBatcher.js';
 import { logEvent } from 'src/services/analytics/index.js';
 
-const MONITOR_TOOL_NAME = 'Monitor';
+import { MONITOR_TOOL_NAME } from './constants.js';
 
 const inputSchema = lazySchema(() =>
   z.strictObject({

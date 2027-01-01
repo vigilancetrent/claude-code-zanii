@@ -10,8 +10,7 @@ import { McpToolCallError, McpAuthError } from './errors.js'
 // Constants
 // ============================================================================
 
-/** Default timeout for MCP tool calls (~27.8 hours — effectively infinite) */
-const DEFAULT_MCP_TOOL_TIMEOUT_MS = 100_000_000
+const DEFAULT_MCP_TOOL_TIMEOUT_MS = 30 * 60 * 1000
 
 // ============================================================================
 // Tool execution

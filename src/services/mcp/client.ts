@@ -155,6 +155,11 @@ import {
 import { markClaudeAiMcpConnected } from './claudeai.js'
 import { getAllMcpConfigs, isMcpServerDisabled } from './config.js'
 import { getInitialSettings } from '../../utils/settings/settings.js'
+import {
+  formatMcpToolTimeoutMessage,
+  MCP_TOOL_TIMEOUT_ENV_NAME,
+  resolveMcpToolTimeoutMs,
+} from '../tools/toolTimeLimits.js'
 import { getMcpServerHeaders } from './headersHelper.js'
 import { SdkControlClientTransport } from './SdkControlTransport.js'
 import type {
@@ -216,26 +221,17 @@ export class McpToolCallError_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS extends T
 export const isMcpSessionExpiredError = isMcpSessionExpiredErrorFromPackage
 
 /**
- * Default timeout for MCP tool calls (effectively infinite - ~27.8 hours).
- */
-const DEFAULT_MCP_TOOL_TIMEOUT_MS = 100_000_000
-
-/**
  * Cap on MCP tool descriptions and server instructions sent to the model.
  * OpenAPI-generated MCP servers have been observed dumping 15-60KB of endpoint
  * docs into tool.description; this caps the p95 tail without losing the intent.
  */
 const MAX_MCP_DESCRIPTION_LENGTH = PKG_MAX_MCP_DESCRIPTION_LENGTH
 
-/**
- * Gets the timeout for MCP tool calls in milliseconds.
- * Uses MCP_TOOL_TIMEOUT environment variable if set, otherwise defaults to ~27.8 hours.
- */
 function getMcpToolTimeoutMs(): number {
-  return (
-    parseInt(process.env.MCP_TOOL_TIMEOUT || '', 10) ||
-    DEFAULT_MCP_TOOL_TIMEOUT_MS
-  )
+  return resolveMcpToolTimeoutMs({
+    envValue: process.env[MCP_TOOL_TIMEOUT_ENV_NAME],
+    settingValue: getInitialSettings().mcpToolTimeoutMs,
+  })
 }
 
 import { isClaudeInChromeMCPServer } from '../../utils/claudeInChrome/common.js'
@@ -3201,7 +3197,11 @@ async function callMCPTool({
         (reject, name, tool, timeoutMs) => {
           reject(
             new TelemetrySafeError_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS(
-              `MCP server "${name}" tool "${tool}" timed out after ${Math.floor(timeoutMs / 1000)}s`,
+              formatMcpToolTimeoutMessage({
+                serverName: name,
+                toolName: tool,
+                timeoutMs,
+              }),
               'MCP tool timeout',
             ),
           )
