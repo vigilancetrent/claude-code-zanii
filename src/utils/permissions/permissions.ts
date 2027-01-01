@@ -103,6 +103,14 @@ import {
   classifyYoloAction,
   formatActionForClassifier,
 } from './yoloClassifier.js'
+import {
+  MAIN_THREAD_REVIEW_SCOPE,
+  sessionBatchVerdicts,
+  takeBatchVerdict,
+} from './autoModeBatchReview.js'
+import type { YoloClassifierResult } from '../../types/permissions.js'
+
+const BATCH_REVIEW_MODEL_LABEL = 'auto-mode-batch-review'
 
 const CLASSIFIER_FAIL_CLOSED_REFRESH_MS = 30 * 60 * 1000 // 30 minutes
 
@@ -596,61 +604,39 @@ export const hasPermissionsToUseTool: CanUseToolFn = async (
       // acceptEdits mode, which would silently bypass the classifier. REPL
       // code can contain VM escapes between inner tool calls; the classifier
       // must see the glue JavaScript, not just the inner tool calls.
-      if (
-        result.behavior === 'ask' &&
-        tool.name !== AGENT_TOOL_NAME &&
-        tool.name !== REPL_TOOL_NAME
-      ) {
-        try {
-          const parsedInput = tool.inputSchema.parse(input)
-          const acceptEditsResult = await tool.checkPermissions(parsedInput, {
-            ...context,
-            getAppState: () => {
-              const state = context.getAppState()
-              return {
-                ...state,
-                toolPermissionContext: {
-                  ...state.toolPermissionContext,
-                  mode: 'acceptEdits' as const,
-                },
-              }
-            },
-          })
-          if (acceptEditsResult.behavior === 'allow') {
-            const newDenialState = recordSuccess(denialState)
-            persistDenialState(context, newDenialState)
-            logForDebugging(
-              `Skipping auto mode classifier for ${tool.name}: would be allowed in acceptEdits mode`,
-            )
-            logEvent('tengu_auto_mode_decision', {
-              decision:
-                'allowed' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-              toolName: sanitizeToolNameForAnalytics(tool.name),
-              inProtectedNamespace: isInProtectedNamespace(),
-              // msg_id of the agent completion that produced this tool_use —
-              // the action at the bottom of the classifier transcript. Joins
-              // the decision back to the main agent's API response.
-              agentMsgId: assistantMessage.message
-                .id as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-              confidence:
-                'high' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-              fastPath:
-                'acceptEdits' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-            })
-            return {
-              behavior: 'allow',
-              updatedInput: acceptEditsResult.updatedInput ?? input,
-              decisionReason: {
-                type: 'mode',
-                mode: 'auto',
-              },
-            }
-          }
-        } catch (e) {
-          if (e instanceof AbortError || e instanceof APIUserAbortError) {
-            throw e
-          }
-          // If the acceptEdits check fails, fall through to the classifier
+      const acceptEditsResult = await checkAcceptEditsFastPath(
+        tool,
+        input,
+        context,
+      )
+      if (acceptEditsResult?.behavior === 'allow') {
+        const newDenialState = recordSuccess(denialState)
+        persistDenialState(context, newDenialState)
+        logForDebugging(
+          `Skipping auto mode classifier for ${tool.name}: would be allowed in acceptEdits mode`,
+        )
+        logEvent('tengu_auto_mode_decision', {
+          decision:
+            'allowed' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+          toolName: sanitizeToolNameForAnalytics(tool.name),
+          inProtectedNamespace: isInProtectedNamespace(),
+          // msg_id of the agent completion that produced this tool_use —
+          // the action at the bottom of the classifier transcript. Joins
+          // the decision back to the main agent's API response.
+          agentMsgId: assistantMessage.message
+            .id as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+          confidence:
+            'high' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+          fastPath:
+            'acceptEdits' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+        })
+        return {
+          behavior: 'allow',
+          updatedInput: acceptEditsResult.updatedInput ?? input,
+          decisionReason: {
+            type: 'mode',
+            mode: 'auto',
+          },
         }
       }
 
@@ -686,20 +672,48 @@ export const hasPermissionsToUseTool: CanUseToolFn = async (
 
       // Run the auto mode classifier
       const action = formatActionForClassifier(tool.name, input)
+      const batchVerdict = takeBatchVerdict(
+        sessionBatchVerdicts,
+        context.agentId ?? MAIN_THREAD_REVIEW_SCOPE,
+        toolUseID,
+        tool.name,
+        input,
+      )
+      if (batchVerdict?.refusedWithBatch) {
+        logForDebugging(
+          `Auto mode batch review refused ${tool.name}: another call in the same response was blocked`,
+          { level: 'warn' },
+        )
+        return {
+          behavior: 'deny',
+          decisionReason: {
+            type: 'classifier',
+            classifier: 'auto-mode',
+            reason: batchVerdict.reason,
+          },
+          message: buildYoloRejectionMessage(batchVerdict.reason),
+        }
+      }
       setClassifierChecking(toolUseID)
-      let classifierResult
+      let classifierResult: YoloClassifierResult
       try {
         logForDebugging(
           `[auto-mode] classifyYoloAction called with langfuseTrace=${context.langfuseTrace ? `id=${(context.langfuseTrace as unknown as Record<string, unknown>).id ?? 'present'}` : 'null/undefined'}`,
         )
-        classifierResult = await classifyYoloAction(
-          context.messages,
-          action,
-          context.options.tools,
-          appState.toolPermissionContext,
-          context.abortController.signal,
-          context.langfuseRootTrace ?? context.langfuseTrace,
-        )
+        classifierResult = batchVerdict
+          ? {
+              shouldBlock: batchVerdict.shouldBlock,
+              reason: batchVerdict.reason,
+              model: BATCH_REVIEW_MODEL_LABEL,
+            }
+          : await classifyYoloAction(
+              context.messages,
+              action,
+              context.options.tools,
+              appState.toolPermissionContext,
+              context.abortController.signal,
+              context.langfuseRootTrace ?? context.langfuseTrace,
+            )
       } finally {
         clearClassifierChecking(toolUseID)
       }
@@ -974,6 +988,76 @@ export const hasPermissionsToUseTool: CanUseToolFn = async (
   }
 
   return result
+}
+
+async function checkAcceptEditsFastPath(
+  tool: Tool,
+  input: { [key: string]: unknown },
+  context: ToolUseContext,
+): Promise<PermissionResult | undefined> {
+  if (tool.name === AGENT_TOOL_NAME || tool.name === REPL_TOOL_NAME) {
+    return undefined
+  }
+  try {
+    const parsedInput = tool.inputSchema.parse(input)
+    return await tool.checkPermissions(parsedInput, {
+      ...context,
+      getAppState: () => {
+        const state = context.getAppState()
+        return {
+          ...state,
+          toolPermissionContext: {
+            ...state.toolPermissionContext,
+            mode: 'acceptEdits' as const,
+          },
+        }
+      },
+    })
+  } catch (e) {
+    if (e instanceof AbortError || e instanceof APIUserAbortError) {
+      throw e
+    }
+    return undefined
+  }
+}
+
+function isPowerShellHeldForExplicitApproval(toolName: string): boolean {
+  if (toolName !== POWERSHELL_TOOL_NAME) return false
+  return feature('POWERSHELL_AUTO_MODE') ? false : true
+}
+
+export function isAutoModeClassifierActive(
+  mode: ToolPermissionContext['mode'],
+): boolean {
+  if (feature('TRANSCRIPT_CLASSIFIER')) {
+    return (
+      mode === 'auto' ||
+      (mode === 'plan' && (autoModeStateModule?.isAutoModeActive() ?? false))
+    )
+  }
+  return false
+}
+
+export async function needsAutoModeClassifierReview(
+  tool: Tool,
+  input: { [key: string]: unknown },
+  context: ToolUseContext,
+): Promise<boolean> {
+  const mode = context.getAppState().toolPermissionContext.mode
+  if (!isAutoModeClassifierActive(mode)) return false
+  const result = await hasPermissionsToUseToolInner(tool, input, context)
+  if (result.behavior !== 'ask') return false
+  if (
+    result.decisionReason?.type === 'safetyCheck' &&
+    !result.decisionReason.classifierApprovable
+  ) {
+    return false
+  }
+  if (tool.requiresUserInteraction?.()) return false
+  if (isPowerShellHeldForExplicitApproval(tool.name)) return false
+  const acceptEditsResult = await checkAcceptEditsFastPath(tool, input, context)
+  if (acceptEditsResult?.behavior === 'allow') return false
+  return !classifierDecisionModule!.isAutoModeAllowlistedTool(tool.name)
 }
 
 /**

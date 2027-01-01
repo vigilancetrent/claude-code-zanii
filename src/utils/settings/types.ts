@@ -661,6 +661,12 @@ export const SettingsSchema = lazySchema(() =>
         .describe(
           'Experiment, off by default. When a request no longer fits the context window, shorten old oversized tool results and retry once before compacting the conversation. Same as CCZ_TRIM_TOOL_RESULTS=1.',
         ),
+      autoModeBatchReview: z
+        .boolean()
+        .optional()
+        .describe(
+          'Experiment, off by default. In auto mode, review the tool calls of one model response in a single classifier request. When one call is refused, the other reviewed calls of that response are refused too. Same as CCZ_AUTO_BATCH_REVIEW=1.',
+        ),
       toolResultMaxChars: z
         .record(z.string(), z.number().int().positive())
         .optional()

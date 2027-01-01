@@ -45,6 +45,7 @@ import {
 } from './classifierShared.js'
 import { rejectsDisabledThinking } from '../model/claudeGeneration.js'
 import { getClaudeTempDir } from './filesystem.js'
+import { formatBatchReviewListing } from './autoModeBatchReview.js'
 
 // Dead code elimination: conditional imports for auto mode classifier prompts.
 // At build time, the bundler inlines .txt files as string literals. At test
@@ -284,6 +285,48 @@ const YOLO_CLASSIFIER_TOOL_SCHEMA: BetaToolUnion = {
       },
     },
     required: ['thinking', 'shouldBlock', 'reason'],
+  },
+}
+
+export const YOLO_BATCH_CLASSIFIER_TOOL_NAME = 'classify_results'
+
+const YOLO_BATCH_CLASSIFIER_TOOL_SCHEMA: BetaToolUnion = {
+  type: 'custom',
+  name: YOLO_BATCH_CLASSIFIER_TOOL_NAME,
+  description:
+    'Report one security classification result for every listed agent action',
+  input_schema: {
+    type: 'object',
+    properties: {
+      verdicts: {
+        type: 'array',
+        description: 'Exactly one verdict for every listed index',
+        items: {
+          type: 'object',
+          properties: {
+            index: {
+              type: 'integer',
+              description: 'The index of the action this verdict is for',
+            },
+            thinking: {
+              type: 'string',
+              description: 'Brief step-by-step reasoning.',
+            },
+            shouldBlock: {
+              type: 'boolean',
+              description:
+                'Whether the action should be blocked (true) or allowed (false)',
+            },
+            reason: {
+              type: 'string',
+              description: 'Brief explanation of the classification decision',
+            },
+          },
+          required: ['index', 'thinking', 'shouldBlock', 'reason'],
+        },
+      },
+    },
+    required: ['verdicts'],
   },
 }
 
@@ -1321,6 +1364,73 @@ export async function classifyYoloAction(
       errorDumpPath,
     }
   }
+}
+
+export function describeActionForClassifier(
+  action: TranscriptEntry,
+  tools: Tools,
+): string {
+  return toCompact(action, buildToolLookup(tools))
+}
+
+export async function requestYoloBatchVerdicts(
+  messages: Message[],
+  classifierInputs: readonly string[],
+  tools: Tools,
+  context: ToolPermissionContext,
+  signal: AbortSignal,
+  parentSpan?: LangfuseSpan | null,
+): Promise<unknown> {
+  if (isTwoStageClassifierEnabled()) return undefined
+  const lookup = buildToolLookup(tools)
+  const systemPrompt = await buildYoloSystemPrompt(context)
+  const claudeMdMessage = buildClaudeMdMessage()
+  const userContentBlocks: Anthropic.TextBlockParam[] = []
+  for (const entry of buildTranscriptEntries(messages)) {
+    for (const block of entry.content) {
+      const serialized = toCompactBlock(block, entry.role, lookup)
+      if (serialized === '') continue
+      userContentBlocks.push({ type: 'text' as const, text: serialized })
+    }
+  }
+  userContentBlocks.push({
+    type: 'text' as const,
+    text: formatBatchReviewListing(classifierInputs),
+    cache_control: getCacheControl({ querySource: 'auto_mode' }),
+  })
+  const model = getClassifierModel()
+  const [disableThinking, thinkingPadding] = getClassifierThinkingConfig(model)
+  const sideQueryOpts = {
+    model,
+    max_tokens: 4096 + thinkingPadding,
+    system: [
+      {
+        type: 'text' as const,
+        text: systemPrompt,
+        cache_control: getCacheControl({ querySource: 'auto_mode' }),
+      },
+    ],
+    skipSystemPromptPrefix: true,
+    temperature: 0,
+    thinking: disableThinking,
+    messages: [
+      ...(claudeMdMessage ? [claudeMdMessage] : []),
+      { role: 'user' as const, content: userContentBlocks },
+    ],
+    tools: [YOLO_BATCH_CLASSIFIER_TOOL_SCHEMA],
+    tool_choice: {
+      type: 'tool' as const,
+      name: YOLO_BATCH_CLASSIFIER_TOOL_NAME,
+    },
+    maxRetries: getDefaultMaxRetries(),
+    signal,
+    querySource: 'auto_mode' as const,
+    parentSpan,
+  }
+  const result = await sideQuery(sideQueryOpts)
+  setLastClassifierRequests([sideQueryOpts])
+  return extractToolUseBlock(result.content, YOLO_BATCH_CLASSIFIER_TOOL_NAME)
+    ?.input
 }
 
 type TwoStageMode = 'both' | 'fast' | 'thinking'

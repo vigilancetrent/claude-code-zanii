@@ -5,6 +5,10 @@ import type { AssistantMessage, Message } from '../../types/message.js'
 import { all } from '../../utils/generators.js'
 import { type MessageUpdateLazy, runToolUse } from './toolExecution.js'
 import { createToolBatchSpan, endToolBatchSpan } from '../langfuse/index.js'
+import {
+  forgetResponseReview,
+  reviewResponseToolCalls,
+} from './autoModeBatchPrepass.js'
 
 function getMaxToolUseConcurrency(): number {
   return (
@@ -18,6 +22,25 @@ export type MessageUpdate = {
 }
 
 export async function* runTools(
+  toolUseMessages: ToolUseBlock[],
+  assistantMessages: AssistantMessage[],
+  canUseTool: CanUseToolFn,
+  toolUseContext: ToolUseContext,
+): AsyncGenerator<MessageUpdate, void> {
+  await reviewResponseToolCalls(toolUseMessages, toolUseContext)
+  try {
+    yield* runToolsInPartitions(
+      toolUseMessages,
+      assistantMessages,
+      canUseTool,
+      toolUseContext,
+    )
+  } finally {
+    forgetResponseReview(toolUseContext)
+  }
+}
+
+async function* runToolsInPartitions(
   toolUseMessages: ToolUseBlock[],
   assistantMessages: AssistantMessage[],
   canUseTool: CanUseToolFn,

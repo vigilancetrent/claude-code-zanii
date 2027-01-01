@@ -24,6 +24,7 @@ export type HarnessEventName =
   | 'subagent_unfinished'
   | 'main_unfinished'
   | 'tool_results_trimmed'
+  | 'auto_batch_review'
 
 export type HarnessEvent = {
   at: string
