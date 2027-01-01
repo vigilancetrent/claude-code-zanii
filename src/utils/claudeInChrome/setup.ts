@@ -26,16 +26,16 @@ import {
   getAllBrowserDataPaths,
   getAllNativeMessagingHostsDirs,
   getAllWindowsRegistryKeys,
-  openInChrome,
-  CCZ_EXTENSION_ID,
+  isOwnExtensionConnected,
 } from './common.js'
+import {
+  buildNativeHostManifest,
+  type NativeHostRegistration,
+  nativeHostsToRegister,
+  wantsClaudeExtension,
+} from './nativeHostIdentity.js'
 import { getChromeSystemPrompt } from './prompt.js'
 import { isChromeExtensionInstalledPortable } from './setupPortable.js'
-
-const CHROME_EXTENSION_RECONNECT_URL = 'https://clau.de/chrome/reconnect'
-
-const NATIVE_HOST_IDENTIFIER = 'com.anthropic.claude_code_browser_extension'
-const NATIVE_HOST_MANIFEST_NAME = `${NATIVE_HOST_IDENTIFIER}.json`
 
 export function shouldEnableClaudeInChrome(chromeFlag?: boolean): boolean {
   // Disable by default in non-interactive sessions (e.g., SDK, CI)
@@ -75,8 +75,10 @@ export function shouldAutoEnableClaudeInChrome(): boolean {
     return shouldAutoEnable
   }
 
-  shouldAutoEnable =
-    getIsInteractive() && isChromeExtensionInstalled_CACHED_MAY_BE_STALE()
+  const hasUsableExtension =
+    isOwnExtensionConnected() ||
+    (wantsClaudeExtension() && isChromeExtensionInstalled_CACHED_MAY_BE_STALE())
+  shouldAutoEnable = getIsInteractive() && hasUsableExtension
 
   return shouldAutoEnable
 }
@@ -166,110 +168,77 @@ export function setupClaudeInChrome(): {
   }
 }
 
-/**
- * Get native messaging hosts directories for all supported browsers
- * Returns an array of directories where the native host manifest should be installed
- */
-function getNativeMessagingHostsDirs(): string[] {
-  const platform = getPlatform()
-
-  if (platform === 'windows') {
-    // Windows uses a single location with registry entries pointing to it
-    const home = homedir()
-    const appData = process.env.APPDATA || join(home, 'AppData', 'Local')
-    return [join(appData, 'Claude Code', 'ChromeNativeHost')]
+function getNativeMessagingHostsDirs(
+  registration: NativeHostRegistration,
+): string[] {
+  if (getPlatform() === 'windows') {
+    const appData = process.env.APPDATA || join(homedir(), 'AppData', 'Local')
+    return [join(appData, registration.windowsFolder, 'ChromeNativeHost')]
   }
-
-  // macOS and Linux: return all browser native messaging directories
   return getAllNativeMessagingHostsDirs().map(({ path }) => path)
 }
 
-export async function installChromeNativeHostManifest(
+async function writeNativeHostManifest(
+  registration: NativeHostRegistration,
   manifestBinaryPath: string,
 ): Promise<void> {
-  const manifestDirs = getNativeMessagingHostsDirs()
+  const manifestDirs = getNativeMessagingHostsDirs(registration)
   if (manifestDirs.length === 0) {
     throw Error('Claude in Chrome Native Host not supported on this platform')
   }
+  const manifestName = `${registration.name}.json`
+  const manifestContent = jsonStringify(
+    buildNativeHostManifest(registration, manifestBinaryPath),
+    null,
+    2,
+  )
 
-  const manifest = {
-    name: NATIVE_HOST_IDENTIFIER,
-    description: 'Claude Code Browser Extension Native Host',
-    path: manifestBinaryPath,
-    type: 'stdio',
-    allowed_origins: [
-      `chrome-extension://fcoeoabgfenejglbffodgkkbkcdhcgfn/`, // PROD_EXTENSION_ID
-      `chrome-extension://${CCZ_EXTENSION_ID}/`,
-      ...(process.env.USER_TYPE === 'ant'
-        ? [
-            'chrome-extension://dihbgbndebgnbjfmelmegjepbnkhlgni/', // DEV_EXTENSION_ID
-            'chrome-extension://dngcpimnedloihjnnfngkgjoidhnaolf/', // ANT_EXTENSION_ID
-          ]
-        : []),
-    ],
-  }
-
-  const manifestContent = jsonStringify(manifest, null, 2)
-  let anyManifestUpdated = false
-
-  // Install manifest to all browser directories
   for (const manifestDir of manifestDirs) {
-    const manifestPath = join(manifestDir, NATIVE_HOST_MANIFEST_NAME)
-
-    // Check if content matches to avoid unnecessary writes
+    const manifestPath = join(manifestDir, manifestName)
     const existingContent = await readFile(manifestPath, 'utf-8').catch(
       () => null,
     )
-    if (existingContent === manifestContent) {
-      continue
-    }
-
+    if (existingContent === manifestContent) continue
     try {
       await mkdir(manifestDir, { recursive: true })
       await writeFile(manifestPath, manifestContent)
       logForDebugging(
         `[Claude in Chrome] Installed native host manifest at: ${manifestPath}`,
       )
-      anyManifestUpdated = true
     } catch (error) {
-      // Log but don't fail - the browser might not be installed
       logForDebugging(
         `[Claude in Chrome] Failed to install manifest at ${manifestPath}: ${error}`,
       )
     }
   }
 
-  // Windows requires registry entries pointing to the manifest for each browser
   if (getPlatform() === 'windows') {
-    const manifestPath = join(manifestDirs[0]!, NATIVE_HOST_MANIFEST_NAME)
-    registerWindowsNativeHosts(manifestPath)
+    registerWindowsNativeHosts(
+      join(manifestDirs[0]!, manifestName),
+      registration.name,
+    )
   }
+}
 
-  // Restart the native host if we have rewritten any manifest
-  if (anyManifestUpdated) {
-    void isChromeExtensionInstalled().then(isInstalled => {
-      if (isInstalled) {
-        logForDebugging(
-          `[Claude in Chrome] First-time install detected, opening reconnect page in browser`,
-        )
-        void openInChrome(CHROME_EXTENSION_RECONNECT_URL)
-      } else {
-        logForDebugging(
-          `[Claude in Chrome] First-time install detected, but extension not installed, skipping reconnect`,
-        )
-      }
-    })
+export async function installChromeNativeHostManifest(
+  manifestBinaryPath: string,
+): Promise<void> {
+  for (const registration of nativeHostsToRegister()) {
+    await writeNativeHostManifest(registration, manifestBinaryPath)
   }
 }
 
 /**
  * Register the native host in Windows registry for all supported browsers
  */
-function registerWindowsNativeHosts(manifestPath: string): void {
+function registerWindowsNativeHosts(
+  manifestPath: string,
+  hostName: string,
+): void {
   const registryKeys = getAllWindowsRegistryKeys()
 
   for (const { browser, key } of registryKeys) {
-    const fullKey = `${key}\\${NATIVE_HOST_IDENTIFIER}`
+    const fullKey = `${key}\\${hostName}`
     // Use reg.exe to add the registry entry
     // https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging
     void execFileNoThrowWithCwd('reg', [
@@ -314,12 +283,12 @@ async function createWrapperScript(command: string): Promise<string> {
     platform === 'windows'
       ? `@echo off
 REM Chrome native host wrapper script
-REM Generated by Claude Code - do not edit manually
+REM Generated by ccz - do not edit manually
 ${command} %*
 `
       : `#!/bin/sh
 # Chrome native host wrapper script
-# Generated by Claude Code - do not edit manually
+# Generated by ccz - do not edit manually
 exec ${command} "$@"
 `
 

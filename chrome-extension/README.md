@@ -11,6 +11,10 @@ A Chrome extension that lets `ccz` on this computer work in your browser. It wor
 
 The extension ID is always `nbeaolfmjgaomjlgfhjlngpajaofifkd`, so there is nothing to copy.
 
+ccz registers its own connection with the browser, named `agency.zanii.ccz_browser_extension`. It does not use or change the connection that Claude Code and the Claude extension share, so both tools can be installed on one computer. After you update ccz, reload this extension on `chrome://extensions` (or restart the browser) so it uses the files of the new version.
+
+To make ccz also register itself for Anthropic's Claude extension, set `CCZ_BROWSER_EXTENSION=claude`. On a computer that also has Claude Code, the two tools then take that shared connection from each other, so leave it unset there.
+
 ## What it can do
 
 ccz works in the Chrome window you already have open, in tabs inside an orange "ccz" tab group. It can open and close tabs, open pages, read them, find elements, fill forms, attach files, click, type, scroll, take screenshots, run JavaScript, and read the console and network log. It can work in a tab that is in the background.

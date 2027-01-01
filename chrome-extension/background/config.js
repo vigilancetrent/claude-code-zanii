@@ -1,4 +1,4 @@
-export const HOST_NAME = 'com.anthropic.claude_code_browser_extension'
+export const HOST_NAME = 'agency.zanii.ccz_browser_extension'
 export const RECONNECT_MS = 2000
 export const KEEPALIVE_MINUTES = 0.4
 
