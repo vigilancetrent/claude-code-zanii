@@ -53,7 +53,7 @@ The setting `turnRecord` in `settings.json` controls it. The default is `true`.
 
 ## Print mode
 
-With `-p --output-format stream-json --verbose`, and the setting on, ccz emits one extra line after the result of each turn that had activity:
+Print mode is opt-in, so programs that read the stream are not surprised by a new line. Set `CCZ_TURN_RECORD_STREAM=1`. Then, with `-p --output-format stream-json --verbose` and the setting on, ccz emits one extra line after the result of each turn that had activity:
 
 ```json
 {"type":"system","subtype":"turn_record","record":{"files":[{"path":"src/a.ts","added":2,"removed":1}],"fileCount":1,"hiddenFileCount":0,"linesAdded":2,"linesRemoved":1,"commandCount":1,"failedCommandCount":0,"lastCheck":{"command":"bun test","outcome":"passed"},"verdict":"checked"},"uuid":"...","session_id":"..."}

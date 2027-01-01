@@ -5104,6 +5104,7 @@ function emitTurnRecord(
   output: Stream<StdoutMessage>,
 ): void {
   if (!verbose) return
+  if (!isEnvTruthy(process.env.CCZ_TURN_RECORD_STREAM)) return
   if (getInitialSettings().turnRecord === false) return
   const record = buildTurnRecord(messagesOfLastTurn(messages), getOriginalCwd())
   if (!record) return
