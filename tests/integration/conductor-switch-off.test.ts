@@ -10,8 +10,16 @@ import {
   getTotalCostUSD,
   resetCostState,
 } from '../../src/bootstrap/state.ts'
+import envPaths from 'env-paths'
+import { mayStartMcpServer } from '../../src/conductor/jobMcpServers.ts'
+import { projectSettingsForRun } from '../../src/conductor/managedSettings.ts'
+import { isManagedRun } from '../../src/conductor/managedState.ts'
+import { CACHE_PATHS } from '../../src/utils/cachePaths.ts'
+import { subprocessEnv } from '../../src/utils/subprocessEnv.ts'
+import { isZaniiEnabled } from '../../src/utils/zaniiAgent.ts'
 import { parseConductorJob } from '../../src/conductor/jobFile.ts'
 import {
+  conductorCheckToolCall,
   resetConductorSessionForTests,
   startConductorSession,
 } from '../../src/conductor/session.ts'
@@ -232,6 +240,47 @@ describe('Conductor switch off', () => {
         delete process.env.CLAUDE_CODE_DISABLE_ATTACHMENTS
       else process.env.CLAUDE_CODE_DISABLE_ATTACHMENTS = previous
     }
+  })
+
+  test('receipts stay on without a job and are off in every job', async () => {
+    const previousProof = process.env.ZANII_PROOF
+    process.env.ZANII_PROOF = '1'
+    try {
+      expect(isZaniiEnabled()).toBe(true)
+      await startJob()
+      expect(isZaniiEnabled()).toBe(false)
+      resetConductorSessionForTests()
+      expect(isZaniiEnabled()).toBe(true)
+      process.env.CCZ_CONDUCTOR = '1'
+      expect(isZaniiEnabled()).toBe(false)
+    } finally {
+      delete process.env.CCZ_CONDUCTOR
+      if (previousProof === undefined) delete process.env.ZANII_PROOF
+      else process.env.ZANII_PROOF = previousProof
+    }
+  })
+
+  test('settings, folders, MCP servers and command variables are unchanged', () => {
+    const settings = { modelType: 'openai' as const, env: { HTTP_PROXY: 'x' } }
+    expect(isManagedRun()).toBe(false)
+    expect(projectSettingsForRun(settings)).toBe(settings)
+    expect(subprocessEnv()).toBe(process.env)
+    expect(
+      mayStartMcpServer('any', { command: 'x', args: [], scope: 'user' }),
+    ).toBe(true)
+    expect(CACHE_PATHS.errors()).toStartWith(envPaths('claude-cli').cache)
+  })
+
+  test('a gated looking call is not checked and asks nothing', async () => {
+    expect(
+      await conductorCheckToolCall(
+        'call-1',
+        'Bash',
+        { command: 'cat .env && git push --force' },
+        '/w',
+      ),
+    ).toBeNull()
+    expect(conductorLines).toEqual([])
   })
 
   test('stream output, request headers and cost totals are unchanged', async () => {

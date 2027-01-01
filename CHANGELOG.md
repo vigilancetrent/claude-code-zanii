@@ -11,6 +11,10 @@ Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 - In a Conductor job every model request is reported with its purpose, the model that answered, tokens and cost: main agent, helpers, compaction, safety checks and background requests. A count or price that is not known is `null`, not 0.
 - `limits.max_total_tokens` in the job file is a hard token limit shared by the main agent and all helpers.
 - A Conductor job ends with one `final` event with a `stop_code`, such as `finished`, `out_of_budget`, `refused` or `model_down`. ccz does not change model or provider by itself in a job.
+- `--managed` runs a Conductor job without personal settings, memory, hooks, skills, plugins or MCP servers and without background traffic. All files of ccz go to `state_dir` of the job file, and only the MCP servers in the job file start. The prompt and tools stay complete.
+- A gated call without a grant can now be asked to Conductor through a question file. The answer must be signed with ML-DSA-87 and fit that one call. Anything else counts as no.
+- Conductor grants now also cover secret files in shell commands and in Grep, WebSearch and WebBrowser, the Monitor tool, and tools started through ExecuteExtraTool. MCP tools usually start that way, so their grants were not checked before.
+- In a Conductor job ccz creates no machine identity or ledger account and sends no receipts. Normal users keep theirs.
 - New `conductor-job` skill, present only when `CCZ_CONDUCTOR_HOME` points to a Conductor checkout, to submit work as a Conductor job and report its verdict.
 - Without these variables nothing changes: same system prompt, same tools, no headers, no files.
 - Security: dependencies with known critical and high vulnerabilities are updated, including `cross-spawn` (command injection on Windows), `shell-quote`, `proxy-addr`, `axios`, `node-forge`, `protobufjs`, `undici`, `ws`, `sharp` and the MCP SDK.

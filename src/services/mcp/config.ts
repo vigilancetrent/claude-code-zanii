@@ -4,6 +4,7 @@ import mapValues from 'lodash-es/mapValues.js'
 import memoize from 'lodash-es/memoize.js'
 import { dirname, join, parse } from 'path'
 import { getPlatform } from 'src/utils/platform.js'
+import { isManagedRun } from '../../conductor/managedState.js'
 import type { PluginError } from '../../types/plugin.js'
 import { getPluginErrorMessage } from '../../types/plugin.js'
 import { isClaudeInChromeMCPServer } from '../../utils/claudeInChrome/common.js'
@@ -905,7 +906,10 @@ export function getMcpConfigsByScope(
     local: 'localSettings',
   }
 
-  if (scope in sourceMap && !isSettingSourceEnabled(sourceMap[scope]!)) {
+  if (
+    scope in sourceMap &&
+    (isManagedRun() || !isSettingSourceEnabled(sourceMap[scope]!))
+  ) {
     return { servers: {}, errors: [] }
   }
 

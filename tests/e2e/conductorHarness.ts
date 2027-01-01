@@ -11,7 +11,7 @@ import { join, resolve } from 'path'
 import { conductorLineSchema } from '../../src/conductor/eventSchema.ts'
 
 const PROJECT_ROOT = resolve(import.meta.dir, '..', '..')
-const CLI_PATH = join(PROJECT_ROOT, 'dist', 'cli-node.js')
+export const CLI_PATH = join(PROJECT_ROOT, 'dist', 'cli-node.js')
 const REMOVED_ENV_PREFIXES = [
   'NODE_ENV',
   'BUN_',
@@ -111,7 +111,7 @@ async function readFirstLine(stream: ReadableStream<Uint8Array>) {
   return text.slice(0, text.indexOf('\n'))
 }
 
-async function startModelServer(root: string, replies: KitReply[]) {
+export async function startModelServer(root: string, replies: KitReply[]) {
   const scenarioPath = join(root, 'scenario.json')
   writeFileSync(scenarioPath, JSON.stringify({ name: 'e2e', replies }))
   const server = Bun.spawn(
@@ -128,7 +128,9 @@ async function startModelServer(root: string, replies: KitReply[]) {
   }
 }
 
-function buildEnv(extra: Record<string, string>): Record<string, string> {
+export function buildEnv(
+  extra: Record<string, string>,
+): Record<string, string> {
   const kept = Object.entries(process.env).filter(
     ([name, value]) =>
       value !== undefined &&
@@ -139,14 +141,14 @@ function buildEnv(extra: Record<string, string>): Record<string, string> {
   return { ...Object.fromEntries(kept), ...extra }
 }
 
-function parseLines(text: string): Record<string, unknown>[] {
+export function parseLines(text: string): Record<string, unknown>[] {
   return text
     .split('\n')
     .filter(line => line.trim() !== '')
     .map(line => JSON.parse(line))
 }
 
-async function removeFolder(folder: string): Promise<void> {
+export async function removeFolder(folder: string): Promise<void> {
   for (let attempt = 0; attempt < REMOVE_ATTEMPTS; attempt += 1) {
     try {
       rmSync(folder, { recursive: true, force: true })

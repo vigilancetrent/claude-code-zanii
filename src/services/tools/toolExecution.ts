@@ -1062,11 +1062,12 @@ async function checkPermissionsAndCallTool(
   let permissionDecision = resolved.decision
   processedInput = resolved.input
   if (permissionDecision.behavior === 'allow') {
-    const conductorDenial = conductorCheckToolCall(
+    const conductorDenial = await conductorCheckToolCall(
       toolUseID,
       tool.name,
       processedInput as Record<string, unknown>,
       getCwd(),
+      toolUseContext.abortController.signal,
     )
     if (conductorDenial) {
       permissionDecision = {

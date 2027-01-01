@@ -1,9 +1,11 @@
 import type { Terminal } from '../query/transitions.js'
 import { isEnvTruthy } from '../utils/envUtils.js'
 import {
+  type ConductorAction,
   mapToolCallToActions,
   globMatches,
   filePathOfToolInput,
+  unwrapToolCall,
 } from './actions.js'
 import {
   canonicalHash,
@@ -13,6 +15,7 @@ import {
   redactForEvents,
   SUMMARY_MAX_CHARS,
 } from './events.js'
+import { exitWithConfigProblem } from './configProblem.js'
 import type { GrantVerification } from './grantToken.js'
 import {
   buildAgentHeaders,
@@ -21,6 +24,8 @@ import {
   replaceIdentityLine,
 } from './identity.js'
 import { type ConductorJob, readConductorJobFile } from './jobFile.js'
+import { prepareJobMcpServers } from './jobMcpServers.js'
+import { getManagedJob } from './managedState.js'
 import { createRequestLedger, type RequestLedger } from './requestLedger.js'
 import { setConductorRun } from './runState.js'
 import { buildSourceHeaders, runAsSideRequest } from './requestSource.js'
@@ -37,8 +42,6 @@ import {
   type SentinelSurface,
 } from './sentinel.js'
 
-export const CONDUCTOR_CONFIG_EXIT_CODE = 78
-const MANAGED_FLAG = '--managed'
 const REQUIRED_OUTPUT_FORMAT = 'stream-json'
 const LAST_REQUESTS_WAIT_MS = 10_000
 const SIGNAL_EXIT_WAIT_MS = 10_000
@@ -61,6 +64,7 @@ type ConductorSession = {
   stop: StopDecision | null
   finalText: string
   isInterrupted: boolean
+  interruption: AbortController
   crashMessage: string | null
   stopWork: (() => void) | null
   finalWritten: boolean
@@ -154,6 +158,7 @@ export async function startConductorSession(
     stop: null,
     finalText: '',
     isInterrupted: false,
+    interruption: new AbortController(),
     crashMessage: null,
     stopWork: null,
     finalWritten: false,
@@ -200,6 +205,7 @@ export function findOutputProblem(args: string[]): string | null {
 function stopOnSignal(signal: keyof typeof EXIT_CODE_OF_SIGNAL): void {
   if (session) {
     session.isInterrupted = true
+    session.interruption.abort()
     session.ledger.refuseNewRequests()
   }
   setTimeout(
@@ -233,20 +239,19 @@ function conductorExitCode(): number {
   return stopCode && STOPS_WITH_EXIT_CODE_ZERO.has(stopCode) ? 0 : 1
 }
 
-function exitWithConfigProblem(problem: string): never {
-  process.stderr.write(`ccz: ${problem.replaceAll('\n', ' ')}\n`)
-  process.exit(CONDUCTOR_CONFIG_EXIT_CODE)
-}
-
 export async function initConductorFromEnv(cczVersion: string): Promise<void> {
   if (!isConductorSwitchOn()) return
   const args = process.argv.slice(2)
-  const managed = args.includes(MANAGED_FLAG)
+  const managedJob = getManagedJob()
   const outputProblem = findOutputProblem(args)
   if (outputProblem) exitWithConfigProblem(outputProblem)
   try {
-    const job = readConductorJobFile(process.env.CCZ_CONDUCTOR_JOB, { managed })
-    await startConductorSession(job, cczVersion, { managed })
+    const job =
+      managedJob ?? readConductorJobFile(process.env.CCZ_CONDUCTOR_JOB)
+    await prepareJobMcpServers(job)
+    await startConductorSession(job, cczVersion, {
+      managed: managedJob !== null,
+    })
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     exitWithConfigProblem(`Conductor job file rejected: ${reason}`)
@@ -290,34 +295,91 @@ function grantAllows(kind: string, target: string): boolean {
   return globs.some(glob => globMatches(glob, target))
 }
 
-function checkGrants(
-  callId: string,
-  toolName: string,
-  input: Record<string, unknown>,
+type GrantQuestion = {
+  callId: string
+  toolName: string
+  input: Record<string, unknown>
+  actions: ConductorAction[]
+}
+
+function recordGrant(
+  question: GrantQuestion,
+  action: ConductorAction,
+  decision: 'allow' | 'deny' | 'log',
+  source: 'grant' | 'question' = 'grant',
+): void {
+  session?.events.write('grant', {
+    call_id: question.callId,
+    kind: action.kind,
+    target: action.target,
+    decision,
+    source,
+    tool: question.toolName,
+  })
+}
+
+function findMissingGrants(
+  call: Omit<GrantQuestion, 'actions'>,
   cwd: string,
-): string | null {
+): GrantQuestion {
+  const question: GrantQuestion = { ...call, actions: [] }
   const grantConfig = session?.job.grant
-  if (!session || !grantConfig) return null
+  if (!grantConfig) return question
   const gated = new Set(grantConfig.gated ?? [])
   const enforce = (grantConfig.mode ?? 'enforce') === 'enforce'
-  let denial: string | null = null
-  for (const action of mapToolCallToActions(toolName, input, cwd)) {
+  for (const action of mapToolCallToActions(call.toolName, call.input, cwd)) {
     if (!gated.has(action.kind)) continue
-    const allowed = grantAllows(action.kind, action.target)
-    const decision = allowed ? 'allow' : enforce ? 'deny' : 'log'
-    session.events.write('grant', {
-      call_id: callId,
-      kind: action.kind,
-      target: action.target,
-      decision,
-      source: 'grant',
-      tool: toolName,
-    })
-    if (decision === 'deny' && !denial) {
-      denial = `Conductor grant missing for ${action.kind}:${action.target}`
+    if (grantAllows(action.kind, action.target)) {
+      recordGrant(question, action, 'allow')
+    } else if (enforce) {
+      question.actions.push(action)
+    } else {
+      recordGrant(question, action, 'log')
     }
   }
-  return denial
+  return question
+}
+
+const QUESTION_DENIALS = {
+  refused: 'Conductor refused',
+  no_answer: 'Conductor gave no answer for',
+  bad_answer: 'Conductor gave no valid answer for',
+} as const
+
+async function askForGrants(
+  question: GrantQuestion,
+  signal: AbortSignal | undefined,
+): Promise<string | null> {
+  const first = question.actions[0]
+  const permission = session?.job.permission
+  if (!session || !first) return null
+  if (!permission) {
+    for (const action of question.actions) recordGrant(question, action, 'deny')
+    return `Conductor grant missing for ${first.kind}:${first.target}`
+  }
+  const { askConductor } = await import('./questions.js')
+  const { questionId, outcome, waitedMs } = await askConductor({
+    permission,
+    jobId: session.job.job_id,
+    attempt: session.job.attempt,
+    tool: question.toolName,
+    input: question.input,
+    actions: question.actions,
+    signals: [session.interruption.signal, ...(signal ? [signal] : [])],
+  })
+  session.events.write('question', {
+    question_id: questionId,
+    ...first,
+    outcome,
+    waited_ms: waitedMs,
+  })
+  const decision = outcome === 'allowed' ? 'allow' : 'deny'
+  for (const action of question.actions) {
+    recordGrant(question, action, decision, 'question')
+  }
+  if (outcome === 'allowed') return null
+  const names = question.actions.map(({ kind, target }) => `${kind}:${target}`)
+  return `${QUESTION_DENIALS[outcome]} ${names.join(', ')}`
 }
 
 function editedText(input: Record<string, unknown>): string {
@@ -333,7 +395,7 @@ function editedText(input: Record<string, unknown>): string {
 }
 
 const EDIT_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
-const COMMAND_TOOLS = new Set(['Bash', 'PowerShell'])
+const COMMAND_TOOLS = new Set(['Bash', 'Monitor', 'PowerShell'])
 
 function sentinelSurfaceBeforeCall(
   toolName: string,
@@ -378,18 +440,10 @@ function runSentinel(
   return outcome
 }
 
-export function conductorCheckToolCall(
-  callId: string,
+function checkSentinel(
   toolName: string,
   input: Record<string, unknown>,
-  cwd: string,
 ): string | null {
-  if (!session) return null
-  const grantDenial = checkGrants(callId, toolName, input, cwd)
-  if (grantDenial) {
-    session.blocked += 1
-    return grantDenial
-  }
   const surface = sentinelSurfaceBeforeCall(toolName, input)
   if (!surface) return null
   const { blockedBy } = runSentinel(
@@ -398,9 +452,26 @@ export function conductorCheckToolCall(
     surface.text,
     surface.path,
   )
-  if (!blockedBy) return null
-  session.blocked += 1
-  return `Blocked by Conductor Sentinel: ${blockedBy}`
+  return blockedBy && `Blocked by Conductor Sentinel: ${blockedBy}`
+}
+
+export async function conductorCheckToolCall(
+  callId: string,
+  toolName: string,
+  input: Record<string, unknown>,
+  cwd: string,
+  signal?: AbortSignal,
+): Promise<string | null> {
+  if (!session) return null
+  const question = findMissingGrants({ callId, toolName, input }, cwd)
+  const innerCall = unwrapToolCall({ toolName, input })
+  const sentinelDenial = checkSentinel(innerCall.toolName, innerCall.input)
+  if (sentinelDenial) {
+    for (const action of question.actions) recordGrant(question, action, 'deny')
+  }
+  const denial = sentinelDenial ?? (await askForGrants(question, signal))
+  if (denial) session.blocked += 1
+  return denial
 }
 
 const READ_TOOLS = new Set(['Read', 'WebFetch'])
@@ -420,11 +491,15 @@ function resultText(content: unknown): string {
 }
 
 export function conductorCheckToolResult(
-  toolName: string,
-  input: Record<string, unknown>,
+  outerToolName: string,
+  outerInput: Record<string, unknown>,
   content: unknown,
 ): string | null {
   if (!session) return null
+  const { toolName, input } = unwrapToolCall({
+    toolName: outerToolName,
+    input: outerInput,
+  })
   if (!READ_TOOLS.has(toolName) && !toolName.startsWith('mcp__')) return null
   const path = filePathOfToolInput(toolName, input)
   const { warnedBy } = runSentinel(toolName, 'read', resultText(content), path)

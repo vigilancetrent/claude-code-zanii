@@ -28,6 +28,7 @@ import { readFileSync } from 'fs';
 import mapValues from 'lodash-es/mapValues.js';
 import pickBy from 'lodash-es/pickBy.js';
 import uniqBy from 'lodash-es/uniqBy.js';
+import { isManagedRun } from './conductor/managedState.js';
 import { getOauthConfig } from './constants/oauth.js';
 import { getRemoteSessionUrl } from './constants/product.js';
 import { getSystemContext, getUserContext } from './context.js';
@@ -1856,17 +1857,19 @@ async function run(): Promise<CommanderCommand> {
       }
 
       // Parse the MCP config files/strings if provided
-      let dynamicMcpConfig: Record<string, ScopedMcpServerConfig> = {
-        // Built-in MCP servers (default disabled, user enables via /mcp)
-        'mcp-chrome': {
-          type: 'http',
-          url: 'http://127.0.0.1:12306/mcp',
-          scope: 'dynamic',
-          headers: {
-            Authorization: 'Bearer my-static-token',
-          },
-        },
-      };
+      let dynamicMcpConfig: Record<string, ScopedMcpServerConfig> = isManagedRun()
+        ? {}
+        : {
+            // Built-in MCP servers (default disabled, user enables via /mcp)
+            'mcp-chrome': {
+              type: 'http',
+              url: 'http://127.0.0.1:12306/mcp',
+              scope: 'dynamic',
+              headers: {
+                Authorization: 'Bearer my-static-token',
+              },
+            },
+          };
 
       if (mcpConfig && mcpConfig.length > 0) {
         // Process mcpConfig array

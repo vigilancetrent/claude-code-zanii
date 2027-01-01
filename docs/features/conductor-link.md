@@ -4,10 +4,11 @@ Zanii Conductor can launch ccz as the engine for one of its jobs. This page expl
 
 ## The switch
 
-| Variable | Meaning |
+| Variable or option | Meaning |
 |---|---|
 | `CCZ_CONDUCTOR=1` | Turns the link on. |
 | `CCZ_CONDUCTOR_JOB` | Absolute path to the `job.json` file written by Conductor. |
+| `--managed` | Option for a job inside a locked box. See "Managed mode". |
 | `CCZ_CONDUCTOR_HOME` | Path to a Conductor checkout. Only needed for the `conductor-job` skill. |
 
 When `CCZ_CONDUCTOR` is not set, ccz builds the same system prompt and tool list as before, prints the same output, adds no request headers, registers no handlers and writes no files.
@@ -17,6 +18,27 @@ When `CCZ_CONDUCTOR` is not set, ccz builds the same system prompt and tool list
 Start ccz with `-p --output-format stream-json --verbose`. Any other output format stops it with exit code 78.
 
 ccz reads `job.json` once and keeps it in memory, so later edits to the file have no effect. The file must have `version` 2, `job_id`, `attempt` and `events_path`. All other parts are optional. A missing or unreadable file, another version, or a field with the wrong type stops ccz with one line on stderr and exit code 78.
+
+## Managed mode
+
+`ccz --managed -p --output-format stream-json --verbose "..."` runs a job without anything personal and without background traffic. It needs the switch and a job file with an absolute `state_dir`. Otherwise ccz prints one line on stderr and exits with code 78.
+
+- Settings, cache, logs, transcripts and temporary files go to `state_dir`. ccz writes only there and in the job folder, apart from `events_path` and the other paths you name in the job file.
+- Personal memory, settings, hooks, skills, plugins and MCP servers are not read. Neither are `CLAUDE.local.md`, `.claude/settings.local.json` and `CLAUDE.md` files above the project.
+- Updates, downloads, telemetry, release notes, remote settings, receipts and plugin sync are off.
+- Only the servers in `mcp_servers` of the job file start. `.mcp.json` and servers named in an agent file do not.
+- The project's own `CLAUDE.md`, skills, agents and `.claude/settings.json` still work. Project settings cannot change the model address, keys, proxy, plugins or the folders above, and hooks that call a web address are skipped.
+- The system prompt, tools, effort, context and output length stay as in normal ccz. Only the part about personal memory is missing.
+
+Give the address and key of the model server in the environment, for example `CLAUDE_CODE_USE_OPENAI`, `OPENAI_BASE_URL`, `OPENAI_API_KEY` and `OPENAI_MODEL`. Commands, hooks and MCP servers do not inherit the model keys. A command that runs as the same user may still find them in other ways, so the box has to keep commands away from the ccz process.
+
+`--bare`, `--chrome`, `--mcp-config`, `--plugin-dir` and `--setting-sources` cannot be combined with `--managed`.
+
+In a job without `--managed`, the servers in `mcp_servers` are added to the ones ccz finds itself.
+
+## Receipts
+
+In a Conductor job, with or without `--managed`, ccz creates no machine identity and no ledger account and sends no receipts. Conductor signs the tool history itself. Normal users keep their receipts.
 
 ## Agent identity
 
@@ -33,6 +55,25 @@ The `agent` section changes the session:
 The `grant` token is checked once at startup. It must be a v3 token signed with ML-DSA-87 (post-quantum, FIPS 204) by the key in `grant.public_key`, name this job (`sub` is `job:<job_id>`), match the attempt when `att` is present, and not be expired. Any problem means ccz treats the job as having no grants at all.
 
 Before each tool call ccz works out what the call does: push, force push, destroy, network access, reading or writing secret files, MCP calls and sending messages. For each kind listed in `grant.gated` it needs a matching grant. In `enforce` mode a missing grant refuses the call with `Conductor grant missing for <kind>:<target>`. In `log` mode the call runs and the miss is recorded. This check runs in `-p` mode with `--dangerously-skip-permissions`, and for sub-agents.
+
+WebFetch and the other web tools count as network access to the host in the address. WebSearch has no single host, so it needs a `net` grant for `*`. A tool that is started through ExecuteExtraTool is checked like the tool itself.
+
+### Secret files
+
+A file is secret when its name starts with `.env`, or when it lies in a folder named `secrets` or `sectrets`. Templates such as `.env.example` and `.env.sample` are not secret. The check covers Read, Write, Edit and Grep, and shell commands such as `cat`, `Get-Content`, `cp`, `source` and redirection. Commands that only use the name, such as `ls`, `test -f` and `git add`, are not stopped, and neither are commit messages that mention a secret folder.
+
+This is a check of the command text and it can be avoided, for example with a script that builds the file name. It catches mistakes and simple attempts. The real barrier is the locked box: do not put secrets where the job can read them.
+
+## Questions to Conductor
+
+With a `permission` section, a call without a grant is not refused at once. ccz writes `<question_id>.question.json` to `permission.dir` and waits up to `wait_seconds` for `<question_id>.answer.json`. All missing actions of the call are in one question.
+
+- The answer must be signed with ML-DSA-87 by the key in `permission.public_key`, and must match the question in every field. It works once, for that call.
+- A wrong, unreadable or oversized answer is ignored and ccz keeps waiting. Without a valid answer in time the call is refused.
+- Helpers that are not waiting keep working. An interrupt ends the wait at once.
+- Sentinel is checked first, so nobody is asked about a command that is blocked anyway.
+
+Each question gives one `question` event with the first action, and one `grant` event with `source` `question` for every action. ccz leaves the question files in the folder.
 
 ## Live Sentinel
 
@@ -90,4 +131,4 @@ When `CCZ_CONDUCTOR_HOME` is set, the `conductor-job` skill tells the model how 
 
 ## Where the code lives
 
-The code is in `src/conductor/` and the skill is `src/skills/bundled/conductorJob.ts`. Unit tests are in `src/conductor/__tests__/` and `tests/integration/conductor-switch-off.test.ts`. `bun run test:conductor` builds ccz and runs whole jobs against the fake model server of `packages/conductor-test-kit`.
+The code is in `src/conductor/` and the skill is `src/skills/bundled/conductorJob.ts`. Unit tests are in `src/conductor/__tests__/` and `tests/integration/conductor-switch-off.test.ts`. `bun run test:conductor` builds ccz and runs whole jobs against the fake model server of `packages/conductor-test-kit`. The managed mode tests in `tests/e2e/managed/` also record every connection, file and process that ccz touches.

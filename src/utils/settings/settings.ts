@@ -8,6 +8,7 @@ import {
   getOriginalCwd,
   getUseCoworkPlugins,
 } from '../../bootstrap/state.js'
+import { projectSettingsForRun } from '../../conductor/managedSettings.js'
 import { getRemoteManagedSettingsSyncFromCache } from '../../services/remoteManagedSettings/syncCacheState.js'
 import { uniq } from '../array.js'
 import { logForDebugging } from '../debug.js'
@@ -319,7 +320,9 @@ export function getSettingsForSource(
 ): SettingsJson | null {
   const cached = getCachedSettingsForSource(source)
   if (cached !== undefined) return cached
-  const result = getSettingsForSourceUncached(source)
+  const found = getSettingsForSourceUncached(source)
+  const result =
+    found && source === 'projectSettings' ? projectSettingsForRun(found) : found
   setCachedSettingsForSource(source, result)
   return result
 }
@@ -768,7 +771,9 @@ function loadSettingsFromDisk(): SettingsWithErrors {
           if (settings) {
             mergedSettings = mergeWith(
               mergedSettings,
-              settings,
+              source === 'projectSettings'
+                ? projectSettingsForRun(settings)
+                : settings,
               settingsMergeCustomizer,
             )
           }

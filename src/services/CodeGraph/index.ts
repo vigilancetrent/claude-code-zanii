@@ -13,6 +13,8 @@
 
 import { readdir, readFile, stat, writeFile, mkdir, rename } from 'fs/promises'
 import { join, relative, extname, dirname } from 'path'
+import { isManagedRun } from '../../conductor/managedState.js'
+import { getClaudeConfigHomeDir } from '../../utils/envUtils.js'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -70,6 +72,7 @@ let buildGeneration = 0 // prevents concurrent builds from corrupting shared sta
 // ── Cache paths ──────────────────────────────────────────────────────────────
 
 function getCacheDir(): string {
+  if (isManagedRun()) return getClaudeConfigHomeDir()
   const home = process.env.USERPROFILE || process.env.HOME || '/tmp'
   return join(home, '.zaniicode')
 }
