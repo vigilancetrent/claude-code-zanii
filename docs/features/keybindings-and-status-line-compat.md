@@ -36,7 +36,7 @@ Each problem is written to the debug log (`--debug`) and shown by `/doctor`.
 
 ### Keys
 
-Set an action to `null` to unbind a default. These key names are accepted: `control`, `opt`, `option`, `command`, `super`, `win`, `esc`, `return`. A chord is two or more steps separated by a space, for example `ctrl+x ctrl+e`. Each step of a chord must follow the previous one within 1 second.
+Set an action to `null` to unbind a default. These key names are accepted: `control`, `opt`, `option`, `command`, `super`, `win`, `esc`, `return`. A chord is two or more steps separated by a space, for example `ctrl+x ctrl+e`. Each step of a chord must follow the previous one within 3 seconds.
 
 ### vimInsertModeRemaps
 

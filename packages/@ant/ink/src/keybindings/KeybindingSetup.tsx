@@ -26,7 +26,7 @@ import type {
  * Timeout for chord sequences in milliseconds.
  * If the user doesn't complete the chord within this time, it's cancelled.
  */
-const CHORD_TIMEOUT_MS = 1000;
+const CHORD_TIMEOUT_MS = 3000;
 
 export type KeybindingSetupProps = {
   children: React.ReactNode;
