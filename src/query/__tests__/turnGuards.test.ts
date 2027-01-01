@@ -326,6 +326,22 @@ describe('finishedCalls', () => {
     })
   })
 
+  test('a wrapped call that ExecuteExtraTool refused is failed under the inner tool', () => {
+    const [finished] = finishedCalls(
+      [wrapper],
+      toolResult(
+        'Tool "Write" did not run because you have not looked it up yet.',
+        true,
+      ),
+      noTools,
+    )
+    expect(finished).toMatchObject({
+      name: 'Write',
+      failed: true,
+      madeProgress: false,
+    })
+  })
+
   test('a wrapped call with a real result is not failed', () => {
     const [finished] = finishedCalls(
       [wrapper],

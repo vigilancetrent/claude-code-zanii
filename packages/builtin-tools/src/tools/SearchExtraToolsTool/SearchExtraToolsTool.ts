@@ -18,6 +18,11 @@ import { escapeRegExp } from 'src/utils/stringUtils.js'
 import { isSearchExtraToolsEnabledOptimistic } from 'src/utils/searchExtraTools.js'
 import { describeToolParams } from './toolSignature.js'
 import {
+  closestToolNames,
+  findServerTools,
+  shortDescription,
+} from './missHelp.js'
+import {
   getPrompt,
   isDeferredTool,
   SEARCH_EXTRA_TOOLS_TOOL_NAME,
@@ -59,6 +64,15 @@ export const outputSchema = lazySchema(() =>
     pending_mcp_servers: z.array(z.string()).optional(),
     /** Matches that are already loaded (core tools) and can be called directly. */
     already_loaded: z.array(z.string()).optional(),
+    descriptions: z.record(z.string(), z.string()).optional(),
+    closest_names: z.array(z.string()).optional(),
+    server_tools: z
+      .object({
+        server: z.string(),
+        names: z.array(z.string()),
+        total: z.number(),
+      })
+      .optional(),
   }),
 )
 type OutputSchema = ReturnType<typeof outputSchema>
@@ -76,6 +90,16 @@ function signaturesOf(names: string[]): string {
 }
 
 export type Output = z.infer<OutputSchema>
+
+function descriptionsOf(
+  names: string[],
+  descriptions: Record<string, string> | undefined,
+): string {
+  const lines = names
+    .filter(name => descriptions?.[name])
+    .map(name => `${name}: ${descriptions?.[name]}`)
+  return lines.length === 0 ? '' : `\nWhat each tool does:\n${lines.join('\n')}`
+}
 
 // Track deferred tool names to detect when cache should be cleared
 let cachedDeferredToolNames: string | null = null
@@ -144,12 +168,14 @@ function buildSearchResult(
   totalDeferredTools: number,
   pendingMcpServers?: string[],
   alreadyLoaded?: string[],
+  extra: Pick<Output, 'descriptions' | 'closest_names' | 'server_tools'> = {},
 ): { data: Output } {
   return {
     data: {
       matches,
       query,
       total_deferred_tools: totalDeferredTools,
+      ...extra,
       ...(pendingMcpServers && pendingMcpServers.length > 0
         ? { pending_mcp_servers: pendingMcpServers }
         : {}),
@@ -367,6 +393,14 @@ export const SearchExtraToolsTool = buildTool({
     const deferredTools = tools.filter(isDeferredTool)
     maybeInvalidateCache(deferredTools)
 
+    function missHelp(wanted: string): Pick<Output, 'closest_names'> {
+      const closest = closestToolNames(
+        wanted,
+        deferredTools.map(tool => tool.name),
+      )
+      return closest.length > 0 ? { closest_names: closest } : {}
+    }
+
     // Check for MCP servers still connecting
     function getPendingServerNames(): string[] | undefined {
       const appState = getAppState()
@@ -427,11 +461,19 @@ export const SearchExtraToolsTool = buildTool({
         )
         logSearchOutcome([], 'select')
         const pendingServers = getPendingServerNames()
+        const selectedServer = findServerTools(
+          missing[0] ?? '',
+          deferredTools.map(tool => tool.name),
+        )
         return buildSearchResult(
           [],
           query,
           deferredTools.length,
           pendingServers,
+          undefined,
+          selectedServer
+            ? { server_tools: selectedServer }
+            : missHelp(missing.join(' ')),
         )
       }
 
@@ -460,17 +502,6 @@ export const SearchExtraToolsTool = buildTool({
       const discoverQuery = discoverMatch[1]!.trim()
       const index = await getToolIndex(deferredTools)
       const tfIdfResults = searchTools(discoverQuery, index, max_results)
-      const textResults = tfIdfResults.map(r => {
-        let line = `**${r.name}** (score: ${r.score.toFixed(2)})\n${r.description}`
-        if (r.inputSchema) {
-          line += `\nSchema: ${JSON.stringify(r.inputSchema)}`
-        }
-        return line
-      })
-      const text =
-        textResults.length > 0
-          ? `Found ${textResults.length} tools:\n${textResults.join('\n\n')}`
-          : 'No matching deferred tools found'
       logSearchOutcome(
         tfIdfResults.map(r => r.name),
         'keyword',
@@ -479,6 +510,34 @@ export const SearchExtraToolsTool = buildTool({
         tfIdfResults.map(r => r.name),
         query,
         deferredTools.length,
+        undefined,
+        undefined,
+        tfIdfResults.length === 0
+          ? missHelp(discoverQuery)
+          : {
+              descriptions: Object.fromEntries(
+                tfIdfResults.map(r => [
+                  r.name,
+                  shortDescription(r.description),
+                ]),
+              ),
+            },
+      )
+    }
+
+    const serverTools = findServerTools(
+      query,
+      deferredTools.map(tool => tool.name),
+    )
+    if (serverTools && serverTools.total > max_results) {
+      logSearchOutcome([], 'keyword')
+      return buildSearchResult(
+        [],
+        query,
+        deferredTools.length,
+        undefined,
+        undefined,
+        { server_tools: serverTools },
       )
     }
 
@@ -531,6 +590,8 @@ export const SearchExtraToolsTool = buildTool({
         query,
         deferredTools.length,
         pendingServers,
+        undefined,
+        missHelp(query),
       )
     }
 
@@ -558,8 +619,21 @@ export const SearchExtraToolsTool = buildTool({
     toolUseID: string,
     _context?: { mainLoopModel?: string },
   ): ToolResultBlockParam {
+    if (content.matches.length === 0 && content.server_tools) {
+      const { server, names, total } = content.server_tools
+      const shown =
+        names.length < total ? `the first ${names.length} of ${total}` : total
+      return {
+        type: 'tool_result',
+        tool_use_id: toolUseID,
+        content: `MCP server "${server}" has ${total} tools. Showing ${shown}: ${names.join(', ')}\nNone of them is loaded yet. To see the parameters of the ones you need, call SearchExtraTools with "select:<name>,<name>".`,
+      }
+    }
     if (content.matches.length === 0) {
       let text = 'No matching deferred tools found'
+      if (content.closest_names && content.closest_names.length > 0) {
+        text += `. Closest tool names: ${content.closest_names.join(', ')}\nTo use one of them, call SearchExtraTools with "select:<name>" to see its parameters. If none fits, search once more with other words`
+      }
       if (
         content.pending_mcp_servers &&
         content.pending_mcp_servers.length > 0
@@ -602,7 +676,8 @@ export const SearchExtraToolsTool = buildTool({
       parts.push(
         `Found ${deferredNames.length} deferred tool(s): ${deferredNames.join(', ')}.` +
           `\nUse ExecuteExtraTool with {"tool_name": "<name>", "params": {...}} to invoke any of these deferred tools.` +
-          signaturesOf(deferredNames),
+          signaturesOf(deferredNames) +
+          descriptionsOf(deferredNames, content.descriptions),
       )
     }
 

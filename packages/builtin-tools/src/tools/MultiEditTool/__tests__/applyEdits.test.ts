@@ -12,7 +12,23 @@ describe('applyEdits', () => {
         { old_string: 'b = $&3', new_string: 'b = 4' },
         { old_string: ' = 1', new_string: ' = 9', replace_all: true },
       ]),
-    ).toEqual({ ok: true, content: 'a = 9\nb = 4\nc = 9\n' })
+    ).toEqual({ ok: true, content: 'a = 9\nb = 4\nc = 9\n', notes: [] })
+  })
+
+  test('an edit that needed a repair is applied and named in the notes', () => {
+    expect(
+      applyEdits('if (a) {\n\tb = 2\n}\n', [
+        { old_string: '2\t\tb = 2', new_string: '2\t\tb = 3' },
+        { old_string: '    b = 3', new_string: '    b = 4' },
+      ]),
+    ).toEqual({
+      ok: true,
+      content: 'if (a) {\n\tb = 4\n}\n',
+      notes: [
+        'edit 1 matched after removing line numbers',
+        'edit 2 matched with different indentation',
+      ],
+    })
   })
 
   test('one bad edit changes nothing and says which one', () => {

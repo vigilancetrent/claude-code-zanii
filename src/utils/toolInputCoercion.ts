@@ -80,3 +80,25 @@ export function coerceToolInput<T extends z.ZodType>(
   }
   return schema.safeParse(fixed).success ? fixed : undefined
 }
+
+const TOOLS_THAT_IGNORE_EXTRA_FIELDS = new Set(['Read', 'Grep', 'Glob'])
+
+export function parseToolInputWithRepair<T extends z.ZodType>(
+  toolName: string,
+  schema: T,
+  input: unknown,
+): { parsed: ReturnType<T['safeParse']>; wasRepaired: boolean } {
+  const parsed = schema.safeParse(input) as ReturnType<T['safeParse']>
+  if (parsed.success || typeof input !== 'object' || input === null)
+    return { parsed, wasRepaired: false }
+  const repaired = coerceToolInput(
+    schema,
+    input as Record<string, unknown>,
+    TOOLS_THAT_IGNORE_EXTRA_FIELDS.has(toolName),
+  )
+  if (!repaired) return { parsed, wasRepaired: false }
+  return {
+    parsed: schema.safeParse(repaired) as ReturnType<T['safeParse']>,
+    wasRepaired: true,
+  }
+}

@@ -10,6 +10,7 @@ import { findToolByName, type Tools, type ToolUseContext } from '../../Tool.js'
 import { BASH_TOOL_NAME } from '@claude-code-best/builtin-tools/tools/BashTool/toolName.js'
 import type { AssistantMessage, Message } from '../../types/message.js'
 import { createChildAbortController } from '../../utils/abortController.js'
+import { isConcurrencySafeCall } from './concurrencySafety.js'
 import { runToolUse } from './toolExecution.js'
 import { createToolBatchSpan, endToolBatchSpan } from '../langfuse/index.js'
 import type { LangfuseSpan } from '../langfuse/index.js'
@@ -129,16 +130,7 @@ export class StreamingToolExecutor {
       return
     }
 
-    const parsedInput = toolDefinition.inputSchema.safeParse(block.input)
-    const isConcurrencySafe = parsedInput?.success
-      ? (() => {
-          try {
-            return Boolean(toolDefinition.isConcurrencySafe(parsedInput.data))
-          } catch {
-            return false
-          }
-        })()
-      : false
+    const isConcurrencySafe = isConcurrencySafeCall(toolDefinition, block.input)
     this.tools.push({
       id: block.id,
       block,

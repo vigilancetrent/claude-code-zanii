@@ -1,3 +1,4 @@
+import { recordHarnessEvent } from 'src/utils/harnessEvents.js'
 import { isLeanMode } from 'src/utils/model/leanMode.js'
 import { formatChangedLines } from './changedLines.js'
 import { dirname, isAbsolute, sep } from 'path'
@@ -50,6 +51,7 @@ import { matchWildcardPattern } from 'src/utils/permissions/shellRuleMatching.js
 import { validateInputForSettingsFileEdit } from 'src/utils/settings/validateEditTool.js'
 import { NOTEBOOK_EDIT_TOOL_NAME } from '../NotebookEditTool/constants.js'
 import { missingTextHint } from './closestText.js'
+import { matchEdit, matchNoteLine } from './editRepair.js'
 import {
   FILE_EDIT_TOOL_NAME,
   FILE_NOT_READ_ERROR,
@@ -70,11 +72,7 @@ import {
   renderToolUseRejectedMessage,
   userFacingName,
 } from './UI.js'
-import {
-  areFileEditsInputsEquivalent,
-  findActualString,
-  getPatchForEdit,
-} from './utils.js'
+import { areFileEditsInputsEquivalent, getPatchForEdit } from './utils.js'
 
 // V8/Bun string length limit is ~2^30 characters (~1 billion). For typical
 // ASCII/Latin-1 files, 1 byte on disk = 1 character, so 1 GiB in stat bytes
@@ -312,9 +310,8 @@ export const FileEditTool = buildTool({
 
     const file = fileContent
 
-    // Use findActualString to find exact match
-    const actualOldString = findActualString(file, old_string)
-    if (!actualOldString) {
+    const matched = matchEdit(file, old_string, new_string)
+    if (!matched) {
       return {
         result: false,
         behavior: 'ask',
@@ -325,6 +322,7 @@ export const FileEditTool = buildTool({
         errorCode: 8,
       }
     }
+    const actualOldString = matched.oldString
 
     const matches = file.split(actualOldString).length - 1
 
@@ -349,8 +347,8 @@ export const FileEditTool = buildTool({
       () => {
         // Simulate the edit to get the final content using the exact same logic as the tool
         return replace_all
-          ? file.replaceAll(actualOldString, new_string)
-          : file.replace(actualOldString, new_string)
+          ? file.replaceAll(actualOldString, () => matched.newString)
+          : file.replace(actualOldString, () => matched.newString)
       },
     )
 
@@ -391,6 +389,7 @@ export const FileEditTool = buildTool({
       userModified,
       updateFileHistoryState,
       dynamicSkillDirTriggers,
+      options: { mainLoopModel },
     },
     _,
     parentMessage,
@@ -470,15 +469,21 @@ export const FileEditTool = buildTool({
     }
 
     // 3. Find the exact string in file content
-    const actualOldString =
-      findActualString(originalFileContents, old_string) || old_string
+    const matched = matchEdit(originalFileContents, old_string, new_string)
+    const actualOldString = matched?.oldString ?? old_string
+    const actualNewString = matched?.newString ?? new_string
+    if (matched?.note)
+      recordHarnessEvent(
+        'edit_repaired',
+        `${matched.note} model=${mainLoopModel}`,
+      )
 
     // 4. Generate patch
     const { patch, updatedFile } = getPatchForEdit({
       filePath: absoluteFilePath,
       fileContents: originalFileContents,
       oldString: actualOldString,
-      newString: new_string,
+      newString: actualNewString,
       replaceAll: replace_all,
     })
 
@@ -556,12 +561,13 @@ export const FileEditTool = buildTool({
     const data = {
       filePath: file_path,
       oldString: actualOldString,
-      newString: new_string,
+      newString: actualNewString,
       originalFile: originalFileContents,
       structuredPatch: patch,
       userModified: userModified ?? false,
       replaceAll: replace_all,
       ...(gitDiff && { gitDiff }),
+      ...(matched?.note && { matchNote: `old_string ${matched.note}` }),
     }
     return {
       data,
@@ -577,14 +583,14 @@ export const FileEditTool = buildTool({
       return {
         tool_use_id: toolUseID,
         type: 'tool_result',
-        content: `The file ${filePath} has been updated${modifiedNote}. All occurrences were successfully replaced.`,
+        content: `The file ${filePath} has been updated${modifiedNote}. All occurrences were successfully replaced.${matchNoteLine(data.matchNote)}`,
       }
     }
 
     return {
       tool_use_id: toolUseID,
       type: 'tool_result',
-      content: `The file ${filePath} has been updated successfully${modifiedNote}.${isLeanMode() ? `\nThe changed lines are now:\n${formatChangedLines(data.structuredPatch)}` : ''}`,
+      content: `The file ${filePath} has been updated successfully${modifiedNote}.${matchNoteLine(data.matchNote)}${isLeanMode() ? `\nThe changed lines are now:\n${formatChangedLines(data.structuredPatch)}` : ''}`,
     }
   },
 } satisfies ToolDef<ReturnType<typeof inputSchema>, FileEditOutput>)

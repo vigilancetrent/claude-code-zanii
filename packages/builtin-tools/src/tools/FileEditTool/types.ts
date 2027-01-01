@@ -76,6 +76,10 @@ const outputSchema = lazySchema(() =>
       .describe('Whether the user modified the proposed changes'),
     replaceAll: z.boolean().describe('Whether all occurrences were replaced'),
     gitDiff: gitDiffSchema().optional(),
+    matchNote: z
+      .string()
+      .optional()
+      .describe('How old_string was matched when it was not exact'),
   }),
 )
 type OutputSchema = ReturnType<typeof outputSchema>

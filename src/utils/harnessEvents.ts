@@ -30,6 +30,8 @@ export type HarnessEventName =
   | 'auto_batch_review'
   | 'memory_recall_unparsed'
   | 'dream_backup_failed'
+  | 'edit_failed'
+  | 'edit_repaired'
 
 export type HarnessEvent = {
   at: string

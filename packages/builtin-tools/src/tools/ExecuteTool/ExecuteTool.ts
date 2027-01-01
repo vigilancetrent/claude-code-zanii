@@ -10,7 +10,8 @@ import {
   type Tools,
 } from 'src/Tool.js'
 import { lazySchema } from 'src/utils/lazySchema.js'
-import { createUserMessage } from 'src/utils/messages.js'
+import { recordHarnessEvent } from 'src/utils/harnessEvents.js'
+import { coerceToolInput } from 'src/utils/toolInputCoercion.js'
 import { formatZodValidationError } from 'src/utils/toolErrors.js'
 import {
   extractDiscoveredToolNames,
@@ -19,6 +20,7 @@ import {
 } from 'src/utils/searchExtraTools.js'
 import { DESCRIPTION, getPrompt } from './prompt.js'
 import { EXECUTE_TOOL_NAME } from './constants.js'
+import { closestToolNames } from '../SearchExtraToolsTool/missHelp.js'
 import { isDeferredTool } from '../SearchExtraToolsTool/prompt.js'
 
 export const inputSchema = lazySchema(() =>
@@ -65,6 +67,41 @@ function contentBlocksOf(
   }
 }
 
+const REMOTE_CONTROL_NOT_CONNECTED = 'Remote Control is not connected'
+const SCHEDULED_TASKS_OFF =
+  'scheduled tasks are switched off by CLAUDE_CODE_DISABLE_CRON'
+const KNOWN_UNAVAILABLE_REASONS: Record<string, string> = {
+  SendUserMessage: REMOTE_CONTROL_NOT_CONNECTED,
+  SendUserFile: REMOTE_CONTROL_NOT_CONNECTED,
+  PushNotification: REMOTE_CONTROL_NOT_CONNECTED,
+  CronCreate: SCHEDULED_TASKS_OFF,
+  CronDelete: SCHEDULED_TASKS_OFF,
+  CronList: SCHEDULED_TASKS_OFF,
+  LSP: 'no language server is connected',
+}
+const UNKNOWN_UNAVAILABLE_REASON =
+  'it is switched off, or something it needs is not connected'
+
+export function unavailableReason(toolName: string): string {
+  return KNOWN_UNAVAILABLE_REASONS[toolName] ?? UNKNOWN_UNAVAILABLE_REASON
+}
+
+type ParsedParams =
+  | { success: true; data: Record<string, unknown> }
+  | { success: false; error: z.ZodError }
+
+function parseTargetParams(
+  tool: Tools[number],
+  params: Record<string, unknown>,
+): ParsedParams {
+  const parsed = tool.inputSchema.safeParse(params) as ParsedParams
+  if (parsed.success) return parsed
+  const repaired = coerceToolInput(tool.inputSchema, params, false)
+  if (!repaired) return parsed
+  recordHarnessEvent('tool_input_repaired', tool.name)
+  return tool.inputSchema.safeParse(repaired) as ParsedParams
+}
+
 export type Output = z.infer<OutputSchema>
 
 export const ExecuteTool = buildTool({
@@ -91,24 +128,21 @@ export const ExecuteTool = buildTool({
 
     const targetTool = findToolByName(tools, input.tool_name)
     if (!targetTool) {
-      return {
-        data: {
-          result: null,
-          tool_name: input.tool_name,
-        },
-        newMessages: [
-          createUserMessage({
-            content: `Tool "${input.tool_name}" not found. Use SearchExtraTools to discover available tools.`,
-          }),
-        ],
-      }
+      const closest = closestToolNames(
+        input.tool_name,
+        tools.map(tool => tool.name),
+      )
+      throw new Error(
+        `Tool "${input.tool_name}" does not exist in this session, so nothing ran. Search again with other words using SearchExtraTools, or do the task with a tool you already have.${closest.length > 0 ? ` Closest tool names: ${closest.join(', ')}.` : ''}`,
+      )
     }
 
-    // Guard: block execution of undiscovered deferred tools.
-    // When tool search is active, deferred tools must be discovered via
-    // SearchExtraTools first so the model has seen their schemas and knows
-    // the correct parameters.  Executing an undiscovered tool almost always
-    // fails with parameter validation errors.
+    if (!targetTool.isEnabled()) {
+      throw new Error(
+        `Tool "${input.tool_name}" is not available in this session: ${unavailableReason(input.tool_name)}. Nothing ran. Use another tool for this task.`,
+      )
+    }
+
     if (
       isSearchExtraToolsEnabledOptimistic() &&
       isSearchExtraToolsToolAvailable(tools) &&
@@ -116,111 +150,45 @@ export const ExecuteTool = buildTool({
     ) {
       const discovered = extractDiscoveredToolNames(context.messages)
       if (!discovered.has(input.tool_name)) {
-        return {
-          data: {
-            result: null,
-            tool_name: input.tool_name,
-          },
-          newMessages: [
-            createUserMessage({
-              content: `Tool "${input.tool_name}" has not been discovered yet. You must first use SearchExtraTools to discover this tool before executing it.\n\nUsage: SearchExtraTools("select:${input.tool_name}")`,
-            }),
-          ],
-        }
+        throw new Error(
+          `Tool "${input.tool_name}" did not run because you have not looked it up yet. Call SearchExtraTools with "select:${input.tool_name}" to see its parameters, then call ExecuteExtraTool again.`,
+        )
       }
     }
 
-    // Check if the target tool is currently enabled
-    if (!targetTool.isEnabled()) {
-      return {
-        data: {
-          result: null,
-          tool_name: input.tool_name,
-        },
-        newMessages: [
-          createUserMessage({
-            content: `工具 "${input.tool_name}" 当前不可用：Remote Control 未连接。`,
-          }),
-        ],
-      }
-    }
-
-    // Schema-validate params against the target tool BEFORE delegating.
-    // ExecuteExtraTool passes raw params straight from the model to
-    // validateInput/call without re-running the target's zod schema, so a
-    // wrong field name (e.g. 'schedule' instead of 'cron') or a missing
-    // required field reaches the tool as undefined and the first
-    // .trim()/.length/.split() crashes with "undefined is not an object".
-    // CronCreateTool's .trim() crash was the reported symptom; centralizing
-    // the check here covers every deferred tool without relying on each one
-    // to defensively guard its own validateInput. Duck-typed so MCP tools
-    // (whose schema is inputJSONSchema, not zod) skip this branch.
     const targetSchema = targetTool.inputSchema as
       | { safeParse?: (data: unknown) => unknown }
       | undefined
     if (targetSchema?.safeParse) {
-      const parsed = targetSchema.safeParse(input.params) as
-        | { success: true; data: Record<string, unknown> }
-        | { success: false; error: z.ZodError }
+      const parsed = parseTargetParams(targetTool, input.params)
       if (!parsed.success) {
-        return {
-          data: {
-            result: null,
-            tool_name: input.tool_name,
-          },
-          newMessages: [
-            createUserMessage({
-              content: formatZodValidationError(input.tool_name, parsed.error),
-            }),
-          ],
-        }
+        throw new Error(
+          `${formatZodValidationError(input.tool_name, parsed.error)}\nNothing ran. Fix these parameters and call ExecuteExtraTool again with the same tool_name.`,
+        )
       }
-      // Use parsed params going forward — picks up .default() values and
-      // strips unknown keys for strictObject schemas so validateInput/call
-      // never see fields they don't expect.
       input.params = parsed.data
     }
 
-    // Validate input before delegating — prevents crashes when the model
-    // omits required params (e.g. TeamCreate without team_name →
-    // sanitizeName(undefined).replace() TypeError).
     if (targetTool.validateInput) {
       const validation = await targetTool.validateInput(
         input.params as Record<string, unknown>,
         context,
       )
       if (!validation.result) {
-        return {
-          data: {
-            result: null,
-            tool_name: input.tool_name,
-          },
-          newMessages: [
-            createUserMessage({
-              content: `Invalid parameters for tool "${input.tool_name}": ${validation.message}`,
-            }),
-          ],
-        }
+        throw new Error(
+          `Invalid parameters for tool "${input.tool_name}": ${validation.message}\nNothing ran. Fix these parameters and call ExecuteExtraTool again with the same tool_name.`,
+        )
       }
     }
 
-    // Check permissions on the target tool
     const permResult = await targetTool.checkPermissions?.(
       input.params as Record<string, unknown>,
       context,
     )
     if (permResult && permResult.behavior === 'deny') {
-      return {
-        data: {
-          result: null,
-          tool_name: input.tool_name,
-        },
-        newMessages: [
-          createUserMessage({
-            content: `Permission denied for tool "${input.tool_name}": ${permResult.message ?? 'Permission denied'}`,
-          }),
-        ],
-      }
+      throw new Error(
+        `Permission denied for tool "${input.tool_name}": ${permResult.message ?? 'Permission denied'}\nNothing ran. Do not repeat this call. Use another tool, or tell the user what is blocked.`,
+      )
     }
 
     // Delegate execution to the target tool
@@ -254,7 +222,6 @@ export const ExecuteTool = buildTool({
       message: `ExecuteExtraTool runs ${name}, which needs permission.`,
     })
     const target = findToolByName(context.options.tools ?? [], input.tool_name)
-    // No such tool: call() answers with "not found" and nothing runs.
     if (!target) return ask(input.tool_name)
 
     // Loaded on use: the permission rules pull in most of the app, and this
@@ -328,10 +295,6 @@ export const ExecuteTool = buildTool({
   renderToolResultMessage(content, progressMessages, options) {
     const innerTool = options.tools.find(t => t.name === content.tool_name)
     if (!innerTool?.renderToolResultMessage) return null
-    // Guard against null/undefined result — several error branches in this
-    // tool (tool-not-found, validation-failed, permission-denied, etc.) set
-    // result: null, and delegating null to the inner tool's UI would crash
-    // on any property access (e.g. output.worktreeBranch).
     if (content.result == null || typeof content.result !== 'object')
       return null
     const innerInput = (options.input as { params?: unknown } | undefined)

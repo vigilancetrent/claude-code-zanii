@@ -194,20 +194,106 @@ describe('ExecuteTool', () => {
   test('returns error when tool not found', async () => {
     const ctx = makeContext([])
 
+    await expect(
+      ExecuteTool.call(
+        { tool_name: 'NonexistentTool', params: {} },
+        ctx,
+        async () => ({ behavior: 'allow' }),
+        { type: 'assistant', content: [], uuid: 'msg1' } as never,
+        undefined,
+      ),
+    ).rejects.toThrow(
+      'Tool "NonexistentTool" does not exist in this session, so nothing ran. Search again with other words using SearchExtraTools',
+    )
+  })
+
+  test('a missing tool error names tools that share a word with it', async () => {
+    const ctx = makeContext([makeMockTool('CronCreate')])
+
+    await expect(
+      ExecuteTool.call(
+        { tool_name: 'CronMake', params: {} },
+        ctx,
+        async () => ({ behavior: 'allow' }),
+        { type: 'assistant', content: [], uuid: 'msg1' } as never,
+        undefined,
+      ),
+    ).rejects.toThrow('CronCreate')
+  })
+
+  test('a disabled tool fails in English with the known reason', async () => {
+    const disabled = {
+      ...makeMockTool('SendUserMessage'),
+      isEnabled: () => false,
+    }
+    const unknown = { ...makeMockTool('TestTool'), isEnabled: () => false }
+    const ctx = makeContext([disabled, unknown])
+
+    await expect(
+      ExecuteTool.call(
+        { tool_name: 'SendUserMessage', params: {} },
+        ctx,
+        async () => ({ behavior: 'allow' }),
+        { type: 'assistant', content: [], uuid: 'msg1' } as never,
+        undefined,
+      ),
+    ).rejects.toThrow(
+      'Tool "SendUserMessage" is not available in this session: Remote Control is not connected. Nothing ran. Use another tool for this task.',
+    )
+    await expect(
+      ExecuteTool.call(
+        { tool_name: 'TestTool', params: {} },
+        ctx,
+        async () => ({ behavior: 'allow' }),
+        { type: 'assistant', content: [], uuid: 'msg1' } as never,
+        undefined,
+      ),
+    ).rejects.toThrow(
+      'Tool "TestTool" is not available in this session: it is switched off, or something it needs is not connected.',
+    )
+  })
+
+  test('a refusal from validateInput fails with the reason and the next step', async () => {
+    const { tool, calls } = makeMockToolWithSchema(
+      'CronCreate',
+      z.strictObject({ cron: z.string() }),
+      {
+        validateInput: () => ({ result: false, message: 'cron is not valid' }),
+      },
+    )
+    const ctx = makeContext([tool])
+
+    await expect(
+      ExecuteTool.call(
+        { tool_name: 'CronCreate', params: { cron: 'x' } },
+        ctx,
+        async () => ({ behavior: 'allow' }),
+        { type: 'assistant', content: [], uuid: 'msg1' } as never,
+        undefined,
+      ),
+    ).rejects.toThrow(
+      'Invalid parameters for tool "CronCreate": cron is not valid\nNothing ran. Fix these parameters',
+    )
+    expect(calls.length).toBe(0)
+  })
+
+  test('repairs a number sent as a string before the schema check', async () => {
+    const { tool, calls } = makeMockToolWithSchema(
+      'WithDefaults',
+      z.strictObject({ count: z.number() }),
+    )
+    const ctx = makeContext([tool])
+
     const result = await ExecuteTool.call(
-      { tool_name: 'NonexistentTool', params: {} },
+      { tool_name: 'WithDefaults', params: { count: '3' } },
       ctx,
       async () => ({ behavior: 'allow' }),
       { type: 'assistant', content: [], uuid: 'msg1' } as never,
       undefined,
     )
 
-    expect(result.data).toEqual({
-      result: null,
-      tool_name: 'NonexistentTool',
-    })
-    expect(result.newMessages).toBeDefined()
-    expect(result.newMessages!.length).toBeGreaterThan(0)
+    expect(calls).toEqual([{ count: 3 }])
+    expect(result.data.tool_name).toBe('WithDefaults')
   })
 
   test('returns permission denied when target denies', async () => {
@@ -219,39 +305,34 @@ describe('ExecuteTool', () => {
       }) as never
     const ctx = makeContext([mockTarget])
 
-    const result = await ExecuteTool.call(
-      { tool_name: 'SecretTool', params: {} },
-      ctx,
-      async () => ({ behavior: 'allow' }),
-      { type: 'assistant', content: [], uuid: 'msg1' } as never,
-      undefined,
+    await expect(
+      ExecuteTool.call(
+        { tool_name: 'SecretTool', params: {} },
+        ctx,
+        async () => ({ behavior: 'allow' }),
+        { type: 'assistant', content: [], uuid: 'msg1' } as never,
+        undefined,
+      ),
+    ).rejects.toThrow(
+      'Permission denied for tool "SecretTool": Access denied\nNothing ran. Do not repeat this call.',
     )
-
-    expect(result.data).toEqual({
-      result: null,
-      tool_name: 'SecretTool',
-    })
-    expect(result.newMessages).toBeDefined()
   })
 
   test('returns error when deferred tool has not been discovered via SearchExtraTools', async () => {
     const mockTarget = makeMockTool('UndiscoveredTool', 'result')
     const ctx = makeContext([mockTarget])
 
-    const result = await ExecuteTool.call(
-      { tool_name: 'UndiscoveredTool', params: {} },
-      ctx,
-      async () => ({ behavior: 'allow' }),
-      { type: 'assistant', content: [], uuid: 'msg1' } as never,
-      undefined,
+    await expect(
+      ExecuteTool.call(
+        { tool_name: 'UndiscoveredTool', params: {} },
+        ctx,
+        async () => ({ behavior: 'allow' }),
+        { type: 'assistant', content: [], uuid: 'msg1' } as never,
+        undefined,
+      ),
+    ).rejects.toThrow(
+      'Call SearchExtraTools with "select:UndiscoveredTool" to see its parameters',
     )
-
-    expect(result.data).toEqual({
-      result: null,
-      tool_name: 'UndiscoveredTool',
-    })
-    expect(result.newMessages).toBeDefined()
-    expect(result.newMessages![0].content).toContain('has not been discovered')
   })
 
   test('has correct name', () => {
@@ -290,7 +371,7 @@ describe('ExecuteTool', () => {
     )
     const ctx = makeContext([tool])
 
-    const result = await ExecuteTool.call(
+    const message = await ExecuteTool.call(
       {
         tool_name: 'CronCreate',
         params: { schedule: '*/5 * * * *', prompt: 'hi' },
@@ -299,16 +380,11 @@ describe('ExecuteTool', () => {
       async () => ({ behavior: 'allow' }),
       { type: 'assistant', content: [], uuid: 'msg1' } as never,
       undefined,
+    ).then(
+      () => 'the call did not fail',
+      (error: Error) => error.message,
     )
-
-    // Schema validation rejects the wrong field name and returns a model-
-    // friendly error instead of crashing.
-    expect(result.data).toEqual({
-      result: null,
-      tool_name: 'CronCreate',
-    })
-    expect(result.newMessages).toBeDefined()
-    const message = result.newMessages![0].content as string
+    expect(message).toContain('Nothing ran. Fix these parameters')
     // Model gets told both what was missing and what was unexpected.
     expect(message).toMatch(/cron/i)
     expect(message).toMatch(/schedule/i)

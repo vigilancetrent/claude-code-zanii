@@ -232,4 +232,90 @@ describe('SearchExtraToolsTool search enhancements', () => {
 
     expect(blockParam.content).toContain('No matching deferred tools found')
   })
+
+  test('a miss lists the closest tool names and how to select one', async () => {
+    mockSearchTools.mockReset()
+    mockSearchTools.mockImplementation(() => [])
+    const result = await (SearchExtraToolsTool as any).call(
+      { query: 'kron', max_results: 5 },
+      makeContext([
+        makeDeferredTool('CronCreate'),
+        makeDeferredTool('WebBrowser'),
+      ]),
+    )
+    expect(result.data.matches).toEqual([])
+    expect(result.data.closest_names).toEqual(['CronCreate'])
+
+    const block = SearchExtraToolsTool.mapToolResultToToolResultBlockParam(
+      result.data,
+      'tool-use-123',
+    )
+    expect(block.content).toBe(
+      'No matching deferred tools found. Closest tool names: CronCreate\nTo use one of them, call SearchExtraTools with "select:<name>" to see its parameters. If none fits, search once more with other words',
+    )
+  })
+
+  test('a select for a name that does not exist lists the closest names', async () => {
+    const result = await (SearchExtraToolsTool as any).call(
+      { query: 'select:CronCreat', max_results: 5 },
+      makeContext([makeDeferredTool('CronCreate')]),
+    )
+    expect(result.data.closest_names).toEqual(['CronCreate'])
+  })
+
+  test('a search for a server name lists the tools of that server', async () => {
+    const tools = Array.from({ length: 7 }, (_, index) =>
+      makeDeferredTool(`mcp__slack__tool_${index}`),
+    )
+    const result = await (SearchExtraToolsTool as any).call(
+      { query: 'mcp__slack__* (7 tools)', max_results: 5 },
+      makeContext([...tools, makeDeferredTool('CronCreate')]),
+    )
+    expect(result.data.matches).toEqual([])
+    expect(result.data.server_tools.total).toBe(7)
+    const selected = await (SearchExtraToolsTool as any).call(
+      { query: 'select:mcp__slack__*', max_results: 5 },
+      makeContext(tools),
+    )
+    expect(selected.data.server_tools.total).toBe(7)
+
+    const block = SearchExtraToolsTool.mapToolResultToToolResultBlockParam(
+      result.data,
+      'tool-use-123',
+    )
+    expect(block.content).toBe(
+      `MCP server "slack" has 7 tools. Showing 7: ${tools.map(tool => tool.name).join(', ')}\nNone of them is loaded yet. To see the parameters of the ones you need, call SearchExtraTools with "select:<name>,<name>".`,
+    )
+  })
+
+  test('discover returns the description and the parameters of each match', async () => {
+    const tool = makeDeferredTool('CronCreate')
+    mockGetToolIndex.mockResolvedValueOnce([])
+    mockSearchTools.mockReturnValueOnce([
+      {
+        name: 'CronCreate',
+        description: `Schedule  a prompt.\n${'x'.repeat(900)}`,
+        searchHint: undefined,
+        score: 0.85,
+        isMcp: false,
+        isDeferred: true,
+        inputSchema: undefined,
+      },
+    ])
+    const result = await (SearchExtraToolsTool as any).call(
+      { query: 'discover:schedule', max_results: 5 },
+      makeContext([tool]),
+    )
+    const text = SearchExtraToolsTool.mapToolResultToToolResultBlockParam(
+      result.data,
+      'tool-use-123',
+    ).content as string
+
+    expect(text).toContain('Found 1 deferred tool(s): CronCreate.')
+    expect(text).toContain('CronCreate: params {}')
+    expect(text).toContain(
+      'What each tool does:\nCronCreate: Schedule a prompt.',
+    )
+    expect(text.length).toBeLessThan(900)
+  })
 })

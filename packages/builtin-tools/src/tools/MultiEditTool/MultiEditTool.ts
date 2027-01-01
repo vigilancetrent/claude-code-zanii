@@ -4,6 +4,7 @@ import type { ToolUseContext, ValidationResult } from 'src/Tool.js'
 import type { CanUseToolFn } from 'src/hooks/useCanUseTool.js'
 import type { AssistantMessage } from 'src/types/message.js'
 import { matchingRuleForInput } from 'src/utils/permissions/filesystem.js'
+import { recordHarnessEvent } from 'src/utils/harnessEvents.js'
 import { lazySchema } from 'src/utils/lazySchema.js'
 import { isLeanMode } from 'src/utils/model/leanMode.js'
 import { expandPath } from 'src/utils/path.js'
@@ -13,7 +14,8 @@ import { z } from 'zod/v4'
 import { missingTextHint } from '../FileEditTool/closestText.js'
 import { FileEditTool } from '../FileEditTool/FileEditTool.js'
 import type { FileEditOutput } from '../FileEditTool/types.js'
-import { applyEditToFile, findActualString } from '../FileEditTool/utils.js'
+import { matchEdit } from '../FileEditTool/editRepair.js'
+import { applyEditToFile } from '../FileEditTool/utils.js'
 
 export const MULTI_EDIT_TOOL_NAME = 'MultiEdit'
 const MAX_EDITS = 50
@@ -40,23 +42,28 @@ const inputSchema = lazySchema(() =>
 )
 type InputSchema = ReturnType<typeof inputSchema>
 type Input = z.output<InputSchema>
-type EditResult = { ok: true; content: string } | { ok: false; message: string }
+type EditResult =
+  | { ok: true; content: string; notes: string[] }
+  | { ok: false; message: string }
 
 export function applyEdits(
   original: string,
   edits: Input['edits'],
 ): EditResult {
   let content = original
+  const notes: string[] = []
   for (const [index, edit] of edits.entries()) {
     const fail = (reason: string): EditResult => ({
       ok: false,
       message: `Edit ${index + 1} of ${edits.length} was not applied, so nothing was changed. ${reason}`,
     })
-    const oldText = findActualString(content, edit.old_string)
-    if (!oldText)
+    const matched = matchEdit(content, edit.old_string, edit.new_string)
+    if (!matched)
       return fail(
         `Its old_string was not found. ${missingTextHint(content, edit.old_string, edit.new_string)}`,
       )
+    const oldText = matched.oldString
+    if (matched.note) notes.push(`edit ${index + 1} ${matched.note}`)
     const matches = content.split(oldText).length - 1
     if (matches > 1 && !edit.replace_all)
       return fail(
@@ -65,13 +72,13 @@ export function applyEdits(
     content = applyEditToFile(
       content,
       oldText,
-      edit.new_string,
+      matched.newString,
       edit.replace_all ?? false,
     )
   }
   return content === original
     ? { ok: false, message: 'The edits do not change the file.' }
-    : { ok: true, content }
+    : { ok: true, content, notes }
 }
 
 function toSingleEdit(input: Input) {
@@ -80,6 +87,7 @@ function toSingleEdit(input: Input) {
   return result.ok
     ? {
         ok: true as const,
+        notes: result.notes,
         edit: {
           file_path: input.file_path,
           old_string: content,
@@ -166,7 +174,22 @@ export const MultiEditTool = buildTool({
   ) {
     const single = toSingleEdit(input)
     if (!single.ok) throw new Error(single.message)
-    return FileEditTool.call(single.edit as never, context, canUseTool, parent)
+    const result = await FileEditTool.call(
+      single.edit as never,
+      context,
+      canUseTool,
+      parent,
+    )
+    if (single.notes.length === 0) return result
+    for (const note of single.notes)
+      recordHarnessEvent(
+        'edit_repaired',
+        `${note} model=${context.options.mainLoopModel}`,
+      )
+    return {
+      ...result,
+      data: { ...result.data, matchNote: single.notes.join('; ') },
+    }
   },
   renderToolUseMessage(input: Partial<Input>) {
     return `${input.file_path ?? ''} (${input.edits?.length ?? 0} edits)`

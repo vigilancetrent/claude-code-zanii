@@ -121,7 +121,8 @@ import {
   resolveToolCallTimeoutMs,
   runWithTimeLimit,
 } from './toolTimeLimits.js'
-import { coerceToolInput } from '../../utils/toolInputCoercion.js'
+import { parseToolInputWithRepair } from '../../utils/toolInputCoercion.js'
+import { recordEditFailure } from './editFailureEvents.js'
 import { takeMalformedToolInputError } from '../../utils/toolInputRepair.js'
 import { suggestToolNames } from '../../utils/toolNames.js'
 import {
@@ -672,8 +673,6 @@ function findClaimConflict(
   return conflict
 }
 
-const TOOLS_THAT_IGNORE_EXTRA_FIELDS = new Set(['Read', 'Grep', 'Glob'])
-
 async function checkPermissionsAndCallTool(
   tool: Tool,
   toolUseID: string,
@@ -711,18 +710,12 @@ async function checkPermissionsAndCallTool(
   }
 
   // Validate input types with zod (surprisingly, the model is not great at generating valid input)
-  let parsedInput = tool.inputSchema.safeParse(input)
-  if (!parsedInput.success) {
-    const coerced = coerceToolInput(
-      tool.inputSchema,
-      input,
-      TOOLS_THAT_IGNORE_EXTRA_FIELDS.has(tool.name),
-    )
-    if (coerced) {
-      recordHarnessEvent('tool_input_repaired', tool.name)
-      parsedInput = tool.inputSchema.safeParse(coerced)
-    }
-  }
+  const { parsed: parsedInput, wasRepaired } = parseToolInputWithRepair(
+    tool.name,
+    tool.inputSchema,
+    input,
+  )
+  if (wasRepaired) recordHarnessEvent('tool_input_repaired', tool.name)
   if (!parsedInput.success) {
     let errorContent = formatZodValidationError(tool.name, parsedInput.error)
 
@@ -818,6 +811,11 @@ async function checkPermissionsAndCallTool(
     toolUseContext,
   )
   if (isValidCall?.result === false) {
+    recordEditFailure(
+      tool.name,
+      isValidCall.message ?? '',
+      toolUseContext.options.mainLoopModel,
+    )
     logForDebugging(
       `${tool.name} tool validation error: ${isValidCall.message?.slice(0, 200)}`,
     )
@@ -1951,6 +1949,12 @@ async function checkPermissionsAndCallTool(
 
     // Determine if this was a user interrupt
     const isInterrupt = error instanceof AbortError
+    if (!isInterrupt)
+      recordEditFailure(
+        tool.name,
+        content,
+        toolUseContext.options.mainLoopModel,
+      )
 
     // Run PostToolUseFailure hooks
     const hookMessages: MessageUpdateLazy<
