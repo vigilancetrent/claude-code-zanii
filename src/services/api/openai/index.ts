@@ -1,3 +1,4 @@
+import { contextOverflowErrorMessage } from '../errors.js'
 import {
   continueFromThinking,
   createThinkingLimit,
@@ -404,6 +405,8 @@ export async function* queryModelOpenAI(
 
 function createRequestErrorMessage(error: unknown): AssistantMessage {
   const message = error instanceof Error ? error.message : String(error)
+  const overflow = contextOverflowErrorMessage(error)
+  if (overflow) return overflow
   if (isRateLimited(error))
     return createAssistantAPIErrorMessage({
       content: `API Error: ${message}`,

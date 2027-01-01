@@ -1,3 +1,4 @@
+import { contextOverflowErrorMessage } from '../errors.js'
 import type {
   BetaToolUnion,
   BetaMessage,
@@ -260,6 +261,11 @@ export async function* queryModelGemini(
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error)
     logForDebugging(`[Gemini] Error: ${errorMessage}`, { level: 'error' })
+    const overflow = contextOverflowErrorMessage(error)
+    if (overflow) {
+      yield overflow
+      return
+    }
     yield createAssistantAPIErrorMessage({
       content: `API Error: ${errorMessage}`,
       apiError: 'api_error',
