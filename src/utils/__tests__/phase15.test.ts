@@ -43,7 +43,7 @@ describe('postEditChecks → PostToolUse hook', () => {
     )
     expect(out.PostToolUse).toHaveLength(2)
     expect(out.PostToolUse?.[1]).toEqual({
-      matcher: 'Edit|Write|NotebookEdit',
+      matcher: 'Edit|Write|NotebookEdit|MultiEdit',
       hooks: [
         { type: 'command', command: 'bun run lint' },
         { type: 'command', command: 'bun test' },

@@ -1,3 +1,4 @@
+import { EXECUTE_TOOL_NAME } from '@claude-code-best/builtin-tools/tools/ExecuteTool/constants.js'
 import { createHash } from 'crypto'
 import type { ToolUseContext } from '../Tool.js'
 import { findToolByName } from '../Tool.js'
@@ -30,6 +31,7 @@ const TOOLS_THAT_CAN_END_A_TURN = new Set([
   'ExitPlanMode',
   'AskUserQuestion',
 ])
+const EXTRA_TOOL_DID_NOT_RUN = '{"result":null,'
 const DURATION = /\d+(?:\.\d+)?\s?(?:ms|µs|ns|s)\b/g
 
 type ContentBlock = {
@@ -49,6 +51,7 @@ export type FinishedCall = ToolCall & {
 
 export type RepeatVerdict = {
   action: 'none' | 'warn' | 'last_chance' | 'stop'
+  kind?: 'same_result' | 'same_failure'
   toolName: string
   count: number
 }
@@ -115,6 +118,12 @@ function callKey(call: FinishedCall): string {
     .digest('hex')
 }
 
+function failedCallKey(call: ToolCall): string {
+  return createHash('sha1')
+    .update(JSON.stringify([call.name, call.input]))
+    .digest('hex')
+}
+
 function stalledToolKey(call: ToolCall): string {
   const command = (call.input as { command?: unknown } | undefined)?.command
   return typeof command === 'string'
@@ -130,6 +139,7 @@ function repeatAction(count: number): RepeatVerdict['action'] {
 
 export function createTurnGuards(): TurnGuards {
   const repeats = new Map<string, number>()
+  let failuresInARow = new Map<string, number>()
   const outsideFailures = new Map<string, number>()
   let lastTools: string[] = []
   let taskListUsed = false
@@ -162,6 +172,29 @@ export function createTurnGuards(): TurnGuards {
       repeats.set(key, count)
       if (count > verdict.count)
         verdict = { action: repeatAction(count), toolName: call.name, count }
+    }
+    const failure = recordFailures([...unique.values()])
+    return failure.count > verdict.count ? failure : verdict
+  }
+
+  function recordFailures(calls: FinishedCall[]): RepeatVerdict {
+    let verdict: RepeatVerdict = { action: 'none', toolName: '', count: 0 }
+    if (calls.length === 0) return verdict
+    const madeProgress = calls.some(call => call.madeProgress)
+    const earlier = madeProgress ? new Map<string, number>() : failuresInARow
+    failuresInARow = new Map()
+    for (const call of calls) {
+      if (!call.failed) continue
+      const key = failedCallKey(call)
+      const count = (failuresInARow.get(key) ?? earlier.get(key) ?? 0) + 1
+      failuresInARow.set(key, count)
+      if (count > verdict.count)
+        verdict = {
+          action: repeatAction(count),
+          kind: 'same_failure',
+          toolName: call.name,
+          count,
+        }
     }
     return verdict
   }
@@ -243,7 +276,15 @@ export function createTurnGuards(): TurnGuards {
   }
 }
 
+function failureMessage(verdict: RepeatVerdict): string {
+  const fact = `The same ${verdict.toolName} call, with the same input, has failed ${verdict.count} times in a row.`
+  return verdict.action === 'last_chance'
+    ? `${fact} Do not make it again. Change the input or the approach, or stop calling tools and tell the user what is blocking you. One more failure of this call ends this turn.`
+    : `${fact} Sending it again will fail again. Read the error, then change the input or the approach.`
+}
+
 export function repeatMessage(verdict: RepeatVerdict): string {
+  if (verdict.kind === 'same_failure') return failureMessage(verdict)
   const fact = `You have made the same ${verdict.toolName} call ${verdict.count} times and got the same result each time.`
   return verdict.action === 'last_chance'
     ? `${fact} Do not make it again. Try something clearly different, or stop calling tools and tell the user what is blocking you. One more identical call ends this turn.`
@@ -251,6 +292,8 @@ export function repeatMessage(verdict: RepeatVerdict): string {
 }
 
 export function repeatStopMessage(verdict: RepeatVerdict): string {
+  if (verdict.kind === 'same_failure')
+    return `Stopped: the same ${verdict.toolName} call, with the same input, failed ${verdict.count} times in a row. Tell the model what to try instead, or switch models.`
   return `Stopped: the model made the same ${verdict.toolName} call ${verdict.count} times and got the same result each time. Tell it what to try instead, or switch models.`
 }
 
@@ -265,6 +308,15 @@ export function turnGuardsApply(querySource: string): boolean {
 
 function resultText(content: unknown): string {
   return typeof content === 'string' ? content : JSON.stringify(content ?? '')
+}
+
+export function innerCall(call: ToolCall): ToolCall {
+  if (call.name !== EXECUTE_TOOL_NAME) return call
+  const input = call.input as
+    | { tool_name?: unknown; params?: unknown }
+    | undefined
+  if (typeof input?.tool_name !== 'string') return call
+  return { id: call.id, name: input.tool_name, input: input.params ?? {} }
 }
 
 function changesSomething(
@@ -292,13 +344,18 @@ export function finishedCalls(
       .filter(block => block.type === 'tool_result')
       .map(block => [block.tool_use_id, block]),
   )
-  return calls.map(call => {
+  return calls.map(wrapped => {
+    const call = innerCall(wrapped)
     const result = results.get(call.id)
+    const text = resultText(result?.content)
+    const failed =
+      Boolean(result?.is_error) ||
+      (call !== wrapped && text.startsWith(EXTRA_TOOL_DID_NOT_RUN))
     return {
       ...call,
-      result: resultText(result?.content),
-      failed: Boolean(result?.is_error),
-      madeProgress: !result?.is_error && changesSomething(call, toolUseContext),
+      result: text,
+      failed,
+      madeProgress: !failed && changesSomething(call, toolUseContext),
     }
   })
 }

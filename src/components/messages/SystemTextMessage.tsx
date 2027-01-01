@@ -374,6 +374,11 @@ function TurnRecordMessage({ record, addMargin }: { record: TurnRecord; addMargi
           <Text dimColor>and {record.hiddenFileCount} more</Text>
         </Box>
       )}
+      {record.note && (
+        <Box paddingLeft={4}>
+          <Text color="warning">{record.note}</Text>
+        </Box>
+      )}
     </Box>
   );
 }

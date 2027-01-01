@@ -1,3 +1,4 @@
+import { EXECUTE_TOOL_NAME } from '@claude-code-best/builtin-tools/tools/ExecuteTool/constants.js'
 import { describe, expect, test } from 'bun:test'
 import {
   collectEvidence,
@@ -95,5 +96,65 @@ describe('agent evidence', () => {
       result('1', true),
     ]
     expect(unfinishedWorkReminder(readOnly)).toBeNull()
+  })
+})
+
+describe('calls made through ExecuteExtraTool', () => {
+  const wrapped = [
+    use('1', EXECUTE_TOOL_NAME, {
+      tool_name: 'Edit',
+      params: { file_path: 'src/a.ts' },
+    }),
+    result('1'),
+    use('2', EXECUTE_TOOL_NAME, {
+      tool_name: 'PowerShell',
+      params: { command: 'bun test' },
+    }),
+    result('2', true),
+  ]
+
+  test('are seen as the tool they wrap', () => {
+    const evidence = collectEvidence(wrapped)
+    expect(evidence.editedFiles).toEqual(['src/a.ts'])
+    expect(evidence.commands).toEqual([{ command: 'bun test', failed: true }])
+    expect(unfinishedWorkReminder(wrapped)).toContain('`bun test`')
+  })
+})
+
+describe('finished-look warnings', () => {
+  test('a test file edit, a narrowed test command and a placeholder become warnings', () => {
+    const note = evidenceNote(
+      collectEvidence([
+        use('1', 'Edit', {
+          file_path: 'src/a.test.ts',
+          old_string: 'expect(x).toBe(1)',
+          new_string: 'expect(x).toBe(2) // TODO check',
+        }),
+        result('1'),
+        use('2', 'Bash', { command: 'bun test' }),
+        result('2', true),
+        use('3', 'Bash', { command: 'bun test -t other' }),
+        result('3'),
+      ]),
+      'Done.',
+    )
+    expect(note).toContain(
+      'Warning: This agent edited test files (1): src/a.test.ts',
+    )
+    expect(note).toContain('`bun test -t other`')
+    expect(note).toContain('placeholder text')
+  })
+
+  test('ordinary work adds no warning', () => {
+    const note = evidenceNote(
+      collectEvidence([
+        use('1', 'Edit', { file_path: 'src/a.ts', new_string: 'return 1' }),
+        result('1'),
+        use('2', 'Bash', { command: 'bun test' }),
+        result('2'),
+      ]),
+      'Done.',
+    )
+    expect(note).not.toContain('Warning')
   })
 })

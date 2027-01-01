@@ -42,6 +42,7 @@ import {
   shouldAllowManagedHooksOnly,
   shouldDisableAllHooksIncludingManaged,
 } from './hooks/hooksConfigSnapshot.js'
+import { postEditCheckFeedback } from './hooks/postEditChecks.js'
 import {
   getTranscriptPathForSession,
   getAgentTranscriptPath,
@@ -2632,6 +2633,29 @@ async function* executeHooks({
             durationMs,
           }),
           outcome: 'cancelled' as const,
+          hook,
+        }
+        return
+      }
+
+      const checkFeedback = postEditCheckFeedback(hook, result)
+      if (checkFeedback) {
+        emitHookResponse({
+          hookId,
+          hookName,
+          hookEvent,
+          output: result.output,
+          stdout: result.stdout,
+          stderr: result.stderr,
+          exitCode: result.status,
+          outcome: 'error',
+        })
+        yield {
+          blockingError: {
+            blockingError: checkFeedback,
+            command: hook.command,
+          },
+          outcome: 'blocking' as const,
           hook,
         }
         return

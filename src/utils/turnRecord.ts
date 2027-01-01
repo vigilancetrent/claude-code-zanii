@@ -1,6 +1,12 @@
-import { EXECUTE_TOOL_NAME } from '@claude-code-best/builtin-tools/tools/ExecuteTool/constants.js'
 import { isAbsolute, relative } from 'path'
 import { COMMAND_TOOLS, EDIT_TOOLS } from './agentEvidence.js'
+import {
+  collectFinishedLookSignals,
+  finishedLookNote,
+  type ObservedCall,
+  type ToolCall,
+  unwrapToolCall,
+} from './finishedLookSignals.js'
 
 type ToolBlock = {
   type?: string
@@ -32,10 +38,10 @@ export type TurnRecord = {
   failedCommandCount: number
   lastCheck?: { command: string; outcome: CheckOutcome }
   verdict?: TurnVerdict
+  note?: string
 }
 
 type LineCounts = { added: number; removed: number }
-type ToolCall = { id: string; name: string; input: Record<string, unknown> }
 type CheckRun = { command: string; outcome: CheckOutcome; position: number }
 
 export const MAX_LISTED_FILES = 8
@@ -97,19 +103,6 @@ function isHumanPrompt(message: TurnMessage): boolean {
 
 export function messagesOfLastTurn<T extends TurnMessage>(messages: T[]): T[] {
   return messages.slice(messages.findLastIndex(isHumanPrompt) + 1)
-}
-
-function unwrapToolCall(block: ToolBlock): ToolCall | null {
-  if (block.type !== 'tool_use' || !block.name) return null
-  const input = block.input ?? {}
-  const id = block.id ?? ''
-  if (block.name !== EXECUTE_TOOL_NAME) return { id, name: block.name, input }
-  if (typeof input.tool_name !== 'string') return null
-  return {
-    id,
-    name: input.tool_name,
-    input: isRecord(input.params) ? input.params : {},
-  }
 }
 
 function lineCountsOf(toolUseResult: unknown): LineCounts | undefined {
@@ -218,6 +211,7 @@ export function buildTurnRecord(
   let lastCheck: CheckRun | undefined
   let lastEditPosition = -1
   let position = 0
+  const calls: ObservedCall[] = []
 
   for (const message of turnMessages) {
     if (message.type !== 'assistant') continue
@@ -226,6 +220,7 @@ export function buildTurnRecord(
       if (!call) continue
       position += 1
       const failed = failedIds.has(call.id)
+      calls.push({ ...call, failed })
       if (EDIT_TOOLS.has(call.name) && !failed) {
         const filePath = call.input.file_path ?? call.input.notebook_path
         if (typeof filePath !== 'string') continue
@@ -262,6 +257,7 @@ export function buildTurnRecord(
   }
 
   if (countsByPath.size === 0 && commandCount === 0) return null
+  const note = finishedLookNote(collectFinishedLookSignals(calls))
 
   const allFiles: TurnRecordFile[] = [...countsByPath].map(
     ([path, counts]) => ({
@@ -283,6 +279,7 @@ export function buildTurnRecord(
         }
       : {}),
     verdict: verdictFor(allFiles.length > 0, lastEditPosition, lastCheck),
+    ...(note ? { note } : {}),
   }
 }
 

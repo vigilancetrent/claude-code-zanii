@@ -35,6 +35,27 @@ A check whose exit status is hidden is reported as "ran, exit status hidden" and
 
 A turn with commands only and no check command has no verdict. A turn with no file changes and no commands shows nothing.
 
+## The note
+
+The record gains one line when the tool calls of the turn show something that can make work look more finished than it is:
+
+```
+    Note: edited 2 test files, 1 placeholder added
+```
+
+| Fact | When it is reported |
+|------|---------------------|
+| edited N test files | An edit tool call that succeeded changed or created a file whose path looks like a test: a folder named `test`, `tests`, `__tests__`, `spec` or `specs`, a name with `.test.`, `.spec.`, `_test.` or `_spec.`, or a name that starts with `test_`. |
+| deleted N test files | A shell command that succeeded starts a part with `rm`, `del`, `unlink`, `Remove-Item` or `git rm` and names such a path. |
+| N test commands changed to skip or filter tests | A test command has a skip or filter marker that no earlier test command in the turn had: `--skip`, `-k`, `-t`, `.only`, `--testNamePattern`, `--grep`, `--filter`, `--ignore`, `--deselect`, `--exclude`, `|| true`. The first test command of a turn is never reported. |
+| N placeholders added | The new text of an edit has more of these than the text it replaced: `TODO`, `FIXME`, `not implemented` (also `NotImplemented`), `pass  # placeholder`. A Write call is compared with nothing, so a placeholder that was already in the file is counted again. |
+
+The note states facts. It does not say the work is wrong. Adding a new test to a test file is reported as an edit of a test file, like any other. The note never blocks anything and does not change the verdict.
+
+The same facts are added as warnings to the evidence note that ccz attaches to a helper agent's report, so the agent that asked for the work reads them. That note is built in `src/utils/agentEvidence.ts`, which also counts calls made through ExecuteExtraTool by the tool they wrap.
+
+These are text rules. They can miss a test file with an unusual name, and a file deleted by a script is not seen.
+
 ## Which commands count as a check
 
 The decision is made from the command text. A command counts when one of its parts (split on `&&`, `||`, `;` and `|`) either starts with a known check program (`tsc`, `pytest`, `vitest`, `jest`, `eslint`, `mypy`, `ruff`, `phpunit`, `rspec`) or has one of these words among its first arguments: `test`, `tests`, `lint`, `build`, `typecheck`, `type-check`, `check`, `precheck`, `clippy`, `vet`. A suffix such as `lint:fix` is accepted. Examples: `bun test`, `npm run build`, `cargo test`, `go test ./...`, `python -m pytest`.
@@ -59,12 +80,13 @@ Print mode is opt-in, so programs that read the stream are not surprised by a ne
 {"type":"system","subtype":"turn_record","record":{"files":[{"path":"src/a.ts","added":2,"removed":1}],"fileCount":1,"hiddenFileCount":0,"linesAdded":2,"linesRemoved":1,"commandCount":1,"failedCommandCount":0,"lastCheck":{"command":"bun test","outcome":"passed"},"verdict":"checked"},"uuid":"...","session_id":"..."}
 ```
 
-`outcome` is `passed`, `failed` or `unknown`. Other output formats do not include it, and the result line stays the last message used for the exit code.
+`outcome` is `passed`, `failed` or `unknown`. The record has a `note` field when there is a note. Other output formats do not include it, and the result line stays the last message used for the exit code.
 
 ## Where the code lives
 
 - `src/utils/turnRecord.ts`: `buildTurnRecord` (the pure function), `messagesOfLastTurn`, `findCheckCommand` and the text helpers.
 - `src/utils/__tests__/turnRecord.test.ts`: unit tests.
+- `src/utils/finishedLookSignals.ts`: the pattern lists and detectors for the note. Tests are in `src/utils/__tests__/finishedLookSignals.test.ts`.
 - `src/utils/messages.ts`: `createTurnRecordMessage`, a system message with subtype `turn_record`. System messages of this kind are not sent to the model.
 - `src/components/messages/SystemTextMessage.tsx`: `TurnRecordMessage` draws the block.
 - `src/screens/REPL.tsx`: adds the message when a turn ends.

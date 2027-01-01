@@ -246,3 +246,31 @@ describe('messagesOfLastTurn', () => {
     expect(messagesOfLastTurn([...earlier, prompt, ...latest])).toEqual(latest)
   })
 })
+
+describe('turn record note', () => {
+  test('names edited test files and added placeholders', () => {
+    const built = record([
+      use('1', 'Edit', {
+        file_path: inProject('a.test.ts'),
+        new_string: "test('new case', () => {})",
+      }),
+      result('1'),
+      use('2', 'Write', {
+        file_path: inProject('b.ts'),
+        content: "throw new Error('not implemented')",
+      }),
+      result('2'),
+    ])
+    expect(built?.note).toBe('Note: edited 1 test file, 1 placeholder added')
+  })
+
+  test('is absent for ordinary work', () => {
+    const built = record([
+      edit('1'),
+      result('1'),
+      bash('2', 'bun test'),
+      result('2'),
+    ])
+    expect(built).not.toHaveProperty('note')
+  })
+})

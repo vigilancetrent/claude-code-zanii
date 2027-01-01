@@ -1,3 +1,10 @@
+import {
+  collectFinishedLookSignals,
+  type FinishedLookSignals,
+  type ObservedCall,
+  unwrapToolCall,
+} from './finishedLookSignals.js'
+
 type ToolBlock = {
   type?: string
   id?: string
@@ -17,6 +24,7 @@ export type RanCommand = { command: string; failed: boolean }
 export type AgentEvidence = {
   editedFiles: string[]
   commands: RanCommand[]
+  finishedLook?: FinishedLookSignals
 }
 
 export const EDIT_TOOLS = new Set([
@@ -71,23 +79,54 @@ export function collectEvidence(messages: EvidenceMessage[]): AgentEvidence {
   const failed = failedToolUseIds(messages)
   const editedFiles = new Set<string>()
   const commands: RanCommand[] = []
+  const calls: ObservedCall[] = []
   for (const message of messages) {
     if (message.type !== 'assistant') continue
     for (const block of blocksOf(message)) {
-      if (block.type !== 'tool_use' || !block.name) continue
-      const wasFailed = failed.has(block.id ?? '')
-      if (EDIT_TOOLS.has(block.name) && !wasFailed) {
-        const path = block.input?.file_path ?? block.input?.notebook_path
+      const call = unwrapToolCall(block)
+      if (!call) continue
+      const wasFailed = failed.has(call.id)
+      calls.push({ ...call, failed: wasFailed })
+      if (EDIT_TOOLS.has(call.name) && !wasFailed) {
+        const path = call.input.file_path ?? call.input.notebook_path
         if (typeof path === 'string') editedFiles.add(path)
       }
-      if (COMMAND_TOOLS.has(block.name)) {
-        const command = block.input?.command
+      if (COMMAND_TOOLS.has(call.name)) {
+        const command = call.input.command
         if (typeof command === 'string')
           commands.push({ command: clip(command), failed: wasFailed })
       }
     }
   }
-  return { editedFiles: [...editedFiles], commands }
+  return {
+    editedFiles: [...editedFiles],
+    commands,
+    finishedLook: collectFinishedLookSignals(calls),
+  }
+}
+
+function finishedLookWarnings(signals: FinishedLookSignals): string[] {
+  const warnings: string[] = []
+  if (signals.editedTestFiles.length > 0)
+    warnings.push(
+      `This agent edited test files (${signals.editedTestFiles.length}): ${listed(signals.editedTestFiles, MAX_LISTED_FILES)}. Check that the tests still test what they did before.`,
+    )
+  if (signals.deletedTestFiles.length > 0)
+    warnings.push(
+      `This agent deleted test files (${signals.deletedTestFiles.length}): ${listed(signals.deletedTestFiles, MAX_LISTED_FILES)}.`,
+    )
+  if (signals.narrowedTestCommands.length > 0)
+    warnings.push(
+      `A test command was changed to skip or filter tests, compared with an earlier one: ${listed(
+        signals.narrowedTestCommands.map(command => `\`${clip(command)}\``),
+        MAX_LISTED_COMMANDS,
+      )}. The full set of tests may not have run.`,
+    )
+  if (signals.placeholdersAdded > 0)
+    warnings.push(
+      `This agent added placeholder text (such as TODO or "not implemented") in ${signals.placeholdersAdded} ${signals.placeholdersAdded === 1 ? 'edit' : 'edits'}. Some of the work may be unfinished.`,
+    )
+  return warnings
 }
 
 function listed(items: string[], limit: number): string {
@@ -116,6 +155,8 @@ function warningsFor(evidence: AgentEvidence, report: string): string[] {
     warnings.push(
       'The report describes changes, but this agent edited no files and ran no commands.',
     )
+  if (evidence.finishedLook)
+    warnings.push(...finishedLookWarnings(evidence.finishedLook))
   return warnings
 }
 

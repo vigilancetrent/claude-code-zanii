@@ -1,9 +1,15 @@
+import { EXECUTE_TOOL_NAME } from '@claude-code-best/builtin-tools/tools/ExecuteTool/constants.js'
 import { describe, expect, test } from 'bun:test'
+import type { ToolUseContext } from '../../Tool.js'
 import type { Message } from '../../types/message.js'
 import {
   createTurnGuards,
   type FinishedCall,
+  finishedCalls,
+  innerCall,
   MAX_OPEN_TASK_REMINDERS,
+  repeatMessage,
+  repeatStopMessage,
 } from '../turnGuards.js'
 
 const call = (over: Partial<FinishedCall> = {}): FinishedCall => ({
@@ -168,5 +174,164 @@ describe('long jobs and lost calls', () => {
     expect(guards.emptyReplyReminder(lost)).toContain('no tool call arrived')
     expect(guards.emptyReplyReminder(lost)).toBeDefined()
     expect(guards.emptyReplyReminder(lost)).toBeUndefined()
+  })
+})
+
+describe('the same call failing again and again', () => {
+  const failing = (attempt: number, over: Partial<FinishedCall> = {}) =>
+    call({
+      name: 'Bash',
+      input: { command: 'make' },
+      result: `error at ${attempt}`,
+      failed: true,
+      ...over,
+    })
+
+  test('warns at 3, gives a last chance at 5 and stops at 6 although the error text changes', () => {
+    const guards = createTurnGuards()
+    const verdicts = Array.from({ length: 6 }, (_, attempt) =>
+      guards.recordCalls([failing(attempt)]),
+    )
+    expect(verdicts.map(verdict => verdict.action)).toEqual([
+      'none',
+      'none',
+      'warn',
+      'warn',
+      'last_chance',
+      'stop',
+    ])
+    expect(verdicts[2]?.kind).toBe('same_failure')
+    expect(repeatMessage(verdicts[2]!)).toContain('has failed 3 times')
+    expect(repeatMessage(verdicts[2]!)).toContain(
+      'change the input or the approach',
+    )
+    expect(repeatStopMessage(verdicts[5]!)).toContain('failed 6 times')
+  })
+
+  test('a different call in between starts the count again', () => {
+    const guards = createTurnGuards()
+    guards.recordCalls([failing(1)])
+    guards.recordCalls([failing(2)])
+    guards.recordCalls([call({ input: { pattern: 'other' } })])
+    expect(guards.recordCalls([failing(3)]).action).toBe('none')
+    expect(guards.recordCalls([failing(4)]).action).toBe('none')
+    expect(guards.recordCalls([failing(5)]).action).toBe('warn')
+  })
+
+  test('a failing check next to an edit that worked is not counted', () => {
+    const guards = createTurnGuards()
+    for (let attempt = 0; attempt < 8; attempt++)
+      expect(
+        guards.recordCalls([
+          call({
+            name: 'Edit',
+            input: { attempt },
+            result: 'ok',
+            madeProgress: true,
+          }),
+          failing(attempt),
+        ]).action,
+      ).toBe('none')
+  })
+
+  test('a different input or a success is not counted', () => {
+    const guards = createTurnGuards()
+    for (let attempt = 0; attempt < 8; attempt++)
+      expect(
+        guards.recordCalls([
+          failing(attempt, { input: { command: `make ${attempt}` } }),
+        ]).action,
+      ).toBe('none')
+    for (let attempt = 0; attempt < 8; attempt++)
+      expect(
+        guards.recordCalls([failing(attempt, { failed: false })]).action,
+      ).toBe('none')
+  })
+
+  test('identical failures keep the existing same-result wording', () => {
+    const guards = createTurnGuards()
+    guards.recordCalls([failing(0)])
+    guards.recordCalls([failing(0)])
+    const verdict = guards.recordCalls([failing(0)])
+    expect(verdict.kind).toBeUndefined()
+    expect(repeatMessage(verdict)).toContain('got the same result each time')
+  })
+
+  test('a call through ExecuteExtraTool counts as the inner tool', () => {
+    const wrapped = (id: string) =>
+      innerCall({
+        id,
+        name: EXECUTE_TOOL_NAME,
+        input: { tool_name: 'PowerShell', params: { command: 'make' } },
+      })
+    expect(wrapped('1')).toEqual({
+      id: '1',
+      name: 'PowerShell',
+      input: { command: 'make' },
+    })
+    const guards = createTurnGuards()
+    const verdicts = [1, 2, 3].map(attempt =>
+      guards.recordCalls([
+        {
+          ...wrapped(String(attempt)),
+          result: `error ${attempt}`,
+          failed: true,
+          madeProgress: false,
+        },
+      ]),
+    )
+    expect(verdicts[2]).toMatchObject({
+      action: 'warn',
+      kind: 'same_failure',
+      toolName: 'PowerShell',
+    })
+  })
+})
+
+describe('finishedCalls', () => {
+  const noTools = { options: { tools: [] } } as unknown as ToolUseContext
+  const toolResult = (content: string, isError = false) =>
+    [
+      {
+        type: 'user',
+        message: {
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: '1',
+              content,
+              is_error: isError,
+            },
+          ],
+        },
+      },
+    ] as unknown as Message[]
+  const wrapper = {
+    id: '1',
+    name: EXECUTE_TOOL_NAME,
+    input: { tool_name: 'Write', params: { file_path: 'a.ts' } },
+  }
+
+  test('reports a wrapped call under the inner tool, and a call that never ran as failed', () => {
+    const [finished] = finishedCalls(
+      [wrapper],
+      toolResult(JSON.stringify({ result: null, tool_name: 'Write' })),
+      noTools,
+    )
+    expect(finished).toMatchObject({
+      name: 'Write',
+      input: { file_path: 'a.ts' },
+      failed: true,
+      madeProgress: false,
+    })
+  })
+
+  test('a wrapped call with a real result is not failed', () => {
+    const [finished] = finishedCalls(
+      [wrapper],
+      toolResult(JSON.stringify({ result: { ok: true }, tool_name: 'Write' })),
+      noTools,
+    )
+    expect(finished?.failed).toBe(false)
   })
 })
