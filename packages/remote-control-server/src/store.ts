@@ -311,35 +311,20 @@ export function storeGetSessionOwners(
   return sessionOwners.get(sessionId)
 }
 
-export function storeListSessionsByOwnerUuid(uuid: string): SessionRecord[] {
-  const result: SessionRecord[] = []
-  const resultIds = new Set<string>()
+export function storeHasSessionOwner(sessionId: string): boolean {
+  const owners = sessionOwners.get(sessionId)
+  return !!owners && owners.size > 0
+}
 
-  // Collect sessions already owned by this UUID
-  for (const [sessionId, owners] of sessionOwners) {
-    if (owners.has(uuid)) {
-      const session = sessions.get(sessionId)
-      if (session) {
-        result.push(session)
-        resultIds.add(sessionId)
-      }
-    }
-  }
-
-  // Auto-bind orphaned sessions (no owner — typically ACP agent sessions created via REST registration)
-  for (const [sessionId, session] of sessions) {
-    if (resultIds.has(sessionId)) continue
-    const owners = sessionOwners.get(sessionId)
-    // No owners map entry at all, or empty owners set
-    const isOrphaned = !owners || owners.size === 0
-    if (isOrphaned) {
-      storeBindSession(sessionId, uuid)
-      result.push(session)
-      resultIds.add(sessionId)
-    }
-  }
-
-  return result
+export function storeListSessionsByOwnerUuid(
+  uuid: string,
+  includeUnowned = false,
+): SessionRecord[] {
+  return [...sessions.values()].filter(
+    session =>
+      storeIsSessionOwner(session.id, uuid) ||
+      (includeUnowned && !storeHasSessionOwner(session.id)),
+  )
 }
 
 // ---------- Work Items (cont.) ----------

@@ -602,6 +602,86 @@ describe('Web Auth Routes', () => {
     expect(res.status).toBe(404)
   })
 
+  async function createCliSession(): Promise<string> {
+    const sessRes = await app.request('/v1/sessions', {
+      method: 'POST',
+      headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    })
+    const { id } = await resJson(sessRes)
+    return id
+  }
+
+  function bindRequest(sessionId: string, uuid: string, withApiKey = false) {
+    return app.request(`/web/bind?uuid=${uuid}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(withApiKey ? AUTH_HEADERS : {}),
+      },
+      body: JSON.stringify({ sessionId }),
+    })
+  }
+
+  test('GET /web/sessions — never lists or claims a session the caller does not own', async () => {
+    const id = await createCliSession()
+
+    const listRes = await app.request('/web/sessions?uuid=attacker')
+    expect(await resJson(listRes)).toEqual([])
+    const allRes = await app.request('/web/sessions/all?uuid=attacker')
+    expect(await resJson(allRes)).toEqual([])
+
+    const detailRes = await app.request(`/web/sessions/${id}?uuid=attacker`)
+    expect(detailRes.status).toBe(403)
+    const eventRes = await app.request(
+      `/web/sessions/${id}/events?uuid=attacker`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'user', content: 'hi' }),
+      },
+    )
+    expect(eventRes.status).toBe(403)
+  })
+
+  test('GET /web/sessions — API key caller sees unowned sessions and can open them', async () => {
+    const id = await createCliSession()
+
+    const listRes = await app.request('/web/sessions?uuid=operator', {
+      headers: AUTH_HEADERS,
+    })
+    const listed = await resJson(listRes)
+    expect(listed.map((session: { id: string }) => session.id)).toEqual([id])
+
+    const detailRes = await app.request(`/web/sessions/${id}?uuid=operator`, {
+      headers: AUTH_HEADERS,
+    })
+    expect(detailRes.status).toBe(200)
+  })
+
+  test('POST /web/bind — refuses a second owner without an API key', async () => {
+    const id = await createCliSession()
+    expect((await bindRequest(id, 'first-owner')).status).toBe(200)
+    expect((await bindRequest(id, 'first-owner')).status).toBe(200)
+
+    expect((await bindRequest(id, 'attacker')).status).toBe(403)
+    const detailRes = await app.request(`/web/sessions/${id}?uuid=attacker`)
+    expect(detailRes.status).toBe(403)
+
+    expect((await bindRequest(id, 'second-device', true)).status).toBe(200)
+  })
+
+  test('POST /web/bind — 400 for non-string or oversized identifiers', async () => {
+    const id = await createCliSession()
+    expect((await bindRequest(id, 'x'.repeat(129))).status).toBe(400)
+    const res = await app.request('/web/bind?uuid=test-uuid', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: { id } }),
+    })
+    expect(res.status).toBe(400)
+  })
+
   test('POST /web/bind — 400 when missing params', async () => {
     const res = await app.request('/web/bind', {
       method: 'POST',

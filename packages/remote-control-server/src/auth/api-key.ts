@@ -12,6 +12,16 @@ export function validateApiKey(token: string | undefined): boolean {
   return config.apiKeys.some(key => timingSafeEqual(tokenHash, sha256(key)))
 }
 
+export function assertApiKeysConfigured(
+  apiKeys: readonly string[],
+  allowNoAuth: string | undefined,
+): void {
+  if (apiKeys.length > 0 || allowNoAuth === '1') return
+  throw new Error(
+    'RCS_API_KEYS is empty. Set at least one API key, or set RCS_ALLOW_NO_AUTH=1 for local development only.',
+  )
+}
+
 export function hashApiKey(key: string): string {
   return createHash('sha256').update(key).digest('hex')
 }

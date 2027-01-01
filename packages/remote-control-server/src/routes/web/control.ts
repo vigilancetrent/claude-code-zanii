@@ -1,5 +1,6 @@
 import { log, error as logError } from '../../logger'
 import { Hono } from 'hono'
+import type { Context } from 'hono'
 import { uuidAuth } from '../../auth/middleware'
 import {
   getSession,
@@ -21,12 +22,13 @@ type OwnershipCheckResult =
       sessionId: string
     }
 
-function checkOwnership(
-  c: { get: (key: string) => string | undefined },
-  sessionId: string,
-): OwnershipCheckResult {
+function checkOwnership(c: Context, sessionId: string): OwnershipCheckResult {
   const uuid = c.get('uuid')!
-  const resolvedSessionId = resolveOwnedWebSessionId(sessionId, uuid)
+  const resolvedSessionId = resolveOwnedWebSessionId(
+    sessionId,
+    uuid,
+    c.get('hasApiKey'),
+  )
   if (!resolvedSessionId) {
     return { error: true }
   }

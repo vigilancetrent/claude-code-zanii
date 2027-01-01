@@ -31,9 +31,18 @@ docker run -d \
 |------|--------|------|
 | `RCS_PORT` | `3000` | 监听端口 |
 | `RCS_HOST` | `0.0.0.0` | 监听地址 |
-| `RCS_API_KEYS` | _(空)_ | API 密钥列表，逗号分隔。客户端和 Worker 连接时需要提供 |
+| `RCS_API_KEYS` | _(空)_ | Required. API keys, comma separated. The server refuses to start when this is empty |
+| `RCS_ALLOW_NO_AUTH` | _(空)_ | Set to `1` to start with no API key. Local development only |
 | `RCS_BASE_URL` | _(自动)_ | 外部访问地址，例如 `https://rcs.example.com`。用于生成 WebSocket 连接 URL |
 | `RCS_VERSION` | `0.1.0` | 服务版本号，显示在 `/health` 响应中 |
+
+### Session ownership
+
+- The web page identifies a browser by a random UUID it generates. That UUID only gives access to sessions already bound to it.
+- Listing sessions never binds a session. A caller with no API key sees only its own sessions.
+- A session with no owner can be bound by a caller who knows its session ID (the link printed by the CLI carries it). The ID is 122 random bits.
+- A session that already has an owner accepts another owner only with a valid API key in the `Authorization` header (add the key in the web page token manager), or by importing the first browser's identity.
+- Callers with a valid API key also see sessions that have no owner, such as ACP agent sessions registered without a group.
 
 ### 超时与心跳
 

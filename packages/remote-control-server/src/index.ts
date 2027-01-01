@@ -12,6 +12,7 @@ import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import acpRoutes from './routes/acp'
 import { webCorsOptions } from './auth/cors'
+import { assertApiKeysConfigured } from './auth/api-key'
 
 // Routes
 import v1Environments from './routes/v1/environments'
@@ -27,6 +28,13 @@ import webAuth from './routes/web/auth'
 import webSessions from './routes/web/sessions'
 import webControl from './routes/web/control'
 import webEnvironments from './routes/web/environments'
+
+try {
+  assertApiKeysConfigured(config.apiKeys, process.env.RCS_ALLOW_NO_AUTH)
+} catch (err) {
+  console.error(`[RCS] ${(err as Error).message}`)
+  process.exit(1)
+}
 
 console.log('[RCS] In-memory store ready (no SQLite)')
 

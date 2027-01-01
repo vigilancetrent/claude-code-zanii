@@ -47,21 +47,25 @@ app.post('/sessions', uuidAuth, async c => {
 /** GET /web/sessions — List sessions owned by the requesting UUID */
 app.get('/sessions', uuidAuth, async c => {
   const uuid = c.get('uuid')!
-  const sessions = listWebSessionsByOwnerUuid(uuid)
+  const sessions = listWebSessionsByOwnerUuid(uuid, c.get('hasApiKey'))
   return c.json(sessions, 200)
 })
 
 /** GET /web/sessions/all — List sessions owned by the requesting UUID (unowned sessions excluded) */
 app.get('/sessions/all', uuidAuth, async c => {
   const uuid = c.get('uuid')!
-  const sessions = listWebSessionSummariesByOwnerUuid(uuid)
+  const sessions = listWebSessionSummariesByOwnerUuid(uuid, c.get('hasApiKey'))
   return c.json(sessions, 200)
 })
 
 /** GET /web/sessions/:id — Session detail */
 app.get('/sessions/:id', uuidAuth, async c => {
   const uuid = c.get('uuid')!
-  const sessionId = resolveOwnedWebSessionId(c.req.param('id')!, uuid)
+  const sessionId = resolveOwnedWebSessionId(
+    c.req.param('id')!,
+    uuid,
+    c.get('hasApiKey'),
+  )
   if (!sessionId) {
     return c.json(
       { error: { type: 'forbidden', message: 'Not your session' } },
@@ -89,7 +93,11 @@ app.get('/sessions/:id', uuidAuth, async c => {
 /** GET /web/sessions/:id/history — Historical events for session */
 app.get('/sessions/:id/history', uuidAuth, async c => {
   const uuid = c.get('uuid')!
-  const sessionId = resolveOwnedWebSessionId(c.req.param('id')!, uuid)
+  const sessionId = resolveOwnedWebSessionId(
+    c.req.param('id')!,
+    uuid,
+    c.get('hasApiKey'),
+  )
   if (!sessionId) {
     return c.json(
       { error: { type: 'forbidden', message: 'Not your session' } },
@@ -112,7 +120,11 @@ app.get('/sessions/:id/history', uuidAuth, async c => {
 /** SSE /web/sessions/:id/events — Real-time event stream */
 app.get('/sessions/:id/events', uuidAuth, async c => {
   const uuid = c.get('uuid')!
-  const sessionId = resolveOwnedWebSessionId(c.req.param('id')!, uuid)
+  const sessionId = resolveOwnedWebSessionId(
+    c.req.param('id')!,
+    uuid,
+    c.get('hasApiKey'),
+  )
   if (!sessionId) {
     return c.json(
       { error: { type: 'forbidden', message: 'Not your session' } },

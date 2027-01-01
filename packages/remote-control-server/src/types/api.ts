@@ -5,6 +5,7 @@ declare module 'hono' {
   interface ContextVariableMap {
     username?: string
     uuid?: string
+    hasApiKey?: boolean
     jwtPayload?: { session_id: string; role: string; iat: number; exp: number }
   }
 }

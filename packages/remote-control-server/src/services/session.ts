@@ -2,7 +2,7 @@ import {
   storeCreateSession,
   storeGetSession,
   storeIsSessionOwner,
-  storeGetSessionOwners,
+  storeHasSessionOwner,
   storeBindSession,
   storeUpdateSession,
   storeListSessions,
@@ -127,6 +127,7 @@ export function resolveExistingWebSessionId(sessionId: string): string | null {
 export function resolveOwnedWebSessionId(
   sessionId: string,
   uuid: string,
+  hasApiKey = false,
 ): string | null {
   if (storeIsSessionOwner(sessionId, uuid)) {
     return sessionId
@@ -140,21 +141,48 @@ export function resolveOwnedWebSessionId(
     return compatibleCodeSessionId
   }
 
-  // Auto-bind: if the session exists but has no owner, claim it for the requesting user
-  const existingId = resolveExistingSessionId(sessionId)
-  if (existingId) {
-    const owners = storeGetSessionOwners(existingId)
-    if (!owners || owners.size === 0) {
-      storeBindSession(existingId, uuid)
-      return existingId
-    }
+  if (!hasApiKey) {
+    return null
   }
 
-  return null
+  const existingId = resolveExistingSessionId(sessionId)
+  if (!existingId || storeHasSessionOwner(existingId)) {
+    return null
+  }
+
+  storeBindSession(existingId, uuid)
+  return existingId
 }
 
-export function listWebSessionsByOwnerUuid(uuid: string): SessionResponse[] {
-  return storeListSessionsByOwnerUuid(uuid)
+export type BindWebSessionResult = 'bound' | 'not_found' | 'forbidden'
+
+export function bindWebSession(
+  sessionId: string,
+  uuid: string,
+  hasApiKey: boolean,
+): BindWebSessionResult {
+  const existingId = resolveExistingSessionId(sessionId)
+  if (!existingId) {
+    return 'not_found'
+  }
+
+  const mayBind =
+    hasApiKey ||
+    storeIsSessionOwner(existingId, uuid) ||
+    !storeHasSessionOwner(existingId)
+  if (!mayBind) {
+    return 'forbidden'
+  }
+
+  storeBindSession(existingId, uuid)
+  return 'bound'
+}
+
+export function listWebSessionsByOwnerUuid(
+  uuid: string,
+  hasApiKey = false,
+): SessionResponse[] {
+  return storeListSessionsByOwnerUuid(uuid, hasApiKey)
     .filter(session => !isSessionClosedStatus(session.status))
     .map(toResponse)
     .map(toWebSessionResponse)
@@ -162,8 +190,9 @@ export function listWebSessionsByOwnerUuid(uuid: string): SessionResponse[] {
 
 export function listWebSessionSummariesByOwnerUuid(
   uuid: string,
+  hasApiKey = false,
 ): SessionSummaryResponse[] {
-  return storeListSessionsByOwnerUuid(uuid)
+  return storeListSessionsByOwnerUuid(uuid, hasApiKey)
     .filter(session => !isSessionClosedStatus(session.status))
     .map(toSummaryResponse)
     .map(toWebSessionSummaryResponse)

@@ -314,6 +314,21 @@ describe('store', () => {
       expect(storeListSessionsByOwnerUuid('nope')).toHaveLength(0)
     })
 
+    test('does not return or bind unowned sessions', () => {
+      const unowned = storeCreateSession({})
+      expect(storeListSessionsByOwnerUuid('uuid-1')).toHaveLength(0)
+      expect(storeIsSessionOwner(unowned.id, 'uuid-1')).toBe(false)
+    })
+
+    test('includes unowned sessions only when asked, without binding', () => {
+      const unowned = storeCreateSession({})
+      const owned = storeCreateSession({})
+      storeBindSession(owned.id, 'uuid-2')
+      const listed = storeListSessionsByOwnerUuid('uuid-1', true)
+      expect(listed.map(session => session.id)).toEqual([unowned.id])
+      expect(storeIsSessionOwner(unowned.id, 'uuid-1')).toBe(false)
+    })
+
     test('excludes deleted sessions', () => {
       const s1 = storeCreateSession({})
       storeBindSession(s1.id, 'uuid-1')

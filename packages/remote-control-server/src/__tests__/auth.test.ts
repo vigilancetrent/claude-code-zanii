@@ -28,12 +28,30 @@ mock.module('../config', () => ({
   getBaseUrl: () => 'http://localhost:3000',
 }))
 
-import { validateApiKey, hashApiKey } from '../auth/api-key'
+import {
+  validateApiKey,
+  hashApiKey,
+  assertApiKeysConfigured,
+} from '../auth/api-key'
 import { generateWorkerJwt, verifyWorkerJwt } from '../auth/jwt'
 import { issueToken, resolveToken } from '../auth/token'
 import { storeReset, storeCreateUser } from '../store'
 
 // ---------- api-key ----------
+
+describe('assertApiKeysConfigured', () => {
+  test('throws when no API key is set', () => {
+    expect(() => assertApiKeysConfigured([], undefined)).toThrow(
+      'RCS_API_KEYS is empty',
+    )
+    expect(() => assertApiKeysConfigured([], 'true')).toThrow()
+  })
+
+  test('passes with a key or with RCS_ALLOW_NO_AUTH=1', () => {
+    expect(() => assertApiKeysConfigured(['key'], undefined)).not.toThrow()
+    expect(() => assertApiKeysConfigured([], '1')).not.toThrow()
+  })
+})
 
 describe('validateApiKey', () => {
   test('validates a configured API key', () => {

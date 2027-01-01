@@ -163,6 +163,7 @@ export async function uuidAuth(c: Context, next: Next) {
     // Valid API key — generate a stable UUID from the key for downstream use
     const uuid = getUuidFromRequest(c)
     c.set('uuid', uuid || bearer)
+    c.set('hasApiKey', true)
     await next()
     return
   }
