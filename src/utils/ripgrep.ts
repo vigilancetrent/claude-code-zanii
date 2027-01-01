@@ -5,6 +5,7 @@ import memoize from 'lodash-es/memoize.js'
 import { homedir } from 'os'
 import * as path from 'path'
 import { logEvent } from 'src/services/analytics/index.js'
+import { isManagedRun } from '../conductor/managedState.js'
 import { isInBundledMode } from './bundledMode.js'
 import { logForDebugging } from './debug.js'
 import { distRoot } from './distRoot.js'
@@ -136,7 +137,7 @@ export function ensureRipgrepAvailable(): Promise<void> {
   const cfg = getRipgrepConfig()
   const missing =
     cfg.mode === 'builtin' && cfg.note?.startsWith('no ripgrep available')
-  if (!missing) return Promise.resolve()
+  if (!missing || isManagedRun()) return Promise.resolve()
   autoInstall ??= (async () => {
     const script = path.join(packageRoot(), 'scripts', 'postinstall.cjs')
     if (!existsSync(script)) return

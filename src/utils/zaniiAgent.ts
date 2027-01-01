@@ -8,7 +8,8 @@ import type { RecordFieldsV2, ZaniiAgentV2 } from '@zanii/sdk/v2'
 import { registerCleanup } from './cleanupRegistry.js'
 import { logForDebugging } from './debug.js'
 import { sleep } from './sleep.js'
-import { getClaudeConfigHomeDir } from './envUtils.js'
+import { isConductorRun } from '../conductor/runState.js'
+import { getClaudeConfigHomeDir, isEnvTruthy } from './envUtils.js'
 import { saveUnsent, takeUnsent, type UnsentRecord } from './zaniiUnsent.js'
 import {
   loadOrCreateIdentity,
@@ -32,6 +33,7 @@ export type ZaniiStartupStatus =
   | { kind: 'verified'; size: number; root: string }
 
 export function isZaniiEnabled(): boolean {
+  if (isConductorRun() || isEnvTruthy(process.env.CCZ_CONDUCTOR)) return false
   if (process.env.ZANII_PROOF === '0') return false
   if (feature('ZANII_PROOF')) return true
   return process.env.ZANII_PROOF === '1'

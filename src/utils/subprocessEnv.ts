@@ -1,3 +1,4 @@
+import { isManagedRun } from '../conductor/managedState.js'
 import { isEnvTruthy } from './envUtils.js'
 
 /**
@@ -52,6 +53,14 @@ const GHA_SUBPROCESS_SCRUB = [
   'SSH_SIGNING_KEY',
 ] as const
 
+const OTHER_MODEL_KEYS = [
+  'DEEPSEEK_API_KEY',
+  'GEMINI_API_KEY',
+  'GROK_API_KEY',
+  'OPENAI_API_KEY',
+  'XAI_API_KEY',
+] as const
+
 /**
  * Returns a copy of process.env with sensitive secrets stripped, for use when
  * spawning subprocesses (Bash tool, shell snapshot, MCP stdio servers, LSP
@@ -94,6 +103,9 @@ export function subprocessEnv(): NodeJS.ProcessEnv {
     // GitHub Actions auto-creates INPUT_<NAME> for `with:` inputs, duplicating
     // secrets like INPUT_ANTHROPIC_API_KEY. No-op for vars that aren't action inputs.
     delete env[`INPUT_${k}`]
+  }
+  if (isManagedRun()) {
+    for (const name of OTHER_MODEL_KEYS) delete env[name]
   }
   return env
 }

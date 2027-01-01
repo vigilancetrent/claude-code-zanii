@@ -1,9 +1,13 @@
-import { basename, isAbsolute, relative, resolve } from 'path'
+import { isAbsolute, relative, resolve } from 'path'
+import { secretPathsInCommand } from './secretCommands.js'
+import { isSecretPath, toPosix } from './secretPaths.js'
 
 export type ConductorAction = { kind: string; target: string }
 
 const ANY_TARGET = '*'
-const SHELL_TOOLS = new Set(['Bash', 'PowerShell'])
+const SHELL_TOOLS = new Set(['Bash', 'Monitor', 'PowerShell'])
+const URL_TOOLS = new Set(['WebBrowser', 'WebFetch', 'VaultHttpFetch'])
+const WRAPPER_TOOL = 'ExecuteExtraTool'
 const FILE_PATH_TOOLS = new Set([
   'Read',
   'Write',
@@ -71,22 +75,21 @@ function netActions(command: string): ConductorAction[] {
   return host ? [{ kind: 'net', target: host }] : []
 }
 
-export function shellCommandActions(command: string): ConductorAction[] {
+function shellCommandActions(
+  toolName: string,
+  command: string,
+  cwd: string,
+): ConductorAction[] {
+  const shell = toolName === 'PowerShell' ? 'powershell' : 'bash'
   return [
     ...pushActions(command),
     ...destroyActions(command),
     ...netActions(command),
+    ...secretPathsInCommand(command, shell).map(path => ({
+      kind: 'secret',
+      target: relativeToCwd(path, cwd),
+    })),
   ]
-}
-
-function toPosix(path: string): string {
-  return path.replace(/\\/g, '/')
-}
-
-export function isSecretPath(path: string): boolean {
-  const posixPath = toPosix(path)
-  if (basename(posixPath).startsWith('.env')) return true
-  return /(^|\/)secrets\//.test(posixPath)
 }
 
 function relativeToCwd(path: string, cwd: string): string {
@@ -129,7 +132,42 @@ export function filePathOfToolInput(
   )
 }
 
+export type ToolCall = { toolName: string; input: Record<string, unknown> }
+
+export function unwrapToolCall(call: ToolCall): ToolCall {
+  const { tool_name: innerName, params } = call.input
+  if (call.toolName !== WRAPPER_TOOL || typeof innerName !== 'string') {
+    return call
+  }
+  const innerInput =
+    typeof params === 'object' && params !== null
+      ? (params as Record<string, unknown>)
+      : {}
+  return unwrapToolCall({ toolName: innerName, input: innerInput })
+}
+
+function withoutRepeats(actions: ConductorAction[]): ConductorAction[] {
+  return actions.filter(
+    (action, index) =>
+      actions.findIndex(
+        other => other.kind === action.kind && other.target === action.target,
+      ) === index,
+  )
+}
+
 export function mapToolCallToActions(
+  outerName: string,
+  outerInput: Record<string, unknown>,
+  cwd: string,
+): ConductorAction[] {
+  const { toolName, input } = unwrapToolCall({
+    toolName: outerName,
+    input: outerInput,
+  })
+  return withoutRepeats(actionsOf(toolName, input, cwd))
+}
+
+function actionsOf(
   toolName: string,
   input: Record<string, unknown>,
   cwd: string,
@@ -137,9 +175,14 @@ export function mapToolCallToActions(
   if (toolName.startsWith('mcp__')) return mcpActions(toolName)
   if (SHELL_TOOLS.has(toolName)) {
     const command = readStringField(input, 'command')
-    return command ? shellCommandActions(command) : []
+    return command ? shellCommandActions(toolName, command, cwd) : []
   }
-  if (toolName === 'WebFetch') {
+  if (toolName === 'WebSearch') return [{ kind: 'net', target: ANY_TARGET }]
+  if (toolName === 'Grep') {
+    const searched = readStringField(input, 'path')
+    return searched ? secretActions(searched, cwd) : []
+  }
+  if (URL_TOOLS.has(toolName)) {
     const url = readStringField(input, 'url')
     const host = url ? urlHost(url) : null
     return host ? [{ kind: 'net', target: host }] : []

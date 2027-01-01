@@ -58,6 +58,7 @@ import {
 import { createMcpAuthTool } from '@claude-code-best/builtin-tools/tools/McpAuthTool/McpAuthTool.js'
 import { ReadMcpResourceTool } from '@claude-code-best/builtin-tools/tools/ReadMcpResourceTool/ReadMcpResourceTool.js'
 import { createAbortController } from '../../utils/abortController.js'
+import { mayStartMcpServer } from '../../conductor/jobMcpServers.js'
 import { count } from '../../utils/array.js'
 import {
   checkAndRefreshOAuthTokenIfNeeded,
@@ -614,6 +615,11 @@ export const connectToServer = memoize(
       wsIdeCount: number
     },
   ): Promise<MCPServerConnection> => {
+    if (!mayStartMcpServer(name, serverRef)) {
+      const error = `MCP server ${name} is not in the Conductor job file`
+      logMCPDebug(name, error)
+      return { name, type: 'failed', config: serverRef, error }
+    }
     const connectStartTime = Date.now()
     let inProcessServer:
       | { connect(t: Transport): Promise<void>; close(): Promise<void> }

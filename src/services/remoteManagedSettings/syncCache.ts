@@ -7,6 +7,7 @@
  * mirror alongside the leaf's state.
  */
 
+import { isManagedRun } from '../../conductor/managedState.js'
 import { CLAUDE_AI_INFERENCE_SCOPE } from '../../constants/oauth.js'
 import {
   getAnthropicApiKeyWithSource,
@@ -48,6 +49,8 @@ export function resetSyncCache(): void {
  */
 export function isRemoteManagedSettingsEligible(): boolean {
   if (cached !== undefined) return cached
+
+  if (isManagedRun()) return (cached = setEligibility(false))
 
   // 3p provider users should not hit the settings endpoint
   if (getAPIProvider() !== 'firstParty') {

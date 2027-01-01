@@ -1,5 +1,6 @@
 import axios from 'axios'
 import type { HookEvent } from 'src/entrypoints/agentSdkTypes.js'
+import { isManagedRun } from '../../conductor/managedState.js'
 import { createCombinedAbortSignal } from '../combinedAbortSignal.js'
 import { logForDebugging } from '../debug.js'
 import { errorMessage } from '../errors.js'
@@ -135,6 +136,11 @@ export async function execHttpHook(
 }> {
   // Enforce URL allowlist before any I/O. Follows allowedMcpServers semantics:
   // undefined → no restriction; [] → block all; non-empty → must match a pattern.
+  if (isManagedRun()) {
+    const error = `HTTP hook skipped in managed mode: ${hook.url}`
+    logForDebugging(error, { level: 'warn' })
+    return { ok: false, body: '', error }
+  }
   const policy = getHttpHookPolicy()
   if (policy.allowedUrls !== undefined) {
     const matched = policy.allowedUrls.some(p => urlMatchesPattern(hook.url, p))

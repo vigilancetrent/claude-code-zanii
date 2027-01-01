@@ -21,7 +21,7 @@ function invalid(problem: string): GrantVerification {
   return { valid: false, grants: null, problem }
 }
 
-function decodeBase64Url(text: string): Uint8Array {
+export function decodeBase64Url(text: string): Uint8Array {
   if (!/^[A-Za-z0-9_-]*$/.test(text)) {
     throw new Error('not base64url')
   }
@@ -45,7 +45,7 @@ function readGrantMap(value: unknown): GrantMap | null {
   return grants
 }
 
-function signatureIsValid(
+export function signatureIsValid(
   signature: Uint8Array,
   message: Uint8Array,
   publicKey: Uint8Array,

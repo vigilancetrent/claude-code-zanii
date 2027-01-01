@@ -83,6 +83,11 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (args.includes('--managed')) {
+    const { enterManagedMode, isManagedStart } = await import('../conductor/managedMode.js');
+    if (isManagedStart(args)) enterManagedMode();
+  }
+
   // For all other paths, load the startup profiler
   const { profileCheckpoint } = await import('../utils/startupProfiler.js');
   profileCheckpoint('cli_entry');

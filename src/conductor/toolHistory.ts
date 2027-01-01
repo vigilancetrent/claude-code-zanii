@@ -1,5 +1,6 @@
 import { isAbsolute, relative, resolve } from 'path'
 import { COMMAND_TOOLS, EDIT_TOOLS } from '../utils/agentEvidence.js'
+import { unwrapToolCall } from './actions.js'
 
 export type ToolCallFacts = {
   agentId: string | undefined
@@ -35,7 +36,7 @@ type PlannedTask = { text: string; isDone: boolean }
 
 const KEPT_TEXT_MAX_CHARS = 4_000
 const KEPT_COMMAND_MAX_CHARS = 100_000
-const WRAPPER_TOOL = 'ExecuteExtraTool'
+const WATCHING_TOOL = 'Monitor'
 const WRAPPER_NOTHING_RAN = /^\{"result":null[,}]/
 const READING_TOOLS = new Set([
   'Read',
@@ -78,14 +79,16 @@ function outputText(output: unknown): string {
 }
 
 function unwrap(call: ToolCallFacts): ToolCallFacts {
-  const input = asRecord(call.input)
-  const innerName = textAt(input, 'tool_name')
-  if (call.name !== WRAPPER_TOOL || !innerName) return call
+  const inner = unwrapToolCall({
+    toolName: call.name,
+    input: asRecord(call.input),
+  })
+  if (inner.toolName === call.name) return call
   const nothingRan = WRAPPER_NOTHING_RAN.test(outputText(call.output))
   return {
     ...call,
-    name: innerName,
-    input: input.params,
+    name: inner.toolName,
+    input: inner.input,
     error: call.error ?? (nothingRan ? 'the tool did not run' : null),
     wasRefused: call.wasRefused || nothingRan,
   }
@@ -106,10 +109,17 @@ function describeTarget(input: Json): string {
   return ''
 }
 
+function backgroundIdOf(call: ToolCallFacts): string | null {
+  if (call.name === WATCHING_TOOL) return WATCHING_TOOL
+  return outputText(call.output).match(BACKGROUND_TASK_ID)?.[1] ?? null
+}
+
 function toRecord(call: ToolCallFacts, projectFolder: string): ToolRecord {
   const { name, error, agentId } = call
   const input = asRecord(call.input)
-  const command = COMMAND_TOOLS.has(name) ? textAt(input, 'command') : null
+  const isWatching = name === WATCHING_TOOL
+  const command =
+    isWatching || COMMAND_TOOLS.has(name) ? textAt(input, 'command') : null
   const path = EDIT_TOOLS.has(name)
     ? (textAt(input, 'file_path') ?? textAt(input, 'notebook_path'))
     : null
@@ -128,9 +138,7 @@ function toRecord(call: ToolCallFacts, projectFolder: string): ToolRecord {
     ok: error === null,
     didRun: !call.wasRefused,
     error: detail?.slice(0, KEPT_TEXT_MAX_CHARS) ?? null,
-    backgroundId: command
-      ? (outputText(call.output).match(BACKGROUND_TASK_ID)?.[1] ?? null)
-      : null,
+    backgroundId: command && backgroundIdOf(call),
   }
 }
 

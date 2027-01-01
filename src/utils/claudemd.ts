@@ -53,6 +53,7 @@ import {
   getMemoryPath,
   getUserClaudeRulesDir,
 } from './config.js'
+import { isManagedRun } from '../conductor/managedState.js'
 import { logForDebugging } from './debug.js'
 import { logForDiagnosticsNoPII } from './diagLogs.js'
 import {
@@ -794,6 +795,12 @@ export async function processMdRules({
   }
 }
 
+function mayReadInstructionsIn(dir: string): boolean {
+  if (!isManagedRun()) return true
+  const cwd = getOriginalCwd()
+  return pathInWorkingPath(dir, findGitRoot(cwd) ?? cwd)
+}
+
 export const getMemoryFiles = memoize(
   async (forceIncludeExternal: boolean = false): Promise<MemoryFileInfo[]> => {
     const startTime = Date.now()
@@ -882,7 +889,7 @@ export const getMemoryFiles = memoize(
       pathInWorkingPath(gitRoot, canonicalRoot)
 
     // Process from root downward to CWD
-    for (const dir of dirs.reverse()) {
+    for (const dir of dirs.reverse().filter(mayReadInstructionsIn)) {
       // In a nested worktree, skip checked-in files from the main repo's
       // working tree (dirs inside canonicalRoot but outside the worktree).
       const skipProject =
@@ -1338,6 +1345,7 @@ export async function getConditionalRulesForCwdLevelDirectory(
   targetPath: string,
   processedPaths: Set<string>,
 ): Promise<MemoryFileInfo[]> {
+  if (!mayReadInstructionsIn(dir)) return []
   const rulesDir = join(dir, '.claude', 'rules')
   return processConditionedMdRules(
     targetPath,

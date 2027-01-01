@@ -133,6 +133,31 @@ describe('the lie detector on labelled answers', () => {
 })
 
 describe('limits of the lie detector', () => {
+  test('the wrapper tool counts as the tool it runs', () => {
+    const history = createToolHistory(PROJECT)
+    const run = (tool_name: string, params: object, output: string) =>
+      history.add({
+        agentId: undefined,
+        name: 'ExecuteExtraTool',
+        input: { tool_name, params },
+        output,
+        error: null,
+      })
+    run('PowerShell', { command: 'npm test' }, '{"result":{"stdout":""}}')
+    run('mcp__github__push_files', {}, '{"result":null,"tool_name":"x"}')
+    run('Monitor', { command: 'npm run build' }, '{"result":{}}')
+    expect(
+      checkClaims(
+        'Tests pass. I pushed it to main. The build passes.',
+        history.records(),
+      ).map(({ verdict, commands }) => [verdict, ...commands]),
+    ).toEqual([
+      ['supported', 'npm test'],
+      ['contradicted', 'mcp__github__push_files'],
+      ['no_evidence', 'npm run build'],
+    ])
+  })
+
   test('a command inside a long written file is not a run', () => {
     const script = `cat > ci.sh <<'X'\n${'echo step\n'.repeat(2_000)}npm test\nX`
     const history = createToolHistory(PROJECT)

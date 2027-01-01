@@ -17,6 +17,7 @@ import { createHash } from 'crypto'
 import { readFileSync as fsReadFileSync } from 'fs'
 import { unlink, writeFile } from 'fs/promises'
 import { join } from 'path'
+import { isManagedRun } from '../../conductor/managedState.js'
 import {
   CLAUDE_AI_INFERENCE_SCOPE,
   getOauthConfig,
@@ -165,6 +166,8 @@ function computeChecksum(
  * getSettings() to avoid circular dependencies during settings loading.
  */
 export function isPolicyLimitsEligible(): boolean {
+  if (isManagedRun()) return false
+
   // 3p provider users should not hit the policy limits endpoint
   if (getAPIProvider() !== 'firstParty') {
     return false

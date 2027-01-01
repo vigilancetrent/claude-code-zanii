@@ -4,6 +4,7 @@ import {
   conductorHasReachedLimit,
   conductorOnLimitReached,
 } from '../conductor/session.js'
+import { isManagedRun } from '../conductor/managedState.js'
 import { feature } from 'bun:bundle'
 import { zaniiRecordHeadlessStart } from '../utils/zaniiAgent.js'
 import { readFile, stat } from 'fs/promises'
@@ -1783,7 +1784,7 @@ function runHeadlessStreaming(
   let pluginInstallPromise: Promise<void> | null = null
   // --bare / SIMPLE: skip plugin install. Scripted calls don't add plugins
   // mid-session; the next interactive run reconciles.
-  if (!isBareMode()) {
+  if (!isBareMode() && !isManagedRun()) {
     if (isEnvTruthy(process.env.CLAUDE_CODE_SYNC_PLUGIN_INSTALL)) {
       pluginInstallPromise = installPluginsAndApplyMcpInBackground()
     } else {
