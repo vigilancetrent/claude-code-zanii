@@ -95,6 +95,7 @@ import {
 } from 'src/utils/telemetry/perfettoTracing.js'
 import type { ContentReplacementState } from 'src/utils/toolResultStorage.js'
 import { createAgentId } from 'src/utils/uuid.js'
+import { resolveAgentPermissionMode } from './agentPermissionMode.js'
 import { resolveAgentTools } from './agentToolUtils.js'
 import { filterIncompleteToolCalls } from './filterIncompleteToolCalls.js'
 import { type AgentDefinition, isBuiltInAgent } from './loadAgentsDir.js'
@@ -436,19 +437,16 @@ export async function* runAgent({
     const state = toolUseContext.getAppState()
     let toolPermissionContext = state.toolPermissionContext
 
-    // Override permission mode if agent defines one (unless parent is bypassPermissions, acceptEdits, or auto)
-    if (
-      agentPermissionMode &&
-      state.toolPermissionContext.mode !== 'bypassPermissions' &&
-      state.toolPermissionContext.mode !== 'acceptEdits' &&
-      !(
-        feature('TRANSCRIPT_CLASSIFIER') &&
-        state.toolPermissionContext.mode === 'auto'
-      )
-    ) {
+    const modeForAgent = resolveAgentPermissionMode({
+      agentMode: agentPermissionMode,
+      agentSource: agentDefinition.source,
+      parentMode: state.toolPermissionContext.mode,
+      classifierEnabled: feature('TRANSCRIPT_CLASSIFIER') ? true : false,
+    })
+    if (modeForAgent) {
       toolPermissionContext = {
         ...toolPermissionContext,
-        mode: agentPermissionMode,
+        mode: modeForAgent,
       }
     }
 
