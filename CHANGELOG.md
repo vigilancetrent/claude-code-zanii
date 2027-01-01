@@ -2,6 +2,27 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.49 - 2027-01-02
+
+Changes you may notice:
+
+- Telemetry is off by default. The usage event logging and the remote feature flag client inherited from upstream no longer start. Earlier versions posted usage events to `api.anthropic.com` unless `DISABLE_TELEMETRY=1` was set. `CCZ_ENABLE_UPSTREAM_TELEMETRY=1` turns them back on.
+- The keys of a chord may be up to 3 seconds apart (it was 1 second).
+
+Fixes:
+
+- Status line: `refreshInterval` now re-runs the command on a timer, the command receives the terminal size in `COLUMNS` and `LINES`, and the input includes `effort.level`.
+- The compaction progress bar moves while the model is thinking, not only while it writes the summary.
+- A keybindings file with invalid JSON, a misspelled modifier, a space next to `+` or an unknown action now gets a warning in the debug log, and the default binding stays.
+
+New:
+
+- Status line input: `thinking.enabled`, `fast_mode`, `prompt_id`, `workspace.repo`, `workspace.git_worktree`, `prompt_cache` and `pr`. The command re-runs when a rate limit window resets and when the prompt cache expires. `statusLine.hideVimModeIndicator` hides the built-in INSERT text.
+- Keybindings: the action names `chat:increaseEffort`, `chat:decreaseEffort` and the `EffortSlider` names are accepted, so a file written for Claude Code loads.
+- `vimInsertModeRemaps` maps a two-key sequence in INSERT mode to Escape, for example `jj`.
+- Terminal switches, all off by default: `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT=1` repaints the whole screen each frame (for stale text in Windows Terminal), `CLAUDE_CODE_FORCE_SYNC_OUTPUT=1` forces synchronized output, `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` forces the classic renderer, and `CLAUDE_CODE_BS_AS_CTRL_BACKSPACE=1` makes Ctrl+Backspace delete a word where the terminal sends `^H`.
+- Settings `autoScrollEnabled`, `scrollSpeed`, `wheelScrollAccelerationEnabled` and `maxProseWidth`, the `/scroll-speed` command, and the `selection:clear` action.
+
 ## 2.14.48 - 2027-01-02
 
 Changes you may notice:
