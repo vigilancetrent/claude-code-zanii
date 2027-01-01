@@ -36,6 +36,11 @@ import {
   resolveChatGPTCodexModelForTier,
 } from './chatgptModels.js'
 import { KIMI_DEFAULT_MODEL } from '../../services/api/openai/kimiAuth.js'
+import {
+  getSideTaskModel,
+  helperModelOrMain,
+  resolveOpenAITierModel,
+} from './helperModels.js'
 
 export type ModelShortName = string
 export type ModelName = string
@@ -48,6 +53,15 @@ const OPENAI_DEFAULT_MODEL_ENV_BY_TIER: Record<ChatGPTCodexModelTier, string> =
     haiku: 'OPENAI_DEFAULT_HAIKU_MODEL',
   }
 
+const ANTHROPIC_DEFAULT_MODEL_ENV_BY_TIER: Record<
+  ChatGPTCodexModelTier,
+  string
+> = {
+  opus: 'ANTHROPIC_DEFAULT_OPUS_MODEL',
+  sonnet: 'ANTHROPIC_DEFAULT_SONNET_MODEL',
+  haiku: 'ANTHROPIC_DEFAULT_HAIKU_MODEL',
+}
+
 function getOpenAIModelForTier(
   provider: ReturnType<typeof getAPIProvider>,
   tier: ChatGPTCodexModelTier,
@@ -59,15 +73,47 @@ function getOpenAIModelForTier(
     return process.env.KIMI_MODEL || KIMI_DEFAULT_MODEL
   }
 
-  return resolveChatGPTCodexModelForTier({
-    tier,
-    isChatGPTAuth: isChatGPTAuthMode(),
-    tierOverride: process.env[OPENAI_DEFAULT_MODEL_ENV_BY_TIER[tier]],
+  if (isChatGPTAuthMode()) {
+    return resolveChatGPTCodexModelForTier({
+      tier,
+      isChatGPTAuth: true,
+      tierOverride: process.env[OPENAI_DEFAULT_MODEL_ENV_BY_TIER[tier]],
+    })
+  }
+
+  return resolveOpenAITierModel({
+    tierOverride:
+      process.env[OPENAI_DEFAULT_MODEL_ENV_BY_TIER[tier]] ||
+      process.env[ANTHROPIC_DEFAULT_MODEL_ENV_BY_TIER[tier]],
+    mainChoice: readMainModelChoice(),
+    primaryModel: process.env.OPENAI_MODEL,
   })
 }
 
+let isReadingMainModelChoice = false
+
+function readMainModelChoice(): ModelSetting | undefined {
+  if (isReadingMainModelChoice) return undefined
+  isReadingMainModelChoice = true
+  try {
+    return getUserSpecifiedModelSetting()
+  } finally {
+    isReadingMainModelChoice = false
+  }
+}
+
 export function getSmallFastModel(): ModelName {
+  return helperModelOrMain(
+    pickSmallFastModel(),
+    getMainLoopModel,
+    'The side task model',
+  )
+}
+
+function pickSmallFastModel(): ModelName {
   const provider = getAPIProvider()
+  const sideTaskModel = getSideTaskModel(provider)
+  if (sideTaskModel) return sideTaskModel
   if (provider === 'openai' && isChatGPTAuthMode()) {
     const chatGPTModel = resolveChatGPTCodexModelForTier({
       tier: 'haiku',
@@ -261,7 +307,11 @@ export function getRuntimeMainLoopModel(params: {
   // planner model runs while in plan mode, the session model executes.
   const planModel = getSettings_DEPRECATED()?.planModel
   if (planModel && permissionMode === 'plan') {
-    return parseUserSpecifiedModel(planModel)
+    return helperModelOrMain(
+      parseUserSpecifiedModel(planModel),
+      () => mainLoopModel,
+      'The planModel setting',
+    )
   }
 
   // opusplan uses Opus in plan mode without [1m] suffix.

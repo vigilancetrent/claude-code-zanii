@@ -470,6 +470,7 @@ import { AwsAuthStatusBox } from '../components/AwsAuthStatusBox.js';
 import { useRateLimitWarningNotification } from 'src/hooks/notifs/useRateLimitWarningNotification.js';
 import { useDeprecationWarningNotification } from 'src/hooks/notifs/useDeprecationWarningNotification.js';
 import { useNpmDeprecationNotification } from 'src/hooks/notifs/useNpmDeprecationNotification.js';
+import { useHelperModelWarnings } from 'src/hooks/notifs/useHelperModelWarnings.js';
 import { useSessionOpenElsewhereNotification } from 'src/hooks/notifs/useSessionOpenElsewhereNotification.js';
 import { useIDEStatusIndicator } from 'src/hooks/notifs/useIDEStatusIndicator.js';
 import { useModelMigrationNotifications } from 'src/hooks/notifs/useModelMigrationNotifications.js';
@@ -1043,6 +1044,7 @@ export function REPL({
   useCacheBreakNotification();
   useDeprecationWarningNotification(mainLoopModel);
   useNpmDeprecationNotification();
+  useHelperModelWarnings();
   useSessionOpenElsewhereNotification();
   useAntOrgWarningNotification();
   useInstallMessages();

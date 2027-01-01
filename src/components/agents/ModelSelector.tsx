@@ -28,7 +28,7 @@ export function ModelSelector({ initialModel, onComplete, onCancel }: ModelSelec
     return base;
   }, [initialModel]);
 
-  const defaultModel = initialModel ?? 'sonnet';
+  const defaultModel = initialModel ?? (modelOptions.some(option => option.value === 'sonnet') ? 'sonnet' : 'inherit');
 
   return (
     <Box flexDirection="column">

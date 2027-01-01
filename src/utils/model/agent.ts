@@ -9,13 +9,14 @@ import {
   parseUserSpecifiedModel,
 } from './model.js'
 import { getAPIProvider } from './providers.js'
+import { getServedModelIds, helperModelOrMain } from './helperModels.js'
 import { getSettings_DEPRECATED } from '../settings/settings.js'
 
 export const AGENT_MODEL_OPTIONS = [...MODEL_ALIASES, 'inherit'] as const
 export type AgentModelAlias = (typeof AGENT_MODEL_OPTIONS)[number]
 
 export type AgentModelOption = {
-  value: AgentModelAlias
+  value: string
   label: string
   description: string
 }
@@ -45,6 +46,24 @@ export function modelForAgentType(
 }
 
 export function getAgentModel(
+  agentModel: string | undefined,
+  parentModel: string,
+  toolSpecifiedModel?: ModelAlias,
+  permissionMode?: PermissionMode,
+): string {
+  return helperModelOrMain(
+    resolveAgentModel(
+      agentModel,
+      parentModel,
+      toolSpecifiedModel,
+      permissionMode,
+    ),
+    () => parentModel,
+    'The helper agent model',
+  )
+}
+
+function resolveAgentModel(
   agentModel: string | undefined,
   parentModel: string,
   toolSpecifiedModel?: ModelAlias,
@@ -149,7 +168,28 @@ export function getAgentModelDisplay(model: string | undefined): string {
 /**
  * Get available model options for agents
  */
+const INHERIT_MODEL_OPTION: AgentModelOption = {
+  value: 'inherit',
+  label: 'Inherit from parent',
+  description: 'Use the same model as the main conversation',
+}
+
+export function agentModelOptionsForServer(
+  servedModelIds: readonly string[],
+): AgentModelOption[] {
+  return [
+    INHERIT_MODEL_OPTION,
+    ...servedModelIds.map(id => ({
+      value: id,
+      label: id,
+      description: 'Listed by the server',
+    })),
+  ]
+}
+
 export function getAgentModelOptions(): AgentModelOption[] {
+  const servedModelIds = getServedModelIds()
+  if (servedModelIds) return agentModelOptionsForServer(servedModelIds)
   return [
     {
       value: 'sonnet',
@@ -166,10 +206,6 @@ export function getAgentModelOptions(): AgentModelOption[] {
       label: 'Haiku',
       description: 'Fast and efficient for simple tasks',
     },
-    {
-      value: 'inherit',
-      label: 'Inherit from parent',
-      description: 'Use the same model as the main conversation',
-    },
+    INHERIT_MODEL_OPTION,
   ]
 }

@@ -13,6 +13,7 @@ import { safeParseJSON } from '../json.js'
 import { lazySchema } from '../lazySchema.js'
 import { isEssentialTrafficOnly } from '../privacyLevel.js'
 import { jsonStringify } from '../slowOperations.js'
+import { announceServedModelIds, setServedModelIds } from './helperModels.js'
 import { getAPIProvider, isFirstPartyAnthropicBaseUrl } from './providers.js'
 
 // .strip() — don't persist internal-only fields (mycro_deployments etc.) to disk
@@ -108,6 +109,11 @@ async function fetchOpenAICompatibleCapabilities(): Promise<ModelCapability[]> {
   const entries = await fetchOpenAICompatibleModelEntries(
     AbortSignal.timeout(5000),
   )
+  setServedModelIds(
+    entries?.flatMap(entry =>
+      typeof entry.id === 'string' ? [entry.id] : [],
+    ) ?? null,
+  )
   const out: ModelCapability[] = []
   for (const entry of entries ?? []) {
     if (typeof entry.id !== 'string') continue
@@ -151,6 +157,15 @@ export function getModelCapability(model: string): ModelCapability | undefined {
 }
 
 export async function refreshModelCapabilities(): Promise<void> {
+  setServedModelIds(null)
+  try {
+    await refreshCapabilitiesCache()
+  } finally {
+    announceServedModelIds()
+  }
+}
+
+async function refreshCapabilitiesCache(): Promise<void> {
   if (!isModelCapabilitiesEligible()) return
   if (isEssentialTrafficOnly()) return
 

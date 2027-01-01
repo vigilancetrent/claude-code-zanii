@@ -538,6 +538,12 @@ export const SettingsSchema = lazySchema(() =>
         .describe(
           'Model to use while in plan mode (architect/editor split); the session model handles execution. Any provider.',
         ),
+      sideTaskModel: z
+        .string()
+        .optional()
+        .describe(
+          'Model for small side tasks (titles, summaries, hook prompts) on OpenAI-compatible, Gemini and Grok providers. Unset uses the main model. If the server routes this name to another provider, that provider sees conversation content.',
+        ),
       providerProfiles: z
         .record(
           z.string(),

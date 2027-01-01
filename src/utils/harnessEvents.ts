@@ -8,6 +8,7 @@ export type HarnessEventName =
   | 'request_retry'
   | 'provider_fallback'
   | 'model_fallback'
+  | 'helper_model_fallback'
   | 'thinking_limit'
   | 'tool_call_recovered'
   | 'tool_input_repaired'
