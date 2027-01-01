@@ -192,6 +192,42 @@ export const HARNESS_SETTINGS: readonly HarnessSettingDescriptor[] = [
     'none',
     'Names of credential variables that shell commands may still inherit.',
   ),
+  setting(
+    'sessionLimits.maxCostUsd',
+    'number',
+    'unset',
+    'Stop the session when its cost reaches this many US dollars. Needs a price for the model.',
+  ),
+  setting(
+    'sessionLimits.maxTokens',
+    'number',
+    'unset',
+    'Stop the session when input plus output tokens reach this number, helpers included.',
+  ),
+  setting(
+    'sessionLimits.maxTurns',
+    'number',
+    'unset',
+    'Most model requests allowed in one user turn.',
+  ),
+  setting(
+    'sessionLimits.maxToolCalls',
+    'number',
+    'unset',
+    'Most tool calls allowed in one user turn.',
+  ),
+  setting(
+    'workflowTokenBudget',
+    'number',
+    '5000000',
+    'Output token ceiling for a workflow run that sets none itself.',
+  ),
+  setting(
+    'goalContinuationMaxRounds',
+    'number',
+    '10',
+    'Most automatic rounds the session goal may add. At most 150.',
+  ),
 ]
 
 export const REFUSED_SETTING_GUIDANCE: Readonly<Record<string, string>> = {
