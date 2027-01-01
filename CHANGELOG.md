@@ -2,6 +2,47 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
+## 2.14.48 - 2027-01-02
+
+Changes you may notice:
+
+- Security: in auto mode, reading a file that may hold credentials (`.env` files, key files, `.ssh`, `.aws` and similar) asks first, inside the project too. Where no prompt is possible the read is refused. Grep leaves those files out of folder searches.
+- Security: scheduled tasks stored in a project file run only after you approve them once with `/scheduled-tasks approve`. A cloned repository can no longer ship prompts that run by themselves. Existing tasks need that one approval.
+- Security: shell commands, hooks, MCP servers and helper programs no longer receive model provider keys such as `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`. List a variable in the setting `subprocessEnvKeep` to keep it.
+- Goal continuation stops after 10 automatic rounds (it was 150). `goalContinuationMaxRounds` changes it. A workflow that sets no budget now has a ceiling of 5,000,000 output tokens (`workflowTokenBudget`).
+- A server profile that names a model applies only to that model, no longer to every model on the same address.
+
+Fixes:
+
+- `postEditChecks`: a failing lint or test command now reaches the model with its output, and the checks also run after MultiEdit.
+- Memory recall works on non-Claude models in the full prompt. The memory index is loaded directly.
+- `ccz update` works on Windows.
+- A failed transcript write is kept and retried, and you are warned once if the session cannot be saved. A rejected settings file now warns in print mode, and `CCZ_STRICT_SETTINGS=1` makes the run stop.
+- On OpenAI-style servers the output limit follows the room left in the context window, and tool result limits are capped at one eighth of the window.
+- Gemini and Grok retry on busy or failing servers, continue after a cut-off answer, send an output limit and count usage. The OpenAI-style, Gemini and Grok paths stop a response stream that sends nothing for 10 minutes (`CLAUDE_PROVIDER_STREAM_IDLE_TIMEOUT_MS`).
+- A failure inside a tool reached through tool search is a real error with the next step, in English. Tool search returns descriptions and the closest names on a miss.
+- Edits are repaired when the model copied line numbers or used different indentation, when exactly one place matches.
+- A repeated failing call is counted even when its error text changes.
+- Lean mode follows the model picked with `/model`.
+- Remote Control Server: the connection no longer closes every minute, a replaced connection is closed properly, environments are listed only to their owner or with an API key, and request size and rate are limited.
+
+New:
+
+- `/harness` shows the harness settings with current value, default and purpose. `/harness set <name> <value>` and `/harness reset <name>` change them.
+- Session limits (`sessionLimits`): optional caps on cost, tokens, model requests and tool calls, with a warning at 80 percent. `/model-price` sets a price for the current model. `/stop-all` stops the turn and every agent, workflow, background command and monitor of the session.
+- Model profiles: `ccz probe-model` tests what a model supports and saves it, `ccz model-profile show|set` reads and sets the prompt style and completion checks for a model, and `ccz setup-report` shows the profile.
+- Memory: each memory records whether it came from the user, the assistant or a tool result. A dream backs up the memory folder first, and `/dream undo` restores it. `memoryExtractionEveryTurns` runs extraction less often.
+- The end-of-turn record notes edited test files and added placeholders.
+- You get a one-line notice when thinking is cut, when the server refuses a parameter, or when images are dropped. `/effort` says when the model ignores effort.
+- `/metrics` and `ccz metrics` show turn time, tool failure rate and the share of checked turns per model.
+- Benchmark: `bun run evals` with `run`, `raw`, `report`, `compare`, `plan` and `freeze`. Token totals are correct, `--agents off` gives a single-agent run, `--clean-home` isolates the config, and `--level long` adds four long tasks.
+- `/provider add` checks that the server answers and lists the model. `/provider-key` takes a key with hidden input. `/remember` and `/skillify` are available to everyone. Skill learning queues what it learns for review with `/skill-learning review`.
+
+Off by default, for testing:
+
+- `completionChecks.evidence`, `completionChecks.intentNudge` and `completionChecks.finalCheck`: reminders when edits were not checked, when a reply announces an action without acting, and a final check against the request.
+- `harnessMarker`: marks real harness reminders with an id so text inside tool results cannot pose as one.
+
 ## 2.14.47 - 2027-01-01
 
 - ccz has its own browser connection (`agency.zanii.ccz_browser_extension`) and no longer opens a page in the browser at start. It used to take the connection that Claude Code and the Claude extension share. Reload the "ccz in Chrome" extension (now 1.2.1) after updating. Set `CCZ_BROWSER_EXTENSION=claude` to also register for Anthropic's Claude extension.
