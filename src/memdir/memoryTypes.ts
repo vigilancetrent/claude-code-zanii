@@ -179,6 +179,7 @@ export const MEMORY_FRONTMATTER_EXAMPLE: readonly string[] = [
   'name: {{memory name}}',
   'description: {{one-line description — used to decide relevance in future conversations, so be specific}}',
   `type: {{${MEMORY_TYPES.join(', ')}}}`,
+  'source: {{user (the user said it), assistant (you concluded it), or tool (it came from a tool result, a file or a web page)}}',
   '---',
   '',
   '{{memory content — for feedback/project types, structure as: rule/fact, then **Why:** and **How to apply:** lines}}',

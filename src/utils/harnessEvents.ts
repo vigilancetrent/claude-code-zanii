@@ -26,6 +26,8 @@ export type HarnessEventName =
   | 'main_unfinished'
   | 'tool_results_trimmed'
   | 'auto_batch_review'
+  | 'memory_recall_unparsed'
+  | 'dream_backup_failed'
 
 export type HarnessEvent = {
   at: string

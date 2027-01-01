@@ -18,6 +18,12 @@ import { basename } from 'path'
 import { getIsRemoteMode } from '../../bootstrap/state.js'
 import type { CanUseToolFn } from '../../hooks/useCanUseTool.js'
 import { ENTRYPOINT_NAME } from '../../memdir/memdir.js'
+import { usesMemorySelector } from '../../memdir/memoryIndexMode.js'
+import { getInitialSettings } from '../../utils/settings/settings.js'
+import {
+  isExtractionDue,
+  resolveExtractionEveryTurns,
+} from './extractionInterval.js'
 import {
   formatMemoryManifest,
   scanMemoryFiles,
@@ -360,10 +366,7 @@ export function initExtractMemories(): void {
       ? teamMemPaths!.isTeamMemoryEnabled()
       : false
 
-    const skipIndex = getFeatureValue_CACHED_MAY_BE_STALE(
-      'tengu_moth_copse',
-      false,
-    )
+    const skipIndex = usesMemorySelector()
 
     const canUseTool = createAutoMemCanUseTool(memoryDir)
     const cacheSafeParams = createCacheSafeParams(context)
@@ -373,10 +376,11 @@ export function initExtractMemories(): void {
     // process already-committed work that should not be throttled.
     if (!isTrailingRun) {
       turnsSinceLastExtraction++
-      if (
-        turnsSinceLastExtraction <
-        (getFeatureValue_CACHED_MAY_BE_STALE('tengu_bramble_lintel', null) ?? 1)
-      ) {
+      const everyTurns = resolveExtractionEveryTurns(
+        getInitialSettings().memoryExtractionEveryTurns,
+        getFeatureValue_CACHED_MAY_BE_STALE('tengu_bramble_lintel', null),
+      )
+      if (!isExtractionDue(turnsSinceLastExtraction, everyTurns)) {
         return
       }
     }

@@ -1,10 +1,12 @@
 import { feature } from 'bun:bundle'
 import { logForDebugging } from '../utils/debug.js'
 import { errorMessage } from '../utils/errors.js'
+import { recordHarnessEvent } from '../utils/harnessEvents.js'
+import { getAPIProvider } from '../utils/model/providers.js'
 import { getDefaultSonnetModel } from '../utils/model/model.js'
 import { sideQuery } from '../utils/sideQuery.js'
 import type { LangfuseSpan } from '../services/langfuse/index.js'
-import { jsonParse } from '../utils/slowOperations.js'
+import { parseSelectedMemories } from './selectorReply.js'
 import {
   formatMemoryManifest,
   type MemoryHeader,
@@ -132,8 +134,15 @@ async function selectRelevantMemories(
       return []
     }
 
-    const parsed: { selected_memories: string[] } = jsonParse(textBlock.text)
-    return parsed.selected_memories.filter(f => validFilenames.has(f))
+    const selected = parseSelectedMemories(textBlock.text)
+    if (selected === null) {
+      recordHarnessEvent(
+        'memory_recall_unparsed',
+        `${getAPIProvider()} selector reply was not the expected JSON`,
+      )
+      return []
+    }
+    return selected.filter(f => validFilenames.has(f))
   } catch (e) {
     if (signal.aborted) {
       return []

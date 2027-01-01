@@ -627,6 +627,14 @@ export const SettingsSchema = lazySchema(() =>
         .describe(
           'Stop a background sub-agent that has shown no activity for this many minutes (default 30, 0 turns it off)',
         ),
+      memoryExtractionEveryTurns: z
+        .number()
+        .int()
+        .positive()
+        .optional()
+        .describe(
+          'Run the background memory extractor every N turns instead of after every turn (default 1). Raise it on slow model servers.',
+        ),
       maxSubagentDepth: z
         .number()
         .int()

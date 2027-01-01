@@ -46,6 +46,8 @@ import {
 } from '../bootstrap/state.js'
 import { truncateEntrypointContent } from '../memdir/memdir.js'
 import { getAutoMemEntrypoint, isAutoMemoryEnabled } from '../memdir/paths.js'
+import { isMemoryIndexInUserContext } from '../memdir/memoryIndexMode.js'
+import { markToolSourcedIndex } from '../memdir/memorySource.js'
 import { getFeatureValue_CACHED_MAY_BE_STALE } from '../services/analytics/growthbook.js'
 import {
   getCurrentProjectConfig,
@@ -1155,12 +1157,9 @@ export function getLargeMemoryFiles(files: MemoryFileInfo[]): MemoryFileInfo[] {
  */
 export function filterInjectedMemoryFiles(
   files: MemoryFileInfo[],
+  keepMemoryIndex: boolean = isMemoryIndexInUserContext(),
 ): MemoryFileInfo[] {
-  const skipMemoryIndex = getFeatureValue_CACHED_MAY_BE_STALE(
-    'tengu_moth_copse',
-    false,
-  )
-  if (!skipMemoryIndex) return files
+  if (keepMemoryIndex) return files
   return files.filter(f => f.type !== 'AutoMem' && f.type !== 'TeamMem')
 }
 
@@ -1190,7 +1189,11 @@ export const getClaudeMds = (
                 ? " (user's auto-memory, persists across conversations)"
                 : " (user's private global instructions for all projects)"
 
-      const content = file.content.trim()
+      const content = (
+        file.type === 'AutoMem'
+          ? markToolSourcedIndex(file.content, dirname(file.path))
+          : file.content
+      ).trim()
       if (feature('TEAMMEM') && file.type === 'TeamMem') {
         memories.push(
           `Contents of ${file.path}${description}:\n\n<team-memory-content source="shared">\n${content}\n</team-memory-content>`,

@@ -238,6 +238,11 @@ import { isAgentSwarmsEnabled } from './agentSwarmsEnabled.js'
 import { findRelevantMemories } from '../memdir/findRelevantMemories.js'
 import { memoryAge, memoryFreshnessText } from '../memdir/memoryAge.js'
 import { getAutoMemPath, isAutoMemoryEnabled } from '../memdir/paths.js'
+import { usesMemorySelector } from '../memdir/memoryIndexMode.js'
+import {
+  memorySourceOfContent,
+  withToolSourceMarker,
+} from '../memdir/memorySource.js'
 import { getAgentMemoryDir } from '@claude-code-best/builtin-tools/tools/AgentTool/agentMemory.js'
 import {
   readUnreadMessages,
@@ -2433,7 +2438,10 @@ export async function readMemoriesForSurfacing(
           path: filePath,
           content,
           mtimeMs,
-          header: memoryHeader(filePath, mtimeMs),
+          header: withToolSourceMarker(
+            memoryHeader(filePath, mtimeMs),
+            memorySourceOfContent(result.content),
+          ),
           limit: truncated ? result.lineCount : undefined,
         }
       } catch {
@@ -2486,10 +2494,7 @@ export function startRelevantMemoryPrefetch(
   messages: ReadonlyArray<Message>,
   toolUseContext: ToolUseContext,
 ): MemoryPrefetch | undefined {
-  if (
-    !isAutoMemoryEnabled() ||
-    !getFeatureValue_CACHED_MAY_BE_STALE('tengu_moth_copse', false)
-  ) {
+  if (!isAutoMemoryEnabled() || !usesMemorySelector()) {
     return undefined
   }
 

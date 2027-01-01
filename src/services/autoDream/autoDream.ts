@@ -36,6 +36,9 @@ import {
 } from '../../bootstrap/state.js'
 import { createAutoMemCanUseTool } from '../extractMemories/extractMemories.js'
 import { buildConsolidationPrompt } from './consolidationPrompt.js'
+import { backupMemoryDir } from './memoryBackup.js'
+import { errorMessage } from '../../utils/errors.js'
+import { recordHarnessEvent } from '../../utils/harnessEvents.js'
 import {
   readLastConsolidatedAt,
   listSessionsTouchedSince,
@@ -188,6 +191,14 @@ export function initAutoDream(): void {
         return
       }
       if (priorMtime === null) return
+    }
+
+    try {
+      await backupMemoryDir(getAutoMemPath())
+    } catch (e: unknown) {
+      recordHarnessEvent('dream_backup_failed', errorMessage(e))
+      await rollbackConsolidationLock(priorMtime)
+      return
     }
 
     logForDebugging(

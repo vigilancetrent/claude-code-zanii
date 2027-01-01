@@ -1,4 +1,6 @@
 import { existsSync, readFileSync } from 'fs'
+import { dirname } from 'path'
+import { markToolSourcedIndex } from '../memdir/memorySource.js'
 import { truncateEntrypointContent } from '../memdir/memdir.js'
 import { getAutoMemEntrypoint, isAutoMemoryEnabled } from '../memdir/paths.js'
 import { CYBER_RISK_INSTRUCTION } from './cyberRiskInstruction.js'
@@ -30,7 +32,9 @@ export function getLeanMemorySection(): string | null {
   if (!isAutoMemoryEnabled()) return null
   const path = getAutoMemEntrypoint()
   if (!existsSync(path)) return null
-  const { content } = truncateEntrypointContent(readFileSync(path, 'utf8'))
+  const { content } = truncateEntrypointContent(
+    markToolSourcedIndex(readFileSync(path, 'utf8'), dirname(path)),
+  )
   return content.trim()
     ? `# Memory\nNotes from earlier sessions, listed in ${path}. Read a linked file when it matters for the task.\n${content}`
     : null

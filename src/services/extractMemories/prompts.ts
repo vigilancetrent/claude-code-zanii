@@ -16,6 +16,7 @@ import {
   TYPES_SECTION_INDIVIDUAL,
   WHAT_NOT_TO_SAVE_SECTION,
 } from '../../memdir/memoryTypes.js'
+import { MEMORY_SOURCE_GUIDANCE } from '../../memdir/memorySource.js'
 import { BASH_TOOL_NAME } from '@claude-code-best/builtin-tools/tools/BashTool/toolName.js'
 import { FILE_EDIT_TOOL_NAME } from '@claude-code-best/builtin-tools/tools/FileEditTool/constants.js'
 import { FILE_READ_TOOL_NAME } from '@claude-code-best/builtin-tools/tools/FileReadTool/prompt.js'
@@ -89,6 +90,8 @@ export function buildExtractAutoOnlyPrompt(
     ...TYPES_SECTION_INDIVIDUAL,
     ...WHAT_NOT_TO_SAVE_SECTION,
     '',
+    ...MEMORY_SOURCE_GUIDANCE,
+    '',
     ...howToSave,
   ].join('\n')
 }
@@ -148,6 +151,8 @@ export function buildExtractCombinedPrompt(
     ...TYPES_SECTION_COMBINED,
     ...WHAT_NOT_TO_SAVE_SECTION,
     '- You MUST avoid saving sensitive data within shared team memories. For example, never save API keys or user credentials.',
+    '',
+    ...MEMORY_SOURCE_GUIDANCE,
     '',
     ...howToSave,
   ].join('\n')
