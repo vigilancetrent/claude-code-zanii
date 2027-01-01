@@ -20,7 +20,7 @@ The list:
 - `.docker/config.json`, `.npmrc`, `.netrc`, `.git-credentials`.
 - `.credentials.json` (the ccz and Claude sign-in files).
 
-Names are matched without regard to letter case. A symlink that points at one of these files is treated the same way. Paths with Windows tricks that can hide the real name (trailing dots, alternate data streams, short names, network paths) also ask.
+Names are matched without regard to letter case. A symlink that points at one of these files is treated the same way. Paths with Windows tricks that can hide the real name (trailing dots, alternate data streams, short names, network paths) also ask, except inside the system temporary folder, whose own path is often in short form.
 
 What still works without a prompt:
 
@@ -58,9 +58,10 @@ Shell commands from the Bash and PowerShell tools, hooks, MCP servers, language 
 
 - `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GROK_API_KEY`, `XAI_API_KEY`, `DEEPSEEK_API_KEY`
 - `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_FOUNDRY_API_KEY`, `ANTHROPIC_CUSTOM_HEADERS`
-- `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_BEARER_TOKEN_BEDROCK`, `GOOGLE_APPLICATION_CREDENTIALS`, `AZURE_CLIENT_SECRET`, `AZURE_CLIENT_CERTIFICATE_PATH`
-- The `OTEL_EXPORTER_OTLP_*HEADERS` variables
-- The GitHub Actions runtime and identity tokens, and the `INPUT_` copy of each name above
+- `AWS_BEARER_TOKEN_BEDROCK`
+- The `INPUT_` copy of each name above
+
+Credentials for cloud tools stay in place by default, so `aws`, `gcloud`, `az` and `terraform` keep working in the shell: `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `GOOGLE_APPLICATION_CREDENTIALS`, `AZURE_CLIENT_SECRET` and `AZURE_CLIENT_CERTIFICATE_PATH`. With `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`, or in a managed run, those are removed too, together with the `OTEL_EXPORTER_OTLP_*HEADERS` variables and the GitHub Actions runtime and identity tokens.
 
 A user name and password inside any `*_BASE_URL` value is also removed, for example `https://user:secret@host/v1` becomes `https://host/v1`.
 

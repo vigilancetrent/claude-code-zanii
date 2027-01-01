@@ -78,10 +78,25 @@ export function registerUpstreamProxyEnvFn(
   _getUpstreamProxyEnv = fn
 }
 
-const SCRUBBED_VARIABLE_NAMES: ReadonlySet<string> = new Set([
+const MODEL_KEY_NAMES: ReadonlySet<string> = new Set([
+  'ANTHROPIC_API_KEY',
+  'CLAUDE_CODE_OAUTH_TOKEN',
+  'ANTHROPIC_AUTH_TOKEN',
+  'ANTHROPIC_FOUNDRY_API_KEY',
+  'ANTHROPIC_CUSTOM_HEADERS',
+  'AWS_BEARER_TOKEN_BEDROCK',
+  ...OTHER_MODEL_KEYS,
+])
+const EVERY_SCRUBBED_NAME: ReadonlySet<string> = new Set([
   ...GHA_SUBPROCESS_SCRUB,
   ...OTHER_MODEL_KEYS,
 ])
+
+export type ScrubScope = 'model_keys' | 'everything'
+
+function namesToScrub(scope: ScrubScope): ReadonlySet<string> {
+  return scope === 'everything' ? EVERY_SCRUBBED_NAME : MODEL_KEY_NAMES
+}
 const ACTION_INPUT_PREFIX = 'INPUT_'
 const BASE_URL_SUFFIX = '_BASE_URL'
 const URL_USER_INFO = /^([a-z][a-z0-9+.-]*:\/\/)[^/?#]*@/i
@@ -95,24 +110,26 @@ export function stripUrlCredentials(value: string): string {
   return value.replace(URL_USER_INFO, '$1')
 }
 
-function isScrubbedVariable(upperCaseName: string): boolean {
-  if (SCRUBBED_VARIABLE_NAMES.has(upperCaseName)) return true
+function isScrubbedVariable(upperCaseName: string, scope: ScrubScope): boolean {
+  const names = namesToScrub(scope)
+  if (names.has(upperCaseName)) return true
   return (
     upperCaseName.startsWith(ACTION_INPUT_PREFIX) &&
-    SCRUBBED_VARIABLE_NAMES.has(upperCaseName.slice(ACTION_INPUT_PREFIX.length))
+    names.has(upperCaseName.slice(ACTION_INPUT_PREFIX.length))
   )
 }
 
 export function scrubSubprocessEnv(
   env: NodeJS.ProcessEnv,
   keepNames: readonly string[],
+  scope: ScrubScope = 'model_keys',
 ): NodeJS.ProcessEnv {
   const keep = new Set(keepNames.map(name => name.toUpperCase()))
   const scrubbed: NodeJS.ProcessEnv = { ...env }
   for (const [name, value] of Object.entries(scrubbed)) {
     const upperCaseName = name.toUpperCase()
     if (keep.has(upperCaseName)) continue
-    if (isScrubbedVariable(upperCaseName)) {
+    if (isScrubbedVariable(upperCaseName, scope)) {
       delete scrubbed[name]
       continue
     }
@@ -123,9 +140,14 @@ export function scrubSubprocessEnv(
   return scrubbed
 }
 
+function isFullScrubRequested(): boolean {
+  return (
+    isEnvTruthy(process.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB) || isManagedRun()
+  )
+}
+
 function readSubprocessEnvKeep(): string[] {
-  if (isEnvTruthy(process.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB)) return []
-  if (isManagedRun()) return []
+  if (isFullScrubRequested()) return []
   try {
     return KEEP_LIST_SETTING_SOURCES.flatMap(
       source => getSettingsForSource(source)?.subprocessEnvKeep ?? [],
@@ -141,5 +163,6 @@ export function subprocessEnv(): NodeJS.ProcessEnv {
   return scrubSubprocessEnv(
     { ...process.env, ...proxyEnv },
     readSubprocessEnvKeep(),
+    isFullScrubRequested() ? 'everything' : 'model_keys',
   )
 }

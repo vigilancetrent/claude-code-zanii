@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'bun:test'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
   decideSensitiveRead,
   isExplicitAskRule,
+  pathNeedsUserApprovalToRead,
   type SensitiveReadFacts,
 } from '../sensitiveReadGuard'
 
@@ -110,5 +113,21 @@ describe('isExplicitAskRule', () => {
       false,
     )
     expect(isExplicitAskRule(undefined)).toBe(false)
+  })
+})
+
+describe('pathNeedsUserApprovalToRead', () => {
+  test('a short-form name outside the temporary folder needs approval', () => {
+    expect(
+      pathNeedsUserApprovalToRead('C:\\Users\\someone\\SSH~1\\config'),
+    ).toBe(true)
+  })
+
+  test('a short-form path inside the temporary folder does not, unless the file is a secret', () => {
+    const insideTemp = join(tmpdir(), 'BUILD~1', 'output.txt')
+    expect(pathNeedsUserApprovalToRead(insideTemp)).toBe(false)
+    expect(pathNeedsUserApprovalToRead(join(tmpdir(), 'BUILD~1', '.env'))).toBe(
+      true,
+    )
   })
 })

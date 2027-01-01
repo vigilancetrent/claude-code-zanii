@@ -1,3 +1,4 @@
+import { tmpdir } from 'os'
 import type { Tool, ToolPermissionContext } from '../../Tool.js'
 import { getPathsForPermissionCheck } from '../fsOperations.js'
 import { logError } from '../log.js'
@@ -44,8 +45,18 @@ export function isExplicitAskRule(
   )
 }
 
+function isInsideTemporaryFolder(path: string): boolean {
+  const normalize = (value: string) => value.replaceAll('\\', '/').toLowerCase()
+  const temporaryRoot = normalize(tmpdir())
+  const candidate = normalize(path)
+  return (
+    candidate === temporaryRoot || candidate.startsWith(`${temporaryRoot}/`)
+  )
+}
+
 export function pathNeedsUserApprovalToRead(path: string): boolean {
-  return isSensitivePath(path) || hasSuspiciousWindowsPathPattern(path)
+  if (isSensitivePath(path)) return true
+  return hasSuspiciousWindowsPathPattern(path) && !isInsideTemporaryFolder(path)
 }
 
 type ReadPathFacts = Pick<

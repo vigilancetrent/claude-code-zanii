@@ -17,8 +17,28 @@ describe('scrubSubprocessEnv', () => {
         INPUT_ANTHROPIC_API_KEY: 'j',
       },
       [],
+      'everything',
     )
     expect(scrubbed).toEqual({})
+  })
+
+  test('by default removes model keys and leaves cloud tool credentials alone', () => {
+    const scrubbed = scrubSubprocessEnv(
+      {
+        OPENAI_API_KEY: 'a',
+        ANTHROPIC_API_KEY: 'b',
+        AWS_BEARER_TOKEN_BEDROCK: 'c',
+        AWS_SECRET_ACCESS_KEY: 'd',
+        GOOGLE_APPLICATION_CREDENTIALS: 'e',
+        AZURE_CLIENT_SECRET: 'f',
+      },
+      [],
+    )
+    expect(scrubbed).toEqual({
+      AWS_SECRET_ACCESS_KEY: 'd',
+      GOOGLE_APPLICATION_CREDENTIALS: 'e',
+      AZURE_CLIENT_SECRET: 'f',
+    })
   })
 
   test('keeps ordinary variables', () => {
