@@ -1,25 +1,16 @@
-import { contextOverflowErrorMessage } from '../errors.js'
 import { isHarnessMarkerEnabled } from 'src/utils/harnessMarker.js'
 import type {
   BetaToolUnion,
-  BetaMessage,
+  BetaUsage,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
-import { randomUUID } from 'crypto'
-import type {
-  AssistantMessage,
-  Message,
-  StreamEvent,
-  SystemAPIErrorMessage,
-} from '../../../types/message.js'
+import type { Message } from '../../../types/message.js'
 import { type Tools } from '../../../Tool.js'
 import { toolToAPISchema } from '../../../utils/api.js'
 import { logForDebugging } from '../../../utils/debug.js'
-import {
-  createAssistantAPIErrorMessage,
-  normalizeContentFromAPI,
-  normalizeMessagesForAPI,
-} from '../../../utils/messages.js'
-import type { SDKAssistantMessageError } from '../../../entrypoints/agentSdkTypes.js'
+import { normalizeMessagesForAPI } from '../../../utils/messages.js'
+import { addToTotalSessionCost } from '../../../cost-tracker.js'
+import { calculateUSDCost } from '../../../utils/modelCost.js'
+import { getModelMaxOutputTokens } from '../../../utils/context.js'
 import type { SystemPrompt } from '../../../utils/systemPromptType.js'
 import type { ThinkingConfig } from '../../../utils/thinking.js'
 import {
@@ -33,7 +24,14 @@ import {
   convertOutputToLangfuse,
   convertToolsToLangfuse,
 } from '../../../services/langfuse/convert.js'
-import { streamGeminiGenerateContent } from './client.js'
+import { GeminiRequestError, streamGeminiGenerateContent } from './client.js'
+import { streamAssistantReply } from '../openai/assistantOutputs.js'
+import { resolveOpenAIMaxTokens } from '../openai/requestBody.js'
+import {
+  type RequestOutput,
+  type RetryWait,
+  withRequestRetry,
+} from '../requestRetryLoop.js'
 import { getGatewayHintHeaders } from '../gatewayHints.js'
 import {
   anthropicMessagesToGemini,
@@ -58,6 +56,17 @@ export function effortToGeminiThinkingBudget(
   return typeof effort === 'string' ? GEMINI_EFFORT_BUDGETS[effort] : undefined
 }
 
+const OUTPUT_LIMIT_REJECTED = /max_?output_?tokens/i
+const modelsWithoutOutputLimit = new Set<string>()
+
+function isOutputLimitRejection(error: unknown): boolean {
+  return (
+    error instanceof GeminiRequestError &&
+    error.status === 400 &&
+    OUTPUT_LIMIT_REJECTED.test(error.message)
+  )
+}
+
 export async function* queryModelGemini(
   messages: Message[],
   systemPrompt: SystemPrompt,
@@ -65,216 +74,180 @@ export async function* queryModelGemini(
   signal: AbortSignal,
   options: Options,
   thinkingConfig: ThinkingConfig,
-): AsyncGenerator<
-  StreamEvent | AssistantMessage | SystemAPIErrorMessage,
-  void
-> {
-  try {
-    const geminiModel = resolveGeminiModel(options.model)
-    const messagesForAPI = normalizeMessagesForAPI(messages, tools, {
-      markHarnessText: isHarnessMarkerEnabled(),
-    })
-
-    const toolSchemas = await Promise.all(
-      tools.map(tool =>
-        toolToAPISchema(tool, {
-          getToolPermissionContext: options.getToolPermissionContext,
+  retryWait?: RetryWait,
+): AsyncGenerator<RequestOutput, void> {
+  yield* withRequestRetry(
+    'Gemini',
+    signal,
+    async function* () {
+      const geminiModel = resolveGeminiModel(options.model)
+      const sendRequest = () =>
+        requestModelGemini(
+          geminiModel,
+          messages,
+          systemPrompt,
           tools,
-          agents: options.agents,
-          allowedAgentTypes: options.allowedAgentTypes,
-          model: options.model,
-        }),
-      ),
-    )
-
-    const standardTools = toolSchemas.filter(
-      (t): t is BetaToolUnion & { type: string } => {
-        const anyTool = t as unknown as Record<string, unknown>
-        return (
-          anyTool.type !== 'advisor_20260301' &&
-          anyTool.type !== 'computer_20250124'
+          signal,
+          options,
+          thinkingConfig,
         )
-      },
-    )
+      try {
+        yield* sendRequest()
+      } catch (error) {
+        if (
+          !isOutputLimitRejection(error) ||
+          modelsWithoutOutputLimit.has(geminiModel)
+        )
+          throw error
+        modelsWithoutOutputLimit.add(geminiModel)
+        logForDebugging(
+          `[Gemini] ${geminiModel} rejected maxOutputTokens, sending the request without it`,
+        )
+        yield* sendRequest()
+      }
+    },
+    retryWait,
+  )
+}
 
-    const { contents, systemInstruction } = anthropicMessagesToGemini(
-      messagesForAPI,
-      systemPrompt,
-    )
-    const geminiTools = anthropicToolsToGemini(standardTools)
-    const toolChoice = anthropicToolChoiceToGemini(options.toolChoice)
-    // /effort → thinkingBudget; an explicit budget from the thinking pipeline
-    // still wins. Gemini's -1 means "dynamic" (model decides).
-    const thinkingBudget =
-      thinkingConfig.type === 'enabled'
-        ? thinkingConfig.budgetTokens
-        : effortToGeminiThinkingBudget(
-            resolveAppliedEffort(
-              options.model,
-              options.effortValue,
-              options.querySource,
-            ),
-          )
+async function* requestModelGemini(
+  geminiModel: string,
+  messages: Message[],
+  systemPrompt: SystemPrompt,
+  tools: Tools,
+  signal: AbortSignal,
+  options: Options,
+  thinkingConfig: ThinkingConfig,
+): AsyncGenerator<RequestOutput, void> {
+  const messagesForAPI = normalizeMessagesForAPI(messages, tools, {
+    markHarnessText: isHarnessMarkerEnabled(),
+  })
 
-    const stream = streamGeminiGenerateContent({
-      model: geminiModel,
-      signal,
-      fetchOverride: options.fetchOverride as typeof fetch | undefined,
-      extraHeaders: getGatewayHintHeaders({
-        querySource: options.querySource,
-        agentId: options.agentId,
-        messages,
+  const toolSchemas = await Promise.all(
+    tools.map(tool =>
+      toolToAPISchema(tool, {
+        getToolPermissionContext: options.getToolPermissionContext,
+        tools,
+        agents: options.agents,
+        allowedAgentTypes: options.allowedAgentTypes,
+        model: options.model,
       }),
-      body: {
-        contents,
-        ...(systemInstruction && { systemInstruction }),
-        ...(geminiTools.length > 0 && { tools: geminiTools }),
-        ...(toolChoice && {
-          toolConfig: {
-            functionCallingConfig: toolChoice,
+    ),
+  )
+
+  const standardTools = toolSchemas.filter(
+    (t): t is BetaToolUnion & { type: string } => {
+      const anyTool = t as unknown as Record<string, unknown>
+      return (
+        anyTool.type !== 'advisor_20260301' &&
+        anyTool.type !== 'computer_20250124'
+      )
+    },
+  )
+
+  const { contents, systemInstruction } = anthropicMessagesToGemini(
+    messagesForAPI,
+    systemPrompt,
+  )
+  const geminiTools = anthropicToolsToGemini(standardTools)
+  const toolChoice = anthropicToolChoiceToGemini(options.toolChoice)
+  const thinkingBudget =
+    thinkingConfig.type === 'enabled'
+      ? thinkingConfig.budgetTokens
+      : effortToGeminiThinkingBudget(
+          resolveAppliedEffort(
+            options.model,
+            options.effortValue,
+            options.querySource,
+          ),
+        )
+
+  const maxTokens = resolveOpenAIMaxTokens(
+    getModelMaxOutputTokens(geminiModel).upperLimit,
+    options.maxOutputTokensOverride,
+  )
+
+  const stream = streamGeminiGenerateContent({
+    model: geminiModel,
+    signal,
+    fetchOverride: options.fetchOverride as typeof fetch | undefined,
+    extraHeaders: getGatewayHintHeaders({
+      querySource: options.querySource,
+      agentId: options.agentId,
+      messages,
+    }),
+    body: {
+      contents,
+      ...(systemInstruction && { systemInstruction }),
+      ...(geminiTools.length > 0 && { tools: geminiTools }),
+      ...(toolChoice && {
+        toolConfig: {
+          functionCallingConfig: toolChoice,
+        },
+      }),
+      generationConfig: {
+        ...(!modelsWithoutOutputLimit.has(geminiModel) && {
+          maxOutputTokens: maxTokens,
+        }),
+        ...(options.temperatureOverride !== undefined && {
+          temperature: options.temperatureOverride,
+        }),
+        ...(thinkingConfig.type !== 'disabled' && {
+          thinkingConfig: {
+            includeThoughts: true,
+            ...(thinkingBudget !== undefined && { thinkingBudget }),
           },
         }),
-        generationConfig: {
-          ...(options.temperatureOverride !== undefined && {
-            temperature: options.temperatureOverride,
-          }),
-          ...(thinkingConfig.type !== 'disabled' && {
-            thinkingConfig: {
-              includeThoughts: true,
-              ...(thinkingBudget !== undefined && { thinkingBudget }),
-            },
-          }),
-        },
       },
-    })
+    },
+  })
 
-    logForDebugging(
-      `[Gemini] Calling model=${geminiModel}, messages=${contents.length}, tools=${geminiTools.length}`,
-    )
+  logForDebugging(
+    `[Gemini] Calling model=${geminiModel}, messages=${contents.length}, tools=${geminiTools.length}`,
+  )
 
-    const adaptedStream = adaptGeminiStreamToAnthropic(stream, geminiModel)
-    const contentBlocks: Record<number, Record<string, unknown>> = {}
-    const collectedMessages: AssistantMessage[] = []
-    let partialMessage: BetaMessage | null = null
-    let ttftMs = 0
-    const start = Date.now()
-
-    for await (const event of adaptedStream) {
-      switch (event.type) {
-        case 'message_start':
-          partialMessage = event.message
-          ttftMs = Date.now() - start
-          break
-        case 'content_block_start': {
-          const idx = event.index
-          const cb = event.content_block
-          if (cb.type === 'tool_use') {
-            contentBlocks[idx] = { ...cb, input: '' }
-          } else if (cb.type === 'text') {
-            contentBlocks[idx] = { ...cb, text: '' }
-          } else if (cb.type === 'thinking') {
-            contentBlocks[idx] = { ...cb, thinking: '', signature: '' }
-          } else {
-            contentBlocks[idx] = { ...cb }
-          }
-          break
-        }
-        case 'content_block_delta': {
-          const idx = event.index
-          const delta = event.delta
-          const block = contentBlocks[idx]
-          if (!block) break
-
-          if (delta.type === 'text_delta') {
-            block.text = ((block.text as string | undefined) || '') + delta.text
-          } else if (delta.type === 'input_json_delta') {
-            block.input =
-              ((block.input as string | undefined) || '') + delta.partial_json
-          } else if (delta.type === 'thinking_delta') {
-            block.thinking =
-              ((block.thinking as string | undefined) || '') + delta.thinking
-          } else if (delta.type === 'signature_delta') {
-            if (block.type === 'thinking') {
-              block.signature = delta.signature
-            } else {
-              block[GEMINI_THOUGHT_SIGNATURE_FIELD] = delta.signature
-            }
-          }
-          break
-        }
-        case 'content_block_stop': {
-          const idx = event.index
-          const block = contentBlocks[idx]
-          if (!block || !partialMessage) break
-
-          const message: AssistantMessage = {
-            message: {
-              ...partialMessage,
-              content: normalizeContentFromAPI(
-                [block] as unknown as BetaMessage['content'],
-                tools,
-                options.agentId,
-              ),
-            } as AssistantMessage['message'],
-            requestId: undefined,
-            type: 'assistant',
-            uuid: randomUUID(),
-            timestamp: new Date().toISOString(),
-          }
-          collectedMessages.push(message)
-          yield message
-          break
-        }
-        case 'message_delta':
-        case 'message_stop':
-          break
-      }
-
-      yield {
-        type: 'stream_event',
-        event,
-        ...(event.type === 'message_start' ? { ttftMs } : undefined),
-      } as StreamEvent
-    }
-
-    // Record LLM observation in Langfuse (no-op if not configured)
-    recordLLMObservation(options.langfuseTrace ?? null, {
+  const startedAt = Date.now()
+  const reply = yield* streamAssistantReply(
+    adaptGeminiStreamToAnthropic(stream, geminiModel),
+    {
       model: geminiModel,
-      provider: 'gemini',
-      input: convertMessagesToLangfuse(messagesForAPI, systemPrompt),
-      output: convertOutputToLangfuse(collectedMessages),
-      usage: {
-        input_tokens: 0,
-        output_tokens: 0,
-      },
-      startTime: new Date(start),
-      endTime: new Date(),
-      completionStartTime: ttftMs > 0 ? new Date(start + ttftMs) : undefined,
-      tools: convertToolsToLangfuse(toolSchemas as unknown[]),
-      thinking:
-        thinkingConfig.type !== 'disabled'
-          ? {
-              type: thinkingConfig.type,
-              ...(thinkingConfig.type === 'enabled' && {
-                budgetTokens: thinkingConfig.budgetTokens,
-              }),
-            }
-          : undefined,
-    })
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : String(error)
-    logForDebugging(`[Gemini] Error: ${errorMessage}`, { level: 'error' })
-    const overflow = contextOverflowErrorMessage(error)
-    if (overflow) {
-      yield overflow
-      return
-    }
-    yield createAssistantAPIErrorMessage({
-      content: `API Error: ${errorMessage}`,
-      apiError: 'api_error',
-      error: (error instanceof Error
-        ? error
-        : new Error(String(error))) as unknown as SDKAssistantMessageError,
-    })
+      tools,
+      agentId: options.agentId,
+      maxTokens,
+      toolSignatureField: GEMINI_THOUGHT_SIGNATURE_FIELD,
+    },
+  )
+  const { usage } = reply
+
+  if (usage.input_tokens + usage.output_tokens > 0) {
+    addToTotalSessionCost(
+      calculateUSDCost(geminiModel, usage as unknown as BetaUsage),
+      usage as unknown as BetaUsage,
+      options.model,
+    )
   }
+
+  recordLLMObservation(options.langfuseTrace ?? null, {
+    model: geminiModel,
+    provider: 'gemini',
+    input: convertMessagesToLangfuse(messagesForAPI, systemPrompt),
+    output: convertOutputToLangfuse(reply.assistantMessages),
+    usage,
+    startTime: new Date(startedAt),
+    endTime: new Date(),
+    completionStartTime:
+      reply.timeToFirstTokenMs > 0
+        ? new Date(startedAt + reply.timeToFirstTokenMs)
+        : undefined,
+    tools: convertToolsToLangfuse(toolSchemas as unknown[]),
+    thinking:
+      thinkingConfig.type !== 'disabled'
+        ? {
+            type: thinkingConfig.type,
+            ...(thinkingConfig.type === 'enabled' && {
+              budgetTokens: thinkingConfig.budgetTokens,
+            }),
+          }
+        : undefined,
+  })
 }

@@ -56,6 +56,7 @@ export type GeminiGenerateContentRequest = {
   }
   generationConfig?: {
     temperature?: number
+    maxOutputTokens?: number
     thinkingConfig?: {
       includeThoughts?: boolean
       thinkingBudget?: number
@@ -80,8 +81,13 @@ export type GeminiCandidate = {
   index?: number
 }
 
+export type GeminiPromptFeedback = {
+  blockReason?: string
+}
+
 export type GeminiStreamChunk = {
   candidates?: GeminiCandidate[]
+  promptFeedback?: GeminiPromptFeedback
   usageMetadata?: GeminiUsageMetadata
   modelVersion?: string
 }

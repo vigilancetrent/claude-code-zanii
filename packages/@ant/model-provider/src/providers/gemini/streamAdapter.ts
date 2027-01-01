@@ -14,6 +14,7 @@ export async function* adaptGeminiStreamToAnthropic(
     null
   let sawToolUse = false
   let finishReason: string | undefined
+  let promptBlocked = false
   let inputTokens = 0
   let outputTokens = 0
   let cachedReadTokens = 0
@@ -21,10 +22,13 @@ export async function* adaptGeminiStreamToAnthropic(
   for await (const chunk of stream) {
     const usage = chunk.usageMetadata
     if (usage) {
-      inputTokens = usage.promptTokenCount ?? inputTokens
+      cachedReadTokens = usage.cachedContentTokenCount ?? cachedReadTokens
+      inputTokens =
+        usage.promptTokenCount === undefined
+          ? inputTokens
+          : Math.max(0, usage.promptTokenCount - cachedReadTokens)
       outputTokens =
         (usage.candidatesTokenCount ?? 0) + (usage.thoughtsTokenCount ?? 0)
-      cachedReadTokens = usage.cachedContentTokenCount ?? cachedReadTokens
     }
 
     if (!started) {
@@ -185,6 +189,9 @@ export async function* adaptGeminiStreamToAnthropic(
     if (candidate?.finishReason) {
       finishReason = candidate.finishReason
     }
+    if (chunk.promptFeedback?.blockReason) {
+      promptBlocked = true
+    }
   }
 
   if (!started) {
@@ -198,11 +205,17 @@ export async function* adaptGeminiStreamToAnthropic(
     } as BetaRawMessageStreamEvent
   }
 
+  if (finishReason === MALFORMED_FUNCTION_CALL && !sawToolUse) {
+    yield* textBlockEvents(nextContentIndex++, MALFORMED_FUNCTION_CALL_NOTICE)
+  }
+
   if (!stopped) {
     yield {
       type: 'message_delta',
       delta: {
-        stop_reason: mapGeminiFinishReason(finishReason, sawToolUse),
+        stop_reason: promptBlocked
+          ? 'refusal'
+          : mapGeminiFinishReason(finishReason, sawToolUse),
         stop_sequence: null,
       },
       usage: {
@@ -227,22 +240,42 @@ function getTextLikeBlockType(part: GeminiPart): 'text' | 'thinking' | null {
   return part.thought ? 'thinking' : 'text'
 }
 
+const MALFORMED_FUNCTION_CALL = 'MALFORMED_FUNCTION_CALL'
+export const MALFORMED_FUNCTION_CALL_NOTICE =
+  'The model sent a tool call that could not be read, so no tool was run.'
+const REFUSAL_FINISH_REASONS = new Set([
+  'SAFETY',
+  'RECITATION',
+  'BLOCKLIST',
+  'PROHIBITED_CONTENT',
+  'SPII',
+  'IMAGE_SAFETY',
+])
+
+function* textBlockEvents(
+  index: number,
+  text: string,
+): Generator<BetaRawMessageStreamEvent> {
+  yield {
+    type: 'content_block_start',
+    index,
+    content_block: { type: 'text', text: '' },
+  } as BetaRawMessageStreamEvent
+  yield {
+    type: 'content_block_delta',
+    index,
+    delta: { type: 'text_delta', text },
+  } as BetaRawMessageStreamEvent
+  yield { type: 'content_block_stop', index } as BetaRawMessageStreamEvent
+}
+
 function mapGeminiFinishReason(
   reason: string | undefined,
   sawToolUse: boolean,
 ): string {
-  switch (reason) {
-    case 'MAX_TOKENS':
-      return 'max_tokens'
-    case 'STOP':
-    case 'FINISH_REASON_UNSPECIFIED':
-    case 'SAFETY':
-    case 'RECITATION':
-    case 'BLOCKLIST':
-    case 'PROHIBITED_CONTENT':
-    case 'SPII':
-    case 'MALFORMED_FUNCTION_CALL':
-    default:
-      return sawToolUse ? 'tool_use' : 'end_turn'
-  }
+  if (reason === 'MAX_TOKENS') return 'max_tokens'
+  if (reason !== undefined && REFUSAL_FINISH_REASONS.has(reason))
+    return 'refusal'
+  if (reason === MALFORMED_FUNCTION_CALL) return 'tool_use'
+  return sawToolUse ? 'tool_use' : 'end_turn'
 }

@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import { adaptGeminiStreamToAnthropic } from '../streamAdapter.js'
+import {
+  adaptGeminiStreamToAnthropic,
+  MALFORMED_FUNCTION_CALL_NOTICE,
+} from '../streamAdapter.js'
 import type { GeminiStreamChunk } from '../types.js'
 
 function mockStream(
@@ -176,5 +179,84 @@ describe('adaptGeminiStreamToAnthropic', () => {
 
     const messageDelta = events.find(event => event.type === 'message_delta')
     expect(messageDelta.usage.output_tokens).toBe(7)
+  })
+
+  test('keeps cached prompt tokens out of the input count', async () => {
+    const events = await collectEvents([
+      {
+        candidates: [
+          { content: { parts: [{ text: 'Hi' }] }, finishReason: 'STOP' },
+        ],
+        usageMetadata: {
+          promptTokenCount: 100,
+          cachedContentTokenCount: 60,
+          candidatesTokenCount: 5,
+        },
+      },
+    ])
+
+    const messageDelta = events.find(event => event.type === 'message_delta')
+    expect(messageDelta.usage).toMatchObject({
+      input_tokens: 40,
+      cache_read_input_tokens: 60,
+      output_tokens: 5,
+    })
+  })
+
+  test('a length stop becomes max_tokens', async () => {
+    const events = await collectEvents([
+      {
+        candidates: [
+          {
+            content: { parts: [{ text: 'cut off' }] },
+            finishReason: 'MAX_TOKENS',
+          },
+        ],
+      },
+    ])
+
+    const messageDelta = events.find(event => event.type === 'message_delta')
+    expect(messageDelta.delta.stop_reason).toBe('max_tokens')
+  })
+
+  test('a malformed function call stops for a tool with a notice and no tool call', async () => {
+    const events = await collectEvents([
+      { candidates: [{ finishReason: 'MALFORMED_FUNCTION_CALL' }] },
+    ])
+
+    const messageDelta = events.find(event => event.type === 'message_delta')
+    expect(messageDelta.delta.stop_reason).toBe('tool_use')
+    expect(
+      events.some(
+        event =>
+          event.type === 'content_block_start' &&
+          event.content_block.type === 'tool_use',
+      ),
+    ).toBe(false)
+    const notice = events.find(event => event.type === 'content_block_delta')
+    expect(notice.delta.text).toBe(MALFORMED_FUNCTION_CALL_NOTICE)
+  })
+
+  test.each([
+    'SAFETY',
+    'RECITATION',
+    'PROHIBITED_CONTENT',
+  ])('a %s stop becomes a refusal', async finishReason => {
+    const events = await collectEvents([
+      { candidates: [{ content: { parts: [{ text: 'I' }] }, finishReason }] },
+    ])
+
+    const messageDelta = events.find(event => event.type === 'message_delta')
+    expect(messageDelta.delta.stop_reason).toBe('refusal')
+  })
+
+  test('a blocked prompt becomes a refusal', async () => {
+    const events = await collectEvents([
+      { promptFeedback: { blockReason: 'SAFETY' } },
+    ])
+
+    const messageDelta = events.find(event => event.type === 'message_delta')
+    expect(messageDelta.delta.stop_reason).toBe('refusal')
+    expect(events.at(-1).type).toBe('message_stop')
   })
 })

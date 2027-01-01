@@ -1,6 +1,11 @@
 import { parseSSEFrames } from 'src/cli/transports/SSETransport.js'
 import { errorMessage } from 'src/utils/errors.js'
 import { getProxyFetchOptions } from 'src/utils/proxy.js'
+import {
+  startTimedRequest,
+  type StreamTimeLimits,
+  withStreamTimeouts,
+} from '../streamTimeout.js'
 import type {
   GeminiGenerateContentRequest,
   GeminiStreamChunk,
@@ -23,13 +28,40 @@ function getGeminiModelPath(model: string): string {
   return normalized.startsWith('models/') ? normalized : `models/${normalized}`
 }
 
-export async function* streamGeminiGenerateContent(params: {
+export class GeminiRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly headers: Headers,
+  ) {
+    super(message)
+    this.name = 'GeminiRequestError'
+  }
+}
+
+type GeminiStreamParams = {
   model: string
   body: GeminiGenerateContentRequest
   signal: AbortSignal
   fetchOverride?: typeof fetch
   extraHeaders?: Record<string, string>
-}): AsyncGenerator<GeminiStreamChunk, void> {
+  timeLimits?: StreamTimeLimits
+}
+
+export function streamGeminiGenerateContent(
+  params: GeminiStreamParams,
+): AsyncGenerator<GeminiStreamChunk, void> {
+  const request = startTimedRequest(params.signal)
+  return withStreamTimeouts(
+    readGeminiStream({ ...params, signal: request.signal }),
+    request,
+    params.timeLimits,
+  )
+}
+
+async function* readGeminiStream(
+  params: GeminiStreamParams,
+): AsyncGenerator<GeminiStreamChunk, void> {
   const fetchImpl = params.fetchOverride ?? fetch
   const url = `${getGeminiBaseUrl()}/${getGeminiModelPath(params.model)}:streamGenerateContent?alt=sse`
 
@@ -47,16 +79,17 @@ export async function* streamGeminiGenerateContent(params: {
 
   if (!response.ok) {
     const body = await response.text()
-    // Show the API's own message, not the raw JSON envelope.
     let detail = body.slice(0, 200) || 'empty response body'
     try {
       const message = JSON.parse(body)?.error?.message
       if (typeof message === 'string' && message) detail = message
     } catch {
-      // Not JSON: keep the truncated body.
+      detail = detail.trim()
     }
-    throw new Error(
+    throw new GeminiRequestError(
       `Gemini API request failed (${response.status} ${response.statusText}): ${detail}`,
+      response.status,
+      response.headers,
     )
   }
 

@@ -1,4 +1,3 @@
-import { contextOverflowErrorMessage } from '../errors.js'
 import { isHarnessMarkerEnabled } from 'src/utils/harnessMarker.js'
 import {
   continueFromThinking,
@@ -15,7 +14,6 @@ import {
   toLeanTool,
   toLeanToolList,
 } from '../../../utils/model/leanMode.js'
-import { recoverToolCallsFromText } from './textToolCalls.js'
 import { getIsNonInteractiveSession } from '../../../bootstrap/state.js'
 import { createSystemAPIErrorMessage } from '../../../utils/messages.js'
 import type {
@@ -31,7 +29,6 @@ import type {
   AssistantMessage,
   UserMessage,
 } from '../../../types/message.js'
-import type { AgentId } from '../../../types/ids.js'
 import type { Tools } from '../../../Tool.js'
 import { getSessionId } from '../../../bootstrap/state.js'
 import { getOpenAIClient } from './client.js'
@@ -39,7 +36,6 @@ import {
   formatOpenAIPromptCacheKey,
   getOfficialOpenAIPromptCacheKey,
   updateOpenAIUsage,
-  FILTERED_REPLY_MESSAGE,
 } from './openaiShared.js'
 import {
   anthropicMessagesToOpenAI,
@@ -97,21 +93,21 @@ import {
   routedServerProfile,
 } from '../../../utils/model/serverProfile.js'
 import { sleep } from '../../../utils/sleep.js'
-import {
-  isRateLimited,
-  RetryableRequestError,
-  retryDelayMs,
-} from './requestRetry.js'
+import { RetryableRequestError, retryDelayMs } from './requestRetry.js'
 import { recordLLMObservation } from '../../../services/langfuse/tracing.js'
 import {
   convertMessagesToLangfuse,
   convertOutputToLangfuse,
   convertToolsToLangfuse,
 } from '../../../services/langfuse/convert.js'
+import { assembleFinalAssistantOutputs } from './assistantOutputs.js'
+import { createRequestErrorMessage } from '../requestRetryLoop.js'
+import { startTimedRequest, withStreamTimeouts } from '../streamTimeout.js'
 export {
   isOpenAIThinkingEnabled,
   resolveOpenAIMaxTokens,
   buildOpenAIRequestBody,
+  assembleFinalAssistantOutputs,
 }
 import { getModelMaxOutputTokens } from '../../../utils/context.js'
 import { knownOpenAIContextWindow } from '../../../utils/model/windowScaledLimits.js'
@@ -125,11 +121,9 @@ import {
   fitOutputTokensToWindow,
 } from './outputBudget.js'
 import type { Options } from '../claude.js'
-import { randomUUID } from 'crypto'
 import {
   createAssistantAPIErrorMessage,
   createUserMessage,
-  normalizeContentFromAPI,
 } from '../../../utils/messages.js'
 import type { SDKAssistantMessageError } from '../../../entrypoints/agentSdkTypes.js'
 import {
@@ -202,94 +196,6 @@ function isOpenAIConvertibleMessage(
   msg: Message,
 ): msg is AssistantMessage | UserMessage {
   return msg.type === 'assistant' || msg.type === 'user'
-}
-
-/**
- * Assemble the final AssistantMessage (and optional max_tokens error) from
- * accumulated stream state. Extracted to avoid duplication between the
- * `message_stop` handler and the post-loop safety fallback.
- */
-export function assembleFinalAssistantOutputs(params: {
-  partialMessage: BetaMessage | null
-  contentBlocks: Record<number, Record<string, unknown>>
-  tools: Tools
-  agentId: string | undefined
-  usage: {
-    input_tokens: number
-    output_tokens: number
-    cache_creation_input_tokens: number
-    cache_read_input_tokens: number
-  }
-  stopReason: string | null
-  maxTokens: number
-  chatgptResponses?: ChatGPTResponsesState
-}): (AssistantMessage | SystemAPIErrorMessage)[] {
-  const {
-    partialMessage,
-    contentBlocks,
-    tools,
-    agentId,
-    usage,
-    stopReason,
-    maxTokens,
-    chatgptResponses,
-  } = params
-  const outputs: (AssistantMessage | SystemAPIErrorMessage)[] = []
-
-  const receivedBlocks = Object.keys(contentBlocks)
-    .sort((a, b) => Number(a) - Number(b))
-    .map(k => contentBlocks[Number(k)])
-    .filter(
-      block =>
-        block && !(stopReason === 'refusal' && block.type === 'tool_use'),
-    )
-  const recoveredBlocks =
-    stopReason === 'refusal' || stopReason === 'max_tokens'
-      ? undefined
-      : recoverToolCallsFromText(
-          receivedBlocks as Record<string, unknown>[],
-          tools,
-        )
-  if (recoveredBlocks) recordHarnessEvent('tool_call_recovered')
-  const allBlocks = recoveredBlocks ?? receivedBlocks
-
-  if ((allBlocks.length > 0 || chatgptResponses) && partialMessage) {
-    outputs.push({
-      message: {
-        ...partialMessage,
-        content: normalizeContentFromAPI(
-          allBlocks as unknown as BetaMessage['content'],
-          tools,
-          agentId as AgentId | undefined,
-        ),
-        usage,
-        stop_reason: stopReason,
-        stop_sequence: null,
-        ...(chatgptResponses ? { chatgptResponses } : {}),
-      } as AssistantMessage['message'],
-      requestId: undefined,
-      type: 'assistant',
-      uuid: randomUUID(),
-      timestamp: new Date().toISOString(),
-    } as AssistantMessage)
-  }
-
-  if (stopReason === 'refusal')
-    outputs.push(createAssistantAPIErrorMessage(FILTERED_REPLY_MESSAGE))
-
-  if (stopReason === 'max_tokens') {
-    outputs.push(
-      createAssistantAPIErrorMessage({
-        content:
-          `Output truncated: response exceeded the ${maxTokens} token limit. ` +
-          `Set OPENAI_MAX_TOKENS or CLAUDE_CODE_MAX_OUTPUT_TOKENS to override.`,
-        apiError: 'max_output_tokens',
-        error: 'max_output_tokens',
-      }),
-    )
-  }
-
-  return outputs
 }
 
 /**
@@ -433,24 +339,6 @@ export async function* queryModelOpenAI(
     )
     await sleep(delay, signal)
   }
-}
-
-function createRequestErrorMessage(error: unknown): AssistantMessage {
-  const message = error instanceof Error ? error.message : String(error)
-  const overflow = contextOverflowErrorMessage(error)
-  if (overflow) return overflow
-  if (isRateLimited(error))
-    return createAssistantAPIErrorMessage({
-      content: `API Error: ${message}`,
-      error: 'rate_limit',
-    })
-  return createAssistantAPIErrorMessage({
-    content: `API Error: ${message}`,
-    apiError: 'api_error',
-    error: (error instanceof Error
-      ? error
-      : new Error(message)) as unknown as SDKAssistantMessageError,
-  })
 }
 
 async function* requestModelOpenAI(
@@ -683,6 +571,7 @@ async function* requestModelOpenAI(
     // public Responses endpoint; API-key/OpenAI-compatible auth keeps the
     // existing Chat Completions adapter.
     let chatgptResponses: ChatGPTResponsesState | undefined
+    const timedRequest = startTimedRequest(signal)
     const adaptedStream = chatgptAuth
       ? adaptResponsesStreamToAnthropic(
           await createChatGPTResponsesStream({
@@ -708,51 +597,57 @@ async function* requestModelOpenAI(
           },
         )
       : adaptOpenAIStreamToAnthropic(
-          await getOpenAIClient({
-            maxRetries: 0,
-            fetchOverride: options.fetchOverride as unknown as typeof fetch,
-            source: options.querySource,
-            ...(routedProfile && {
-              apiKey: routedProfile.apiKey || 'none',
-              baseURL: routedProfile.baseUrl,
-            }),
-            ...(kimiAuth && {
-              apiKey: kimiAuth.accessToken,
-              baseURL: kimiAuth.baseURL,
-              defaultHeaders: {
-                'User-Agent': getClaudeCodeUserAgent(),
-              } as Record<string, string>,
-            }),
-          }).chat.completions.create(
-            buildOpenAIRequestBody({
-              model: openaiModel,
-              messages: chatMessages,
-              tools: openaiTools,
-              toolChoice: openaiToolChoice,
-              enableThinking,
-              maxTokens,
-              temperatureOverride:
-                options.temperatureOverride ?? serverProfile?.temperature,
-              promptCacheKey,
-              reasoningEffort: kimiAuth ? undefined : chatReasoningEffort,
+          withStreamTimeouts(
+            await getOpenAIClient({
+              maxRetries: 0,
+              fetchOverride: options.fetchOverride as unknown as typeof fetch,
+              source: options.querySource,
+              ...(routedProfile && {
+                apiKey: routedProfile.apiKey || 'none',
+                baseURL: routedProfile.baseUrl,
+              }),
               ...(kimiAuth && {
-                thinkingStyle: 'kimi' as const,
-                useMaxCompletionTokens: true,
+                apiKey: kimiAuth.accessToken,
+                baseURL: kimiAuth.baseURL,
+                defaultHeaders: {
+                  'User-Agent': getClaudeCodeUserAgent(),
+                } as Record<string, string>,
               }),
-              thinkingOff:
-                !kimiAuth &&
-                shouldTurnThinkingOff(thinkingDisabled, serverProfile?.thinking)
-                  ? thinkingOffFields(openaiModel, baseUrl)
-                  : undefined,
-            }),
-            {
-              signal,
-              headers: getGatewayHintHeaders({
-                querySource: options.querySource,
-                agentId: options.agentId,
-                messages,
+            }).chat.completions.create(
+              buildOpenAIRequestBody({
+                model: openaiModel,
+                messages: chatMessages,
+                tools: openaiTools,
+                toolChoice: openaiToolChoice,
+                enableThinking,
+                maxTokens,
+                temperatureOverride:
+                  options.temperatureOverride ?? serverProfile?.temperature,
+                promptCacheKey,
+                reasoningEffort: kimiAuth ? undefined : chatReasoningEffort,
+                ...(kimiAuth && {
+                  thinkingStyle: 'kimi' as const,
+                  useMaxCompletionTokens: true,
+                }),
+                thinkingOff:
+                  !kimiAuth &&
+                  shouldTurnThinkingOff(
+                    thinkingDisabled,
+                    serverProfile?.thinking,
+                  )
+                    ? thinkingOffFields(openaiModel, baseUrl)
+                    : undefined,
               }),
-            },
+              {
+                signal: timedRequest.signal,
+                headers: getGatewayHintHeaders({
+                  querySource: options.querySource,
+                  agentId: options.agentId,
+                  messages,
+                }),
+              },
+            ),
+            timedRequest,
           ),
           openaiModel,
           { includeCacheWriteTokens: useOfficialOpenAICache },
