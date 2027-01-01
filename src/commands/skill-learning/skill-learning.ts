@@ -4,18 +4,22 @@ import { getClaudeConfigHomeDir } from '../../utils/envUtils.js'
 import {
   analyzeObservations,
   applySkillLifecycleDecision,
+  approvePendingArtifact,
   compareExistingSkills,
   decideSkillLifecycle,
   exportInstincts,
   findPromotionCandidates,
+  formatPendingArtifacts,
   generateSkillCandidates,
   ingestTranscript,
   listKnownProjects,
+  listPendingArtifacts,
   loadInstincts,
   promoteGapToDraft,
   prunePendingInstincts,
   readObservations,
   readSkillGaps,
+  rejectPendingArtifact,
   resolveProjectContext,
   saveInstinct,
   upsertInstinct,
@@ -43,6 +47,38 @@ export const call: LocalCommandCall = async (
           `Observations: ${observations.length}`,
           `Instincts: ${instincts.length}`,
         ].join('\n'),
+      }
+    }
+    case 'review': {
+      const [, action, id] = parts
+      if (!action) {
+        return {
+          type: 'text',
+          value: formatPendingArtifacts(await listPendingArtifacts(rootDir)),
+        }
+      }
+      if (action === 'approve' && id) {
+        const result = await approvePendingArtifact(id, rootDir)
+        return {
+          type: 'text',
+          value: result.ok
+            ? `Approved ${id}. It is now active at ${result.activePath}.`
+            : result.error,
+        }
+      }
+      if (action === 'reject' && id) {
+        const rejected = await rejectPendingArtifact(id, rootDir)
+        return {
+          type: 'text',
+          value: rejected
+            ? `Rejected ${id}. It will not be suggested again.`
+            : `No pending item named ${id}.`,
+        }
+      }
+      return {
+        type: 'text',
+        value:
+          'Usage: /skill-learning review | review approve <id> | review reject <id>',
       }
     }
     case 'ingest': {
@@ -282,7 +318,7 @@ export const call: LocalCommandCall = async (
       return {
         type: 'text',
         value:
-          'Usage: /skill-learning [status|ingest|evolve|export|import|prune|promote|projects]',
+          'Usage: /skill-learning [status|review|ingest|evolve|export|import|prune|promote|projects]',
       }
   }
 }

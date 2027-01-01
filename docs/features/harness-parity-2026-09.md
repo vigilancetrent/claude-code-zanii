@@ -96,6 +96,8 @@ Aligned with upstream 2.1.274: `# Corrections`, act-when-ready, exploratory-ques
 
 `SKILL_LEARNING` is now compiled into the build. It stays **off** until you run `/skill-learning start`; from then on sessions are observed and reusable skills/agents/commands are proposed from recurring patterns. Observations live on disk; expect them to grow.
 
+Learned skills, commands and agents are not active by themselves. They wait in a pending folder until you approve each one with `/skill-learning review`. Confidence in a learned pattern rises only on a confirmed success. See `docs/features/harness-command.md`.
+
 ## Not done (needs Anthropic infrastructure)
 
 Routines, cloud sessions / self-hosted runners, `/ultrareview`, Claude Tag (Slack), the apps gateway, VS Code panels, `/design*`, `claude plugin eval`, `SubagentHandback`, `WaitForMcpServers`. Claude 5 model tables were deliberately left out of this release.

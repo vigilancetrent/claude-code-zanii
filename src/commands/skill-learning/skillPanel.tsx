@@ -26,6 +26,7 @@ Skill Learning 是一个闭环学习系统，通过观察用户的操作模式�
 
 ## 子命令
 - /skill-learning status       — 查看当前项目的观察和直觉数量
+- /skill-learning review       — list learned skills, commands and agents waiting for approval (approve <id> / reject <id>)
 - /skill-learning ingest       — 从 transcript 导入观察数据
 - /skill-learning evolve       — 生成 skill 候选 (--generate 写入磁盘)
 - /skill-learning export       — 导出 instinct 为 JSON
@@ -68,6 +69,7 @@ async function startSkillLearning(): Promise<string> {
     const { initSkillLearning } = await import('../../services/skillLearning/runtimeObserver.js');
     initSkillLearning();
     lines.push('Runtime observer: initialized');
+    lines.push('Learned skills, commands and agents wait for your approval: /skill-learning review');
   } catch {
     lines.push('Runtime observer: init skipped (not available)');
   }

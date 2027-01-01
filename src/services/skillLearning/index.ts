@@ -22,6 +22,7 @@ export {
   scrubObservation,
   scrubText,
 } from './observationStore.js'
+export * from './pendingArtifacts.js'
 export * from './promotion.js'
 export * from './projectContext.js'
 export * from './runtimeObserver.js'

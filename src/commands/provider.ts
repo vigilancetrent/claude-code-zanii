@@ -1,5 +1,9 @@
 import type { Command } from '../commands.js'
 import type { LocalCommandCall } from '../types/command.js'
+import {
+  checkSavedServer,
+  type ServerCheckFetch,
+} from './providerServerCheck.js'
 import { updateSettingsForSource } from '../utils/settings/settings.js'
 import { getSettings_DEPRECATED } from '../utils/settings/settings.js'
 import { applyConfigEnvironmentVariables } from '../utils/managedEnv.js'
@@ -49,10 +53,16 @@ function getMergedEnv(): Record<string, string> {
 const USAGE = `Usage:
   /provider                       list connections
   /provider <name>                switch: claude, chatgpt, kimi or a saved server
-  /provider add <name> <url> [model] [key=<key>] [parallel=<n>] [temp=<n>] [thinking=on|off] [prompt=lean|full]
+  /provider add <name> <url> [model] [key=env:<VARIABLE>] [parallel=<n>] [temp=<n>] [thinking=on|off] [prompt=lean|full]
+                                  saves the server, then asks it for its model list
+                                  key=env:<VARIABLE> reads the key from an environment variable
+                                  key=<key> also works, but the key stays in the prompt history
+  /provider-key <name>            type the key of a saved server with hidden input
   /provider remove <name>         forget a saved server
   /provider logout <name>         sign out of one: claude, chatgpt or kimi
   /provider fallback <a,b,c>|off  order to try when one hits its usage limit`
+
+const ENV_KEY_PREFIX = 'env:'
 
 export function readServerOptions(
   words: string[],
@@ -61,7 +71,12 @@ export function readServerOptions(
   for (const word of words) {
     const [, name, value = ''] = /^([a-z]+)=(.*)$/.exec(word) ?? []
     if (!name) options.model = word
-    else if (name === 'key') options.apiKey = value
+    else if (name === 'key' && value.startsWith(ENV_KEY_PREFIX)) {
+      const variable = value.slice(ENV_KEY_PREFIX.length)
+      const fromEnv = process.env[variable]
+      if (!fromEnv) return `Environment variable ${variable} is not set.`
+      options.apiKey = fromEnv
+    } else if (name === 'key') options.apiKey = value
     else if (name === 'parallel' && /^[1-9]\d?$/.test(value))
       options.maxParallel = Number(value)
     else if (
@@ -97,7 +112,10 @@ async function listText(): Promise<string> {
   return `${lines.join('\n')}\n\n${USAGE}`
 }
 
-async function connectionCommand(raw: string): Promise<string | undefined> {
+export async function connectionCommand(
+  raw: string,
+  fetchImpl?: ServerCheckFetch,
+): Promise<string | undefined> {
   const [verb = '', ...rest] = raw.split(/\s+/)
   const word = verb.toLowerCase()
   if (!word) return listText()
@@ -107,8 +125,15 @@ async function connectionCommand(raw: string): Promise<string | undefined> {
     if (!name || !baseUrl) return USAGE
     const options = readServerOptions(more)
     if (typeof options === 'string') return options
-    saveProfile(name, { baseUrl, ...options })
-    return `Saved ${name.toLowerCase()} (${baseUrl}). Switch with /provider ${name.toLowerCase()}.`
+    const profile = { baseUrl, ...options }
+    saveProfile(name, profile)
+    const saved = name.toLowerCase()
+    const check = await checkSavedServer(profile, fetchImpl)
+    const keyHint =
+      !options.apiKey && check.startsWith('Not reachable')
+        ? `\nIf the server needs a key, type it with hidden input: /provider-key ${saved}`
+        : ''
+    return `Saved ${saved} (${baseUrl}). Switch with /provider ${saved}.\n${check}${keyHint}`
   }
   if (word === 'remove') {
     const name = rest[0] ?? ''

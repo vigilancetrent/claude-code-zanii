@@ -9,6 +9,7 @@ import {
   resolveProjectContext,
 } from './projectContext.js'
 import { generateSkillDraft, writeLearnedSkill } from './skillGenerator.js'
+import { queuePendingArtifact } from './pendingArtifacts.js'
 import type {
   InstinctDomain,
   SkillGapStatus,
@@ -124,7 +125,7 @@ export async function recordSkillGap(
   }
 
   if (gap.draft && !gap.active && shouldPromoteToActive(gap)) {
-    gap.active = await writeActiveSkillForGap(gap, project)
+    gap.active = await writeActiveSkillForGap(gap, project, options.rootDir)
     gap.status = 'active'
     await clearRuntimeSkillCaches()
   }
@@ -176,7 +177,7 @@ export async function recordDraftHit(
   }
 
   if (shouldPromoteToActive(updated)) {
-    updated.active = await writeActiveSkillForGap(updated, project)
+    updated.active = await writeActiveSkillForGap(updated, project, rootDir)
     updated.status = 'active'
     await clearRuntimeSkillCaches()
   }
@@ -276,6 +277,7 @@ async function writeSkillGapDraft(
 async function writeActiveSkillForGap(
   gap: SkillGapRecord,
   project: SkillLearningProjectContext,
+  rootDir?: string,
 ): Promise<SkillGapMaterialization> {
   const instinct = createGapInstinct(gap, 'active')
   const draft = generateSkillDraft([instinct], {
@@ -285,9 +287,17 @@ async function writeActiveSkillForGap(
     description: buildGapAction(gap.prompt),
   })
   const skillFile = join(draft.outputPath, 'SKILL.md')
-  if (!existsSync(skillFile)) {
-    await writeLearnedSkill(draft)
-  }
+  await queuePendingArtifact(
+    {
+      kind: 'skill',
+      name: draft.name,
+      description: draft.description,
+      content: draft.content,
+      targetFile: skillFile,
+      reason: `The same request was seen ${gap.count} time(s).`,
+    },
+    rootDir,
+  )
   return { type: 'active', name: draft.name, skillPath: skillFile }
 }
 

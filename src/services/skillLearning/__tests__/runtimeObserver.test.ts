@@ -6,7 +6,12 @@ import {
   resetSkillLearningConfig,
   setSkillLearningConfigForTest,
 } from '../config.js'
-import { loadInstincts, readObservations } from '../index.js'
+import {
+  approvePendingArtifact,
+  listPendingArtifacts,
+  loadInstincts,
+  readObservations,
+} from '../index.js'
 import {
   resetRuntimeObserverForTest,
   runSkillLearningPostSampling,
@@ -102,7 +107,7 @@ describe('runtimeObserver', () => {
     expect(observations).toEqual([])
   })
 
-  test('auto-evolves repeated corrections into an active learned skill', async () => {
+  test('queues an auto-evolved skill for review instead of activating it', async () => {
     await runSkillLearningPostSampling({
       querySource: 'repl_main_thread',
       messages: [
@@ -128,16 +133,17 @@ describe('runtimeObserver', () => {
       toolUseContext: { agentId: undefined } as any,
     })
 
-    expect(
-      existsSync(
-        join(
-          root,
-          '.claude',
-          'skills',
-          'testing-choosing-between-mock-testing-library',
-          'SKILL.md',
-        ),
-      ),
-    ).toBe(true)
+    const skillName = 'testing-choosing-between-mock-testing-library'
+    const skillFile = join(root, '.claude', 'skills', skillName, 'SKILL.md')
+    expect(existsSync(skillFile)).toBe(false)
+    expect(existsSync(join(root, '.claude', 'commands'))).toBe(false)
+    expect(existsSync(join(root, '.claude', 'agents'))).toBe(false)
+
+    const pending = await listPendingArtifacts()
+    expect(pending.map(item => item.id)).toContain(`skill-${skillName}`)
+
+    const approved = await approvePendingArtifact(`skill-${skillName}`)
+    expect(approved.ok).toBe(true)
+    expect(existsSync(skillFile)).toBe(true)
   })
 })

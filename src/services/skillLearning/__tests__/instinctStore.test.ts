@@ -43,7 +43,7 @@ describe('instinctStore', () => {
     expect(instincts[0]?.action).toContain('testing-library')
   })
 
-  test('upsert increases confidence for confirming instincts', async () => {
+  test('upsert increases confidence only for a confirmed success', async () => {
     const first = createInstinct({
       id: 'test-instinct',
       trigger: 'when testing',
@@ -55,11 +55,16 @@ describe('instinctStore', () => {
       evidence: ['one'],
     })
     await upsertInstinct(first, { rootDir, project: projectContext() })
-    const second = { ...first, evidence: ['two'] }
-    const updated = await upsertInstinct(second, {
-      rootDir,
-      project: projectContext(),
-    })
+    const repeated = await upsertInstinct(
+      { ...first, evidence: ['two'] },
+      { rootDir, project: projectContext() },
+    )
+    expect(repeated.confidence).toBe(first.confidence)
+
+    const updated = await upsertInstinct(
+      { ...first, evidence: ['three'], evidenceOutcome: 'success' },
+      { rootDir, project: projectContext() },
+    )
 
     expect(updated.confidence).toBeGreaterThan(first.confidence)
     expect(updated.evidence).toContain('one')

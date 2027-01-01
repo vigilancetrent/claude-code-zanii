@@ -120,11 +120,11 @@ function buildTranscript(): string {
     user('不要 mock，用 testing-library', 0),
     toolUse('Grep', { pattern: 'renderHook' }, 1),
     toolUse('Read', { file_path: 'src/example.test.tsx' }, 2),
-    toolUse('Edit', { file_path: 'src/example.test.tsx' }, 3),
+    toolResult('Edit', 3),
     user('不要 mock，用 testing-library', 4),
     toolUse('Grep', { pattern: 'mock' }, 5),
     toolUse('Read', { file_path: 'src/example.test.tsx' }, 6),
-    toolUse('Edit', { file_path: 'src/example.test.tsx' }, 7),
+    toolResult('Edit', 7),
     user('不要 mock，用 testing-library', 8),
   ]
   return `${entries.map(entry => JSON.stringify(entry)).join('\n')}\n`
@@ -137,6 +137,19 @@ function user(content: string, second: number) {
     cwd: root,
     timestamp: `2026-04-16T00:00:0${second}.000Z`,
     message: { role: 'user', content },
+  }
+}
+
+function toolResult(name: string, second: number) {
+  return {
+    type: 'user',
+    sessionId: 'smoke-session',
+    cwd: root,
+    timestamp: `2026-04-16T00:00:0${second}.000Z`,
+    message: {
+      role: 'user',
+      content: [{ type: 'tool_result', name, content: 'ok' }],
+    },
   }
 }
 

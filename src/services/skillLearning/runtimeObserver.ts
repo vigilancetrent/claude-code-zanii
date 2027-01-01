@@ -24,22 +24,27 @@ import {
 import type { StoredSkillObservation } from './observationStore.js'
 import type { Message } from '../../types/message.js'
 import {
-  applySkillLifecycleDecision,
   compareExistingArtifacts,
   decideSkillLifecycle,
+  scoreArtifactOverlap,
+  type LearnedArtifactKind,
 } from './skillLifecycle.js'
 import {
   generateAgentCandidates,
   generateCommandCandidates,
   clusterInstincts,
 } from './evolution.js'
-import { generateOrMergeSkillDraft } from './skillGenerator.js'
+import {
+  DUPLICATE_SKILL_OVERLAP_THRESHOLD,
+  generateSkillDraft,
+} from './skillGenerator.js'
 import { shouldGenerateSkillFromInstincts } from './learningPolicy.js'
-import { writeLearnedCommand } from './commandGenerator.js'
-import { writeLearnedAgent } from './agentGenerator.js'
+import {
+  learnedArtifactFile,
+  queuePendingArtifact,
+} from './pendingArtifacts.js'
 import { readObservations } from './observationStore.js'
 import { checkPromotion } from './promotion.js'
-import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { getClaudeConfigHomeDir } from '../../utils/envUtils.js'
 
@@ -214,17 +219,18 @@ async function autoEvolveLearnedSkills(options: {
       shouldGenerateSkillFromInstincts(candidate.instincts),
   )
   for (const cluster of skillClusters) {
-    const outcome = await generateOrMergeSkillDraft(
-      cluster.instincts,
-      { cwd, scope: cluster.instincts[0]?.scope ?? 'project' },
-      skillRoots,
-    )
-    if (outcome.action === 'append-evidence') continue
-    const draft = outcome.draft
-    if (existsSync(join(draft.outputPath, 'SKILL.md'))) continue
+    const draft = generateSkillDraft(cluster.instincts, {
+      cwd,
+      scope: cluster.instincts[0]?.scope ?? 'project',
+    })
     const existing = await compareExistingArtifacts('skill', draft, skillRoots)
+    const alreadyCovered = existing.some(
+      skill =>
+        scoreArtifactOverlap(draft, skill) >= DUPLICATE_SKILL_OVERLAP_THRESHOLD,
+    )
+    if (alreadyCovered) continue
     const decision = decideSkillLifecycle(draft, existing)
-    await applySkillLifecycleDecision(decision)
+    await queueForReview('skill', draft, decision.reason)
   }
 
   const commandDrafts = generateCommandCandidates(instincts, { cwd })
@@ -235,7 +241,7 @@ async function autoEvolveLearnedSkills(options: {
     ]
     const existing = await compareExistingArtifacts('command', draft, roots)
     if (existing.length > 0) continue
-    await writeLearnedCommand(draft)
+    await queueForReview('command', draft)
   }
 
   const agentDrafts = generateAgentCandidates(instincts, { cwd })
@@ -246,10 +252,30 @@ async function autoEvolveLearnedSkills(options: {
     ]
     const existing = await compareExistingArtifacts('agent', draft, roots)
     if (existing.length > 0) continue
-    await writeLearnedAgent(draft)
+    await queueForReview('agent', draft)
   }
 
   await checkPromotion()
+}
+
+async function queueForReview(
+  kind: LearnedArtifactKind,
+  draft: {
+    name: string
+    description: string
+    content: string
+    outputPath: string
+  },
+  reason?: string,
+): Promise<void> {
+  await queuePendingArtifact({
+    kind,
+    name: draft.name,
+    description: draft.description,
+    content: draft.content,
+    targetFile: learnedArtifactFile(kind, draft.name, draft.outputPath),
+    reason,
+  })
 }
 
 function observationsFromMessages(

@@ -19,6 +19,7 @@ import {
   shouldPromoteToDraft,
   type SkillGapRecord,
 } from '../skillGapStore.js'
+import { listPendingArtifacts } from '../pendingArtifacts.js'
 import type { SkillLearningProjectContext } from '../types.js'
 
 let root: string
@@ -130,7 +131,11 @@ describe('recordSkillGap — P0-1 state machine', () => {
     expect(fourth.count).toBe(4)
     expect(fourth.draft).toBeDefined()
     expect(fourth.active?.type).toBe('active')
-    expect(existsSync(fourth.active!.skillPath)).toBe(true)
+    expect(existsSync(fourth.active!.skillPath)).toBe(false)
+    const waiting = await listPendingArtifacts(root)
+    expect(waiting.map(item => item.targetFile)).toEqual([
+      fourth.active!.skillPath,
+    ])
   })
 
   test('rejected gaps do not regenerate artefacts on subsequent calls', async () => {

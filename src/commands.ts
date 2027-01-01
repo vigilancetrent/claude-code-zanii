@@ -212,6 +212,7 @@ import autonomy from './commands/autonomy.js'
 import provider from './commands/provider.js'
 import modelPrice from './commands/model-price/index.js'
 import stopAll from './commands/stop-all/index.js'
+import providerKey from './commands/provider-key/index.js'
 import { logError } from './utils/log.js'
 import { toError } from './utils/errors.js'
 import { logForDebugging } from './utils/debug.js'
@@ -256,6 +257,7 @@ import subtask from './commands/subtask/index.js'
 import focus from './commands/focus/index.js'
 import scheduledTasks from './commands/scheduled-tasks/index.js'
 import autocompact from './commands/autocompact/index.js'
+import harness from './commands/harness/index.js'
 import connect from './commands/connect/index.js'
 import importCmd from './commands/import/index.js'
 import undoCmd from './commands/undo/index.js'
@@ -328,6 +330,7 @@ const COMMANDS = memoize((): Command[] => [
   provider,
   modelPrice,
   stopAll,
+  providerKey,
   artifacts,
   agents,
   branch,
@@ -380,6 +383,7 @@ const COMMANDS = memoize((): Command[] => [
   focus,
   scheduledTasks,
   autocompact,
+  harness,
   connect,
   importCmd,
   undoCmd,

@@ -184,11 +184,14 @@ export async function decayInstinctConfidence(
   return decayed
 }
 
-function outcomeConfidenceDelta(
+const CONFIDENCE_STEP = 0.05
+
+export function outcomeConfidenceDelta(
   outcome: StoredInstinct['evidenceOutcome'],
 ): number {
-  if (outcome === 'failure') return -0.05
-  return 0.05
+  if (outcome === 'failure') return -CONFIDENCE_STEP
+  if (outcome === 'success') return CONFIDENCE_STEP
+  return 0
 }
 
 export async function updateConfidence(

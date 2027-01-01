@@ -6,7 +6,7 @@ const skillLearning = {
   name: 'skill-learning',
   description: 'Manage skill learning (observe, analyze, evolve)',
   argumentHint:
-    '[start|stop|about|status|ingest|evolve|export|import|prune|promote|projects]',
+    '[start|stop|about|status|review|ingest|evolve|export|import|prune|promote|projects]',
   // The slash command is visible whenever the subsystem is compiled in.
   // Whether the runtime feature is actually doing work is a separate
   // concern controlled by `/skill-learning start` (see featureCheck.ts).
