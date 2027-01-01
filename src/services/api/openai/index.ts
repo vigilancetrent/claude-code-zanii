@@ -4,8 +4,10 @@ import {
   continueFromThinking,
   createThinkingLimit,
   createThinkingPause,
+  resolveThinkingLimits,
   ThinkingTooLongError,
 } from './thinkingLimit.js'
+import { noticeDowngrade } from '../../../utils/model/downgradeNotices.js'
 import { recordServerSpeed } from '../serverSpeed.js'
 import { recordHarnessEvent } from '../../../utils/harnessEvents.js'
 import {
@@ -112,6 +114,16 @@ export {
   buildOpenAIRequestBody,
 }
 import { getModelMaxOutputTokens } from '../../../utils/context.js'
+import { knownOpenAIContextWindow } from '../../../utils/model/windowScaledLimits.js'
+import { tokenCountWithEstimation } from '../../../utils/tokens.js'
+import {
+  roughTokenCountEstimation,
+  roughTokenCountEstimationForMessages,
+} from '../../tokenEstimation.js'
+import {
+  estimatePromptTokens,
+  fitOutputTokensToWindow,
+} from './outputBudget.js'
 import type { Options } from '../claude.js'
 import { randomUUID } from 'crypto'
 import {
@@ -322,6 +334,25 @@ export function stripImageBlocks(
 
 const thinkingPause = createThinkingPause()
 
+function requestBaseUrl(model: string): string {
+  return (
+    routedServerProfile(model)?.baseUrl ?? process.env.OPENAI_BASE_URL ?? ''
+  )
+}
+
+function pauseThinkingAndNotice(model: string): void {
+  const { limitChars, pauseRequests } = resolveThinkingLimits(
+    routedServerProfile(model) ?? activeServerProfile(),
+  )
+  thinkingPause.start(pauseRequests)
+  noticeDowngrade({
+    kind: 'thinking_cut',
+    model,
+    lowered: `thinking was cut off and is off for the next ${pauseRequests} requests`,
+    reason: `it passed ${limitChars} characters. Set thinkingLimitChars in providerProfiles to change the limit, 0 removes it`,
+  })
+}
+
 export async function* queryModelOpenAI(
   messages: Message[],
   systemPrompt: SystemPrompt,
@@ -366,7 +397,7 @@ export async function* queryModelOpenAI(
         '[OpenAI] thinking went on too long, asking again without it',
       )
       withoutThinking = true
-      thinkingPause.start()
+      pauseThinkingAndNotice(resolveOpenAIModel(options.model))
       recordHarnessEvent('thinking_limit', options.querySource)
       request = [
         ...messages,
@@ -532,9 +563,11 @@ async function* requestModelOpenAI(
       options.effortValue,
       options.querySource,
     )
+    const baseUrl = requestBaseUrl(openaiModel)
     const chatReasoningEffort = applyEffortOverride(
       openaiModel,
       toChatCompletionsReasoningEffort(appliedEffort),
+      baseUrl,
     )
     // Kimi Code models think by default and require reasoning_content replay
     // on tool continuation turns.
@@ -598,10 +631,29 @@ async function* requestModelOpenAI(
     //     3. CLAUDE_CODE_MAX_OUTPUT_TOKENS env var (generic override)
     //     4. upperLimit default (64000)
     const { upperLimit } = getModelMaxOutputTokens(openaiModel)
-    const maxTokens = resolveOpenAIMaxTokens(
-      upperLimit,
-      options.maxOutputTokensOverride,
-    )
+    const routedProfile =
+      kimiAuth || chatgptAuth ? undefined : routedServerProfile(openaiModel)
+    const maxTokens = fitOutputTokensToWindow({
+      outputLimit: resolveOpenAIMaxTokens(
+        upperLimit,
+        options.maxOutputTokensOverride,
+      ),
+      contextWindow:
+        kimiAuth || chatgptAuth || routedProfile
+          ? undefined
+          : knownOpenAIContextWindow(openaiModel),
+      promptTokens: estimatePromptTokens({
+        tokensFromLastReply: tokenCountWithEstimation(messagesForAPI),
+        roughMessageTokens: roughTokenCountEstimationForMessages(
+          messagesForAPI as Parameters<
+            typeof roughTokenCountEstimationForMessages
+          >[0],
+        ),
+        roughSystemAndToolTokens:
+          roughTokenCountEstimation(systemPrompt.join('\n')) +
+          roughTokenCountEstimation(JSON.stringify(openaiTools)),
+      }),
+    })
 
     // OpenAI's official OAuth and API-key routes share the same prompt-cache
     // contract. Scope the key to the real conversation so resumed turns stay
@@ -623,8 +675,6 @@ async function* requestModelOpenAI(
       `[OpenAI] Calling model=${openaiModel}, messages=${openaiMessages.length}, tools=${openaiTools.length}, thinking=${enableThinking}${promptCacheKey ? `, prompt_cache_key=${promptCacheKey}` : ''}`,
     )
 
-    const routedProfile =
-      kimiAuth || chatgptAuth ? undefined : routedServerProfile(openaiModel)
     const serverProfile = kimiAuth
       ? undefined
       : (routedProfile ?? activeServerProfile())
@@ -692,7 +742,7 @@ async function* requestModelOpenAI(
               thinkingOff:
                 !kimiAuth &&
                 shouldTurnThinkingOff(thinkingDisabled, serverProfile?.thinking)
-                  ? thinkingOffFields(openaiModel)
+                  ? thinkingOffFields(openaiModel, baseUrl)
                   : undefined,
             }),
             {
@@ -729,7 +779,8 @@ async function* requestModelOpenAI(
       !kimiAuth &&
         !useChatGPTResponses &&
         !thinkingDisabled &&
-        Object.keys(thinkingOffFields(openaiModel)).length > 0,
+        Object.keys(thinkingOffFields(openaiModel, baseUrl)).length > 0,
+      resolveThinkingLimits(serverProfile).limitChars,
     )
     for await (const event of adaptedStream) {
       checkThinking(event)
@@ -904,6 +955,7 @@ async function* requestModelOpenAI(
     // templates accept different sets). Learn from its error text and retry.
     if (attempt < 2 && isReasoningEffortRejection(errorMessage)) {
       const model = resolveOpenAIModel(options.model)
+      const baseUrl = requestBaseUrl(model)
       const wanted = applyEffortOverride(
         model,
         toChatCompletionsReasoningEffort(
@@ -913,12 +965,26 @@ async function* requestModelOpenAI(
             options.querySource,
           ),
         ),
+        baseUrl,
       )
       if (wanted !== undefined) {
-        const next = rememberEffortRejection(model, wanted, errorMessage)
+        const next = rememberEffortRejection(
+          model,
+          wanted,
+          errorMessage,
+          baseUrl,
+        )
         logForDebugging(
           `[OpenAI] ${model} rejected reasoning_effort=${wanted}; retrying with ${next ?? 'no reasoning_effort'}`,
         )
+        noticeDowngrade({
+          kind: 'parameter_dropped',
+          model,
+          lowered: next
+            ? `effort ${wanted} was sent as ${next}`
+            : `effort ${wanted} is no longer sent`,
+          reason: 'the server refused reasoning_effort. Remembered for 7 days',
+        })
         yield* requestModelOpenAI(
           messages,
           systemPrompt,
@@ -934,8 +1000,17 @@ async function* requestModelOpenAI(
     if (
       attempt < 2 &&
       isThinkingOffRejection(errorMessage) &&
-      rememberThinkingOffRejection(resolveOpenAIModel(options.model))
+      rememberThinkingOffRejection(
+        resolveOpenAIModel(options.model),
+        requestBaseUrl(resolveOpenAIModel(options.model)),
+      )
     ) {
+      noticeDowngrade({
+        kind: 'parameter_dropped',
+        model: resolveOpenAIModel(options.model),
+        lowered: 'the request to turn thinking off is no longer sent',
+        reason: 'the server refused that field. Remembered for 7 days',
+      })
       yield* requestModelOpenAI(
         messages,
         systemPrompt,
@@ -964,6 +1039,12 @@ async function* requestModelOpenAI(
         logForDebugging(
           `[OpenAI] retrying without ${stripped} image block(s): ${errorMessage}`,
         )
+        noticeDowngrade({
+          kind: 'images_dropped',
+          model: resolveOpenAIModel(options.model),
+          lowered: `${stripped} image${stripped === 1 ? ' was' : 's were'} left out of the request`,
+          reason: 'the model reads text only',
+        })
         yield* requestModelOpenAI(
           withoutImages,
           systemPrompt,

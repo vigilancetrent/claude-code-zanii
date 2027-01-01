@@ -13,9 +13,12 @@ import {
   getEffortEnvOverride,
   getEffortValueDescription,
   isEffortLevel,
+  modelSupportsEffort,
   persistEffortLevel,
   toPersistableEffort,
 } from '../../utils/effort.js';
+import { recordDowngrade } from '../../utils/model/downgradeNotices.js';
+import { getMainLoopModel } from '../../utils/model/model.js';
 import { updateSettingsForSource } from '../../utils/settings/settings.js';
 
 const COMMON_HELP_ARGS = ['help', '-h', '--help'];
@@ -24,6 +27,11 @@ type EffortCommandResult = {
   message: string;
   effortUpdate?: { value: EffortValue | undefined };
 };
+
+export function effortNotSentMessage(model: string, supportsEffort: boolean): string | undefined {
+  if (supportsEffort) return undefined;
+  return `Effort is not sent to ${model}, so /effort has no effect on it. The stored effort level was not changed. Switch to a model that supports effort with /model, then run /effort again.`;
+}
 
 function setEffortValue(effortValue: EffortValue): EffortCommandResult {
   const persistable = toPersistableEffort(effortValue);
@@ -155,6 +163,19 @@ export async function call(onDone: LocalJSXCommandOnDone, _context: unknown, arg
     onDone(
       'Usage: /effort [low|medium|high|xhigh|max|auto]\n\nEffort levels:\n- low: Quick, straightforward implementation\n- medium: Balanced approach with standard testing\n- high: Comprehensive implementation with extensive testing\n- xhigh: Extended reasoning beyond high, short of max; including ChatGPT Codex models\n- max: Maximum capability with deepest reasoning\n- auto: Use the default effort level for your model',
     );
+    return;
+  }
+
+  const model = getMainLoopModel();
+  const notSent = effortNotSentMessage(model, modelSupportsEffort(model));
+  if (notSent) {
+    recordDowngrade({
+      kind: 'effort_not_sent',
+      model,
+      lowered: 'effort is not sent',
+      reason: 'this model has no effort control',
+    });
+    onDone(notSent);
     return;
   }
 

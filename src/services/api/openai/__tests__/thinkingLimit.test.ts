@@ -3,6 +3,9 @@ import {
   continueFromThinking,
   createThinkingLimit,
   createThinkingPause,
+  DEFAULT_THINKING_LIMIT_CHARS,
+  DEFAULT_THINKING_PAUSE_REQUESTS,
+  resolveThinkingLimits,
   ThinkingTooLongError,
 } from '../thinkingLimit.js'
 
@@ -59,4 +62,48 @@ test('thinking pauses for a few replies and then comes back', () => {
     true,
     false,
   ])
+})
+
+describe('thinking limits from the server profile', () => {
+  test('default to 32,000 characters and 6 requests', () => {
+    expect(resolveThinkingLimits()).toEqual({
+      limitChars: 32_000,
+      pauseRequests: 6,
+    })
+    expect(resolveThinkingLimits({})).toEqual({
+      limitChars: DEFAULT_THINKING_LIMIT_CHARS,
+      pauseRequests: DEFAULT_THINKING_PAUSE_REQUESTS,
+    })
+  })
+
+  test('take the values the profile gives', () => {
+    expect(
+      resolveThinkingLimits({
+        thinkingLimitChars: 120_000,
+        thinkingPauseRequests: 2,
+      }),
+    ).toEqual({ limitChars: 120_000, pauseRequests: 2 })
+  })
+
+  test('a limit of 0 never stops thinking', () => {
+    const check = createThinkingLimit(true, 0)
+    expect(() =>
+      check({
+        type: 'content_block_delta',
+        delta: { type: 'thinking_delta', thinking: 'x'.repeat(100_000) },
+      }),
+    ).not.toThrow()
+  })
+
+  test('a pause of 0 requests leaves thinking on', () => {
+    const pause = createThinkingPause()
+    pause.start(0)
+    expect(pause.isActive()).toBe(false)
+    pause.start(2)
+    expect([pause.isActive(), pause.isActive(), pause.isActive()]).toEqual([
+      true,
+      true,
+      false,
+    ])
+  })
 })

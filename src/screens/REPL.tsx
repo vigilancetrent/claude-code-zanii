@@ -474,6 +474,7 @@ import { useRateLimitWarningNotification } from 'src/hooks/notifs/useRateLimitWa
 import { useDeprecationWarningNotification } from 'src/hooks/notifs/useDeprecationWarningNotification.js';
 import { useNpmDeprecationNotification } from 'src/hooks/notifs/useNpmDeprecationNotification.js';
 import { useHelperModelWarnings } from 'src/hooks/notifs/useHelperModelWarnings.js';
+import { useDowngradeNotices } from 'src/hooks/notifs/useDowngradeNotices.js';
 import { useInterruptedSessionsNotice } from 'src/hooks/notifs/useInterruptedSessionsNotice.js';
 import { beginTurnMarker, endTurnMarker } from 'src/utils/interruptedSessions/sessionTurnMarker.js';
 import { useSessionOpenElsewhereNotification } from 'src/hooks/notifs/useSessionOpenElsewhereNotification.js';
@@ -1050,6 +1051,7 @@ export function REPL({
   useDeprecationWarningNotification(mainLoopModel);
   useNpmDeprecationNotification();
   useHelperModelWarnings();
+  useDowngradeNotices();
   useSessionOpenElsewhereNotification();
   useAntOrgWarningNotification();
   useInstallMessages();

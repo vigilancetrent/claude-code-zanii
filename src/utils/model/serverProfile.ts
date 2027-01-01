@@ -10,6 +10,8 @@ export type ServerProfile = {
   notes?: string
   prompt?: 'lean' | 'full'
   warmUp?: boolean
+  thinkingLimitChars?: number
+  thinkingPauseRequests?: number
 }
 
 type Waiter = { start: () => void; signal?: AbortSignal; cancel: () => void }

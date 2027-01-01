@@ -44,8 +44,8 @@ describe('turning thinking off', () => {
 
   test('stops sending it to a server that rejects it', () => {
     const local = 'http://10.0.0.5:8135/v1'
-    expect(rememberThinkingOffRejection('qwen-strict')).toBe(true)
-    expect(rememberThinkingOffRejection('qwen-strict')).toBe(false)
+    expect(rememberThinkingOffRejection('qwen-strict', local)).toBe(true)
+    expect(rememberThinkingOffRejection('qwen-strict', local)).toBe(false)
     expect(thinkingOffFields('qwen-strict', local)).toEqual({})
   })
 

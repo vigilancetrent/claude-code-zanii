@@ -25,6 +25,12 @@ import { logError } from './log.js'
 import { getSettings_DEPRECATED } from './settings/settings.js'
 import { getProjectDir } from './sessionStorage.js'
 import { jsonStringify } from './slowOperations.js'
+import {
+  CHARS_PER_TOKEN,
+  currentModelWindow,
+  limitForWindow,
+  windowLimitNote,
+} from './model/windowScaledLimits.js'
 
 // Subdirectory name for tool results within a session
 export const TOOL_RESULTS_SUBDIR = 'tool-results'
@@ -78,7 +84,19 @@ export function getPersistenceThreshold(
   ) {
     return override
   }
-  return Math.min(declaredMaxResultSizeChars, DEFAULT_MAX_RESULT_SIZE_CHARS)
+  return limitForWindow(
+    Math.min(declaredMaxResultSizeChars, DEFAULT_MAX_RESULT_SIZE_CHARS),
+    currentModelWindow(),
+    CHARS_PER_TOKEN,
+  )
+}
+
+function windowResultLimitChars(): number {
+  return limitForWindow(
+    DEFAULT_MAX_RESULT_SIZE_CHARS,
+    currentModelWindow(),
+    CHARS_PER_TOKEN,
+  )
 }
 
 // Result of persisting a tool result to disk
@@ -201,9 +219,13 @@ export async function persistToolResult(
  */
 export function buildLargeToolResultMessage(
   result: PersistedToolResult,
+  windowLimitChars?: number,
 ): string {
   let message = `${PERSISTED_OUTPUT_TAG}\n`
-  message += `Output too large (${formatFileSize(result.originalSize)}). Full output saved to: ${result.filepath}\n\n`
+  message += `Output too large (${formatFileSize(result.originalSize)}). Full output saved to: ${result.filepath}\n`
+  if (windowLimitChars !== undefined)
+    message += `${windowLimitNote(windowLimitChars, 'characters')} Read the saved file with offset and limit to see the rest.\n`
+  message += '\n'
   message += `Preview (first ${formatFileSize(PREVIEW_SIZE_BYTES)}):\n`
   message += result.preview
   message += result.hasMore ? '\n...\n' : '\n'
@@ -331,7 +353,13 @@ async function maybePersistLargeToolResult(
     return toolResultBlock
   }
 
-  const message = buildLargeToolResultMessage(result)
+  const message = buildLargeToolResultMessage(
+    result,
+    threshold < DEFAULT_MAX_RESULT_SIZE_CHARS &&
+      threshold === windowResultLimitChars()
+      ? threshold
+      : undefined,
+  )
 
   // Log analytics
   logEvent('tengu_tool_result_persisted', {

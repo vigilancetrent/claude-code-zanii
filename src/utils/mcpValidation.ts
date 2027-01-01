@@ -10,6 +10,10 @@ import {
 } from '../services/tokenEstimation.js'
 import { compressImageBlock } from './imageResizer.js'
 import { logError } from './log.js'
+import {
+  currentModelWindow,
+  limitForWindow,
+} from './model/windowScaledLimits.js'
 
 export const MCP_TOKEN_COUNT_THRESHOLD_FACTOR = 0.5
 export const IMAGE_TOKEN_ESTIMATE = 1600
@@ -43,7 +47,7 @@ export function getMaxMcpOutputTokens(): number {
   ) {
     return override
   }
-  return DEFAULT_MAX_MCP_OUTPUT_TOKENS
+  return limitForWindow(DEFAULT_MAX_MCP_OUTPUT_TOKENS, currentModelWindow())
 }
 
 export type MCPToolResult = string | ContentBlockParam[] | undefined

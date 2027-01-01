@@ -563,6 +563,8 @@ export const SettingsSchema = lazySchema(() =>
             notes: z.string().optional(),
             prompt: z.enum(['lean', 'full']).optional(),
             warmUp: z.boolean().optional(),
+            thinkingLimitChars: z.number().int().min(0).optional(),
+            thinkingPauseRequests: z.number().int().min(0).optional(),
           }),
         )
         .optional()

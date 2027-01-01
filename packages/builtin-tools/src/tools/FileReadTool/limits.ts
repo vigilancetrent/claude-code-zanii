@@ -15,6 +15,10 @@
 import memoize from 'lodash-es/memoize.js'
 import { getFeatureValue_CACHED_MAY_BE_STALE } from 'src/services/analytics/growthbook.js'
 import { MAX_OUTPUT_SIZE } from 'src/utils/file.js'
+import {
+  currentModelWindow,
+  limitForWindow,
+} from 'src/utils/model/windowScaledLimits.js'
 export const DEFAULT_MAX_OUTPUT_TOKENS = 25000
 
 /**
@@ -50,7 +54,7 @@ export type FileReadingLimits = {
  * Defensive: each field is individually validated; invalid values fall
  * through to the hardcoded defaults (no route to cap=0).
  */
-export const getDefaultFileReadingLimits = memoize((): FileReadingLimits => {
+const getFixedFileReadingLimits = memoize((): FileReadingLimits => {
   const override =
     getFeatureValue_CACHED_MAY_BE_STALE<Partial<FileReadingLimits> | null>(
       'tengu_amber_wren',
@@ -90,3 +94,10 @@ export const getDefaultFileReadingLimits = memoize((): FileReadingLimits => {
     targetedRangeNudge,
   }
 })
+
+export function getDefaultFileReadingLimits(): FileReadingLimits {
+  const fixed = getFixedFileReadingLimits()
+  if (getEnvMaxTokens() !== undefined) return fixed
+  const maxTokens = limitForWindow(fixed.maxTokens, currentModelWindow())
+  return maxTokens === fixed.maxTokens ? fixed : { ...fixed, maxTokens }
+}

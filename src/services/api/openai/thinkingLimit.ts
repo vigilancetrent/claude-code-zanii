@@ -1,6 +1,19 @@
-const MAX_THINKING_CHARS = 32_000
+export const DEFAULT_THINKING_LIMIT_CHARS = 32_000
+export const DEFAULT_THINKING_PAUSE_REQUESTS = 6
 const KEPT_THINKING_CHARS = 6_000
-const REPLIES_WITHOUT_THINKING = 6
+
+export type ThinkingLimits = { limitChars: number; pauseRequests: number }
+
+export function resolveThinkingLimits(profile?: {
+  thinkingLimitChars?: number
+  thinkingPauseRequests?: number
+}): ThinkingLimits {
+  return {
+    limitChars: profile?.thinkingLimitChars ?? DEFAULT_THINKING_LIMIT_CHARS,
+    pauseRequests:
+      profile?.thinkingPauseRequests ?? DEFAULT_THINKING_PAUSE_REQUESTS,
+  }
+}
 
 type StreamedEvent = {
   type: string
@@ -16,12 +29,12 @@ export class ThinkingTooLongError extends Error {
 
 export function createThinkingLimit(
   enabled: boolean,
-  limit = MAX_THINKING_CHARS,
+  limit = DEFAULT_THINKING_LIMIT_CHARS,
 ): (event: StreamedEvent) => void {
   let thought = ''
   let hasAnswer = false
   return event => {
-    if (!enabled || hasAnswer) return
+    if (!enabled || limit <= 0 || hasAnswer) return
     if (event.type === 'content_block_start')
       hasAnswer = event.content_block?.type !== 'thinking'
     const delta = event.delta as
@@ -40,8 +53,8 @@ export function continueFromThinking(notes: string): string {
 export function createThinkingPause() {
   let repliesLeft = 0
   return {
-    start: () => {
-      repliesLeft = REPLIES_WITHOUT_THINKING
+    start: (requests = DEFAULT_THINKING_PAUSE_REQUESTS) => {
+      repliesLeft = requests
     },
     isActive: () => {
       if (!repliesLeft) return false

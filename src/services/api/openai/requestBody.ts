@@ -5,6 +5,11 @@
  */
 import type { ChatCompletionCreateParamsStreaming } from 'openai/resources/chat/completions/completions.mjs'
 import { isEnvTruthy, isEnvDefinedFalsy } from '../../../utils/envUtils.js'
+import {
+  _resetRefusedParametersForTests,
+  getRefusedParameters,
+  rememberRefusedParameters,
+} from './refusedParameters.js'
 
 /**
  * Detect whether thinking mode should be enabled for this model.
@@ -36,7 +41,6 @@ export function isOpenAIThinkingEnabled(
 }
 
 const THINKS_BY_DEFAULT = /qwen|glm/i
-const thinkingOffRejectedBy = new Set<string>()
 
 export type ThinkingOffFields = {
   enable_thinking?: boolean
@@ -48,7 +52,10 @@ export function thinkingOffFields(
   model: string,
   baseUrl = process.env.OPENAI_BASE_URL ?? '',
 ): ThinkingOffFields {
-  if (!THINKS_BY_DEFAULT.test(model) || thinkingOffRejectedBy.has(model))
+  if (
+    !THINKS_BY_DEFAULT.test(model) ||
+    getRefusedParameters(baseUrl, model)?.thinkingOff
+  )
     return {}
   if (/dashscope/i.test(baseUrl)) return { enable_thinking: false }
   if (/bigmodel|z\.ai/i.test(baseUrl)) return { thinking: { type: 'disabled' } }
@@ -71,9 +78,12 @@ export function isThinkingOffRejection(message: string): boolean {
   return /chat_template_kwargs|enable_thinking/i.test(message)
 }
 
-export function rememberThinkingOffRejection(model: string): boolean {
-  if (thinkingOffRejectedBy.has(model)) return false
-  thinkingOffRejectedBy.add(model)
+export function rememberThinkingOffRejection(
+  model: string,
+  baseUrl = process.env.OPENAI_BASE_URL ?? '',
+): boolean {
+  if (getRefusedParameters(baseUrl, model)?.thinkingOff) return false
+  rememberRefusedParameters(baseUrl, model, { thinkingOff: true })
   return true
 }
 
@@ -137,15 +147,15 @@ export function toChatCompletionsReasoningEffort(
  * remember, per model, what to send instead — parsed from the server's own
  * "Supported types are …" text when present, otherwise nothing — and retry.
  */
-const effortOverrideByModel = new Map<string, ChatReasoningEffort | null>()
-
 export function applyEffortOverride(
   model: string,
   effort: ChatReasoningEffort | undefined,
+  baseUrl = process.env.OPENAI_BASE_URL ?? '',
 ): ChatReasoningEffort | undefined {
   if (effort === undefined) return undefined
-  if (!effortOverrideByModel.has(model)) return effort
-  return effortOverrideByModel.get(model) ?? undefined
+  const learned = getRefusedParameters(baseUrl, model)?.effort
+  if (learned === undefined) return effort
+  return learned ?? undefined
 }
 
 export function isReasoningEffortRejection(message: string): boolean {
@@ -187,16 +197,17 @@ export function rememberEffortRejection(
   model: string,
   wanted: ChatReasoningEffort,
   message: string,
+  baseUrl = process.env.OPENAI_BASE_URL ?? '',
 ): ChatReasoningEffort | undefined {
   const next =
     nearestEffort(wanted, parseSupportedEfforts(message)) ??
     (wanted === 'xhigh' ? 'high' : undefined)
-  effortOverrideByModel.set(model, next ?? null)
+  rememberRefusedParameters(baseUrl, model, { effort: next ?? null })
   return next
 }
 
 export function _resetEffortOverridesForTests(): void {
-  effortOverrideByModel.clear()
+  _resetRefusedParametersForTests()
 }
 
 /**
