@@ -2,7 +2,7 @@
 
 Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 
-## Unreleased
+## 2.14.45 - 2027-01-01
 
 - Zanii Conductor link. With `CCZ_CONDUCTOR=1` and `CCZ_CONDUCTOR_JOB` set, ccz reads the job file once at startup, runs as the Conductor agent (its system prompt, lessons, tools, model and effort), and tags every model request with `x-conductor-agent-id`, `x-conductor-agent-version` and `x-conductor-job-id`. A missing or invalid job file stops ccz with exit code 78.
 - Conductor grants are checked before every tool call, sub-agents included and also under `--dangerously-skip-permissions`. Grant tokens are v3, signed with ML-DSA-87 and verified with `@noble/post-quantum` 0.8.2. Any verification problem counts as no grant.
