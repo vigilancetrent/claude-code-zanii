@@ -3,7 +3,7 @@
  * program. Run: bun test connector/ccz
  * These mirror connector/test_worker.py case by case.
  */
-import { beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import {
   existsSync,
@@ -118,8 +118,28 @@ class FakeServer implements ServerLike {
 let cfg: Config
 let repo: string
 
+const REMOVE_WITH_RETRIES = {
+  recursive: true,
+  force: true,
+  maxRetries: 10,
+  retryDelay: 100,
+}
+const tempFolders: string[] = []
+
+function createTempFolder(prefix: string): string {
+  const folder = mkdtempSync(join(tmpdir(), prefix))
+  tempFolders.push(folder)
+  return folder
+}
+
+afterEach(() => {
+  for (const folder of tempFolders.splice(0)) {
+    rmSync(folder, REMOVE_WITH_RETRIES)
+  }
+})
+
 beforeEach(() => {
-  const root = mkdtempSync(join(tmpdir(), 'zanii-work-'))
+  const root = createTempFolder('zanii-work-')
   repo = join(root, 'ledger')
   mkdirSync(repo)
   const as = ['-c', 'user.name=t', '-c', 'user.email=t@t']
@@ -553,7 +573,7 @@ ${RULES}`,
   })
 
   test('the config refuses a plain http server, a missing key and a folder that is not a repository', () => {
-    const root = mkdtempSync(join(tmpdir(), 'zanii-cfg-'))
+    const root = createTempFolder('zanii-cfg-')
     const path = join(root, 'worker.json')
     const env = { ZANII_CALLS_AGENT_KEY: 'ak_test' }
     writeFileSync(

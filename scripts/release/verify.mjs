@@ -8,14 +8,35 @@ const MANIFEST_FORMAT = 'ccz-release-manifest'
 const MANIFEST_VERSION = 1
 const REQUIRED_KINDS = ['package', 'parts_list']
 
+const OPTIONS = {
+  tarball: { type: 'string' },
+  manifest: { type: 'string' },
+  signature: { type: 'string' },
+  'public-key': { type: 'string' },
+}
+
+function joinOptionsWithTheirValues(args) {
+  const joined = []
+  for (let index = 0; index < args.length; index++) {
+    const argument = args[index]
+    const isOptionWithSeparateValue =
+      argument.startsWith('--') &&
+      Object.hasOwn(OPTIONS, argument.slice(2)) &&
+      index + 1 < args.length
+    if (!isOptionWithSeparateValue) {
+      joined.push(argument)
+      continue
+    }
+    index++
+    joined.push(`${argument}=${args[index]}`)
+  }
+  return joined
+}
+
 function readOptions() {
   const { values } = parseArgs({
-    options: {
-      tarball: { type: 'string' },
-      manifest: { type: 'string' },
-      signature: { type: 'string' },
-      'public-key': { type: 'string' },
-    },
+    args: joinOptionsWithTheirValues(process.argv.slice(2)),
+    options: OPTIONS,
   })
   if (!values.tarball || !values.manifest || !values['public-key']) {
     throw new Error(

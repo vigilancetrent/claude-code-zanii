@@ -241,6 +241,7 @@ import {
   getManagedSettingsKeysForLogging,
   getSettingsForSource,
   getSettingsWithErrors,
+  parseSettingsFile,
 } from './utils/settings/settings.js';
 import { resetSettingsCache } from './utils/settings/settingsCache.js';
 import type { ValidationError } from './utils/settings/validation.js';
@@ -280,6 +281,7 @@ import { logForDebugging, setHasFormattedOutput } from 'src/utils/debug.js';
 import { errorMessage, getErrnoCode, isENOENT, TeleportOperationError, toError } from 'src/utils/errors.js';
 import { getFsImplementation, safeResolvePath } from 'src/utils/fsOperations.js';
 import { gracefulShutdown, gracefulShutdownSync } from 'src/utils/gracefulShutdown.js';
+import { decideOnRejectedSettings } from 'src/utils/settings/rejectedSettingsWarning.js';
 import { setAllHookEventsEnabled } from 'src/utils/hooks/hookEvents.js';
 import { refreshModelCapabilities } from 'src/utils/model/modelCapabilities.js';
 import { peekForStdinData, writeToStderr } from 'src/utils/process.js';
@@ -2865,6 +2867,17 @@ async function run(): Promise<CommanderCommand> {
             settingsErrors: nonMcpErrors,
             onExit: () => gracefulShutdownSync(1),
           });
+        }
+      } else {
+        const rejectedSettings = decideOnRejectedSettings(
+          getSettingsWithErrors().errors,
+          file => parseSettingsFile(file).settings === null,
+        );
+        if (rejectedSettings.warning) {
+          process.stderr.write(rejectedSettings.warning);
+        }
+        if (rejectedSettings.shouldExit) {
+          process.exit(1);
         }
       }
 

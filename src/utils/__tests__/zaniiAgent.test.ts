@@ -9,7 +9,7 @@ import {
   verifyV1Link,
 } from '@zanii/core/v2'
 import { generateKeypair } from '@zanii/sdk'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -59,6 +59,12 @@ afterAll(async () => {
   delete process.env.ZANII_PROOF
   _resetZaniiForTesting()
   globalThis.fetch = realFetch
+  rmSync(tempHome, {
+    recursive: true,
+    force: true,
+    maxRetries: 10,
+    retryDelay: 100,
+  })
 })
 
 globalThis.fetch = (async (

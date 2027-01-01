@@ -1,8 +1,28 @@
-import { describe, expect, test } from 'bun:test'
-import { mkdtempSync, writeFileSync } from 'fs'
+import { afterEach, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { pathsShownByCat, rememberFilesShownByCat } from '../filesShownByCat.js'
+
+const REMOVE_WITH_RETRIES = {
+  recursive: true,
+  force: true,
+  maxRetries: 10,
+  retryDelay: 100,
+}
+const tempFolders: string[] = []
+
+function createTempFolder(prefix: string): string {
+  const folder = mkdtempSync(join(tmpdir(), prefix))
+  tempFolders.push(folder)
+  return folder
+}
+
+afterEach(() => {
+  for (const folder of tempFolders.splice(0)) {
+    rmSync(folder, REMOVE_WITH_RETRIES)
+  }
+})
 
 describe('pathsShownByCat', () => {
   test('finds files that are printed whole', () => {
@@ -26,7 +46,7 @@ describe('pathsShownByCat', () => {
 })
 
 test('a file counts as read only when all of it was shown', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'cat-'))
+  const folder = createTempFolder('cat-')
   writeFileSync(join(folder, 'a.ts'), 'one\r\ntwo\r\n')
   writeFileSync(join(folder, 'b.ts'), 'three\nfour\n')
   const state = new Map()

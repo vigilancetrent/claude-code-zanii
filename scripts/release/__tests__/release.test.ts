@@ -11,7 +11,10 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
+import { randomBytes } from 'node:crypto'
+import { ml_dsa87 } from '@noble/post-quantum/ml-dsa.js'
 import { createReleaseManifest } from '../manifest.ts'
+import { toBase64Url } from '../signingKey.ts'
 
 const RELEASE_DIR = join(import.meta.dir, '..')
 const NPM = process.platform === 'win32' ? 'npm.cmd' : 'npm'
@@ -279,6 +282,21 @@ describe('release verification', () => {
     const result = verify(release.tarball, release.manifest)
     expect(result.exitCode).toBe(1)
     expect(result.stderr).toStartWith('FAILED:')
+  })
+
+  test('accepts a public key that starts with a dash', () => {
+    const keyPath = join(workDir, 'keys', 'dash.key')
+    let dashKey = ''
+    while (!dashKey.startsWith('-')) {
+      const seed = randomBytes(32)
+      dashKey = toBase64Url(ml_dsa87.keygen(seed).publicKey)
+      writeFileSync(keyPath, `${toBase64Url(seed)}\n`, { mode: 0o600 })
+    }
+    const release = copyRelease('dash-key')
+    expect(sign(release.manifest, keyPath).exitCode).toBe(0)
+    const result = verify(release.tarball, release.manifest, dashKey)
+    expect(result.stderr).toBe('')
+    expect(result.exitCode).toBe(0)
   })
 
   test('fails with another key', () => {

@@ -16,6 +16,7 @@ import { type ConductorQuestion, verifyAnswer } from '../answerToken.js'
 import { canonicalHash } from '../events.js'
 import { conductorLineSchema } from '../eventSchema.js'
 import { parseConductorJob } from '../jobFile.js'
+import { setPollPauseForTests } from '../questions.js'
 import {
   conductorCheckToolCall,
   resetConductorSessionForTests,
@@ -172,6 +173,7 @@ function eventsOf(type: string): Record<string, unknown>[] {
 }
 
 afterEach(() => {
+  setPollPauseForTests(null)
   resetConductorSessionForTests()
   lines.length = 0
   for (const folder of folders.splice(0))
@@ -293,12 +295,28 @@ describe('questions to Conductor', () => {
     (question: ConductorQuestion) => string,
   ][])('a %s answer does not end the wait, and a good one after it counts', async (_name, makeContent) => {
     const folder = await startJob({})
-    const denial = await callAndAnswer(folder, (question, path) => {
-      writeAnswer(path, makeContent(question))
-      setTimeout(() => answerWith(path, sign(bodyFor(question))), 400)
+    const answersInOrder = [
+      makeContent,
+      (question: ConductorQuestion) =>
+        JSON.stringify({ token: sign(bodyFor(question)) }),
+    ]
+    let pausesBetweenReads = 0
+    setPollPauseForTests(async () => {
+      const [question] = questionsIn(folder)
+      const nextAnswer = answersInOrder[pausesBetweenReads++]
+      if (!question || !nextAnswer) {
+        await Bun.sleep(POLL_MS)
+        return
+      }
+      writeAnswer(
+        join(folder, `${question.question_id}.answer.json`),
+        nextAnswer(question),
+      )
     })
+    const denial = await conductorCheckToolCall('call-1', 'Bash', PUSH, '/w')
     expect(denial).toBeNull()
-    expect(Number(eventsOf('question')[0]!.waited_ms)).toBeGreaterThan(300)
+    expect(pausesBetweenReads).toBe(2)
+    expect(eventsOf('question')[0]).toMatchObject({ outcome: 'allowed' })
   })
 
   test('only bad answers until the deadline is bad_answer', async () => {

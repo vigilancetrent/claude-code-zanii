@@ -22,6 +22,7 @@ import {
   logEvent,
 } from 'src/services/analytics/index.js'
 import {
+  getIsNonInteractiveSession,
   getOriginalCwd,
   getPlanSlugCache,
   getPromptId,
@@ -80,6 +81,12 @@ import { getBranch } from './git.js'
 import { gracefulShutdownSync, isShuttingDown } from './gracefulShutdown.js'
 import { parseJSONL } from './json.js'
 import { logError } from './log.js'
+import {
+  type TranscriptLoss,
+  TranscriptWriteQueue,
+  transcriptNotSavedMessage,
+  transcriptNotSavedSignal,
+} from './transcriptWriteQueue.js'
 import { extractTag, isCompactBoundaryMessage } from './messages.js'
 import { sanitizePath } from './path.js'
 import {
@@ -562,16 +569,14 @@ class Project {
   private internalSubagentEventReader: InternalEventReader | null = null
   private pendingWriteCount: number = 0
   private flushResolvers: Array<() => void> = []
-  // Per-file write queues. Each entry carries a resolve callback so
-  // callers of enqueueWrite can optionally await their specific write.
-  private writeQueues = new Map<
-    string,
-    Array<{ entry: Entry; resolve: () => void }>
-  >()
-  private flushTimer: ReturnType<typeof setTimeout> | null = null
-  private activeDrain: Promise<void> | null = null
-  private FLUSH_INTERVAL_MS = 100
-  private readonly MAX_CHUNK_BYTES = 100 * 1024 * 1024
+  private transcriptLossWarningShown = false
+  private readonly writeQueue = new TranscriptWriteQueue<Entry>({
+    write: (filePath, data) => this.appendToFile(filePath, data),
+    serialize: entry => jsonStringify(entry),
+    onLoss: loss => this.reportTranscriptLoss(loss),
+    flushIntervalMs: 100,
+    maxChunkBytes: 100 * 1024 * 1024,
+  })
 
   constructor() {}
 
@@ -579,10 +584,8 @@ class Project {
   _resetFlushState(): void {
     this.pendingWriteCount = 0
     this.flushResolvers = []
-    if (this.flushTimer) clearTimeout(this.flushTimer)
-    this.flushTimer = null
-    this.activeDrain = null
-    this.writeQueues = new Map()
+    this.writeQueue.reset()
+    this.transcriptLossWarningShown = false
     this.existingSessionFiles = new Map()
   }
 
@@ -610,39 +613,24 @@ class Project {
     }
   }
 
-  private enqueueWrite(filePath: string, entry: Entry): Promise<void> {
-    return new Promise<void>(resolve => {
-      let queue = this.writeQueues.get(filePath)
-      if (!queue) {
-        queue = []
-        this.writeQueues.set(filePath, queue)
-      }
-      // Drop oldest entries when queue exceeds limit to prevent unbounded memory growth
-      if (queue.length >= 1000) {
-        const dropped = queue.splice(0, queue.length - 999)
-        for (const d of dropped) {
-          d.resolve()
-        }
-      }
-      queue.push({ entry, resolve })
-      this.scheduleDrain()
-    })
+  private enqueueWrite(filePath: string, entry: Entry): Promise<boolean> {
+    return this.writeQueue.enqueue(filePath, entry)
   }
 
-  private scheduleDrain(): void {
-    if (this.flushTimer) {
+  private reportTranscriptLoss(loss: TranscriptLoss): void {
+    logError(
+      new Error(
+        `Transcript write failed for ${loss.filePath}: ${loss.lostEntryCount} entries not saved: ${loss.reason}`,
+      ),
+    )
+    if (this.transcriptLossWarningShown) return
+    this.transcriptLossWarningShown = true
+    const message = transcriptNotSavedMessage(loss)
+    if (getIsNonInteractiveSession()) {
+      process.stderr.write(`Warning: ${message}\n`)
       return
     }
-    this.flushTimer = setTimeout(async () => {
-      this.flushTimer = null
-      this.activeDrain = this.drainWriteQueue()
-      await this.activeDrain
-      this.activeDrain = null
-      // If more items arrived during drain, schedule again
-      if (this.writeQueues.size > 0) {
-        this.scheduleDrain()
-      }
-    }, this.FLUSH_INTERVAL_MS)
+    transcriptNotSavedSignal.emit(message)
   }
 
   private async appendToFile(filePath: string, data: string): Promise<void> {
@@ -653,49 +641,6 @@ class Project {
       // unexpected error codes, so don't discriminate on code.
       await mkdir(dirname(filePath), { recursive: true, mode: 0o700 })
       await fsAppendFile(filePath, data, { mode: 0o600 })
-    }
-  }
-
-  private async drainWriteQueue(): Promise<void> {
-    for (const [filePath, queue] of this.writeQueues) {
-      if (queue.length === 0) {
-        continue
-      }
-      const batch = queue.splice(0)
-
-      let content = ''
-      const resolvers: Array<() => void> = []
-
-      for (const { entry, resolve } of batch) {
-        const line = jsonStringify(entry) + '\n'
-
-        if (content.length + line.length >= this.MAX_CHUNK_BYTES) {
-          // Flush chunk and resolve its entries before starting a new one
-          await this.appendToFile(filePath, content)
-          for (const r of resolvers) {
-            r()
-          }
-          resolvers.length = 0
-          content = ''
-        }
-
-        content += line
-        resolvers.push(resolve)
-      }
-
-      if (content.length > 0) {
-        await this.appendToFile(filePath, content)
-        for (const r of resolvers) {
-          r()
-        }
-      }
-    }
-
-    // Clean up empty queues
-    for (const [filePath, queue] of this.writeQueues) {
-      if (queue.length === 0) {
-        this.writeQueues.delete(filePath)
-      }
     }
   }
 
@@ -861,17 +806,7 @@ class Project {
   }
 
   async flush(): Promise<void> {
-    // Cancel pending timer
-    if (this.flushTimer) {
-      clearTimeout(this.flushTimer)
-      this.flushTimer = null
-    }
-    // Wait for any in-flight drain to finish
-    if (this.activeDrain) {
-      await this.activeDrain
-    }
-    // Drain anything remaining in the queues
-    await this.drainWriteQueue()
+    await this.writeQueue.flush()
 
     // Wait for non-queue tracked operations (e.g. removeMessageByUuid)
     if (this.pendingWriteCount === 0) {
@@ -1384,7 +1319,7 @@ class Project {
     logForDebugging(`Remote persistence enabled with URL: ${url}`)
     if (url) {
       // If using CCR, don't delay messages by any more than 10ms.
-      this.FLUSH_INTERVAL_MS = REMOTE_FLUSH_INTERVAL_MS
+      this.writeQueue.flushIntervalMs = REMOTE_FLUSH_INTERVAL_MS
     }
   }
 
@@ -1394,7 +1329,7 @@ class Project {
       'CCR v2 internal event writer registered for transcript persistence',
     )
     // Use fast flush interval for CCR v2
-    this.FLUSH_INTERVAL_MS = REMOTE_FLUSH_INTERVAL_MS
+    this.writeQueue.flushIntervalMs = REMOTE_FLUSH_INTERVAL_MS
   }
 
   setInternalEventReader(reader: InternalEventReader): void {

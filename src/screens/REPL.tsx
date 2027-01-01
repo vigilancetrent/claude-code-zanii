@@ -484,6 +484,7 @@ import { useCanSwitchToExistingSubscription } from 'src/hooks/notifs/useCanSwitc
 import { useTeammateLifecycleNotification } from 'src/hooks/notifs/useTeammateShutdownNotification.js';
 import { useFastModeNotification } from 'src/hooks/notifs/useFastModeNotification.js';
 import { useCacheBreakNotification } from 'src/hooks/notifs/useCacheBreakNotification.js';
+import { useTranscriptNotSavedNotification } from 'src/hooks/notifs/useTranscriptNotSavedNotification.js';
 import {
   AutoRunIssueNotification,
   shouldAutoRunIssue,
@@ -1048,6 +1049,7 @@ export function REPL({
   useRateLimitWarningNotification(mainLoopModel);
   useFastModeNotification();
   useCacheBreakNotification();
+  useTranscriptNotSavedNotification();
   useDeprecationWarningNotification(mainLoopModel);
   useNpmDeprecationNotification();
   useHelperModelWarnings();

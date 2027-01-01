@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'bun:test'
-import { mkdtempSync } from 'node:fs'
+import { afterEach, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
@@ -16,8 +16,28 @@ const ok = (text: string): CallToolResult => ({
 const texts = (result: CallToolResult): string[] =>
   result.content.map(item => (item as { text: string }).text)
 
+const REMOVE_WITH_RETRIES = {
+  recursive: true,
+  force: true,
+  maxRetries: 10,
+  retryDelay: 100,
+}
+const tempFolders: string[] = []
+
+function createTempFolder(prefix: string): string {
+  const folder = mkdtempSync(join(tmpdir(), prefix))
+  tempFolders.push(folder)
+  return folder
+}
+
+afterEach(() => {
+  for (const folder of tempFolders.splice(0)) {
+    rmSync(folder, REMOVE_WITH_RETRIES)
+  }
+})
+
 function fakeBrowser(callTool: SocketClient['callTool']) {
-  const notesDir = mkdtempSync(join(tmpdir(), 'site-notes-'))
+  const notesDir = createTempFolder('site-notes-')
   const context = {
     serverName: 'test',
     logger: { info() {}, silly() {}, warn() {}, error() {} },
@@ -93,7 +113,7 @@ describe('browser batch', () => {
 
 describe('site notes', () => {
   test('are stored per site and a hostile address cannot leave the folder', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'site-notes-'))
+    const dir = createTempFolder('site-notes-')
     expect(siteOf('https://www.Example.com/a?b=1')).toBe('example.com')
     expect(siteOf('https://../../etc')).toBeNull()
     expect(siteOf('not a url')).toBeNull()

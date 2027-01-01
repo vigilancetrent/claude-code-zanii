@@ -40,6 +40,19 @@ export type QuestionResult = {
   waitedMs: number
 }
 
+type PollPause = (stopSignal: AbortSignal) => Promise<void>
+
+const timedPollPause: PollPause = stopSignal =>
+  delay(POLL_MS, undefined, { signal: stopSignal }).then(
+    () => {},
+    () => {},
+  )
+let pollPause = timedPollPause
+
+export function setPollPauseForTests(pause: PollPause | null): void {
+  pollPause = pause ?? timedPollPause
+}
+
 function previewOf(input: Record<string, unknown>): string {
   const shown =
     typeof input.command === 'string' ? input.command : JSON.stringify(input)
@@ -119,7 +132,7 @@ async function waitForAnswer(
       if (decision) return decision === 'allow' ? 'allowed' : 'refused'
       lastBadAnswer = answerText
     }
-    await delay(POLL_MS, undefined, { signal: stopSignal }).catch(() => {})
+    await pollPause(stopSignal)
   }
   return lastBadAnswer === null ? 'no_answer' : 'bad_answer'
 }

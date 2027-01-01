@@ -9,6 +9,16 @@ import { distRoot } from '../utils/distRoot.js'
 import { execFileNoThrowWithCwd } from '../utils/execFileNoThrow.js'
 import { gracefulShutdown } from '../utils/gracefulShutdown.js'
 import { writeToStdout } from '../utils/process.js'
+import { which } from '../utils/which.js'
+import {
+  classifyNpmViewResult,
+  describeVersionCheckFailure,
+  isVersionAtLeast,
+  type PackageManager,
+  packageManagerProgramName,
+  VERSION_CHECK_TIMEOUT_MS,
+  type VersionCheckOutcome,
+} from './updateVersionCheck.js'
 
 const PACKAGE_NAME = NPM_PACKAGE_NAME
 
@@ -24,15 +34,6 @@ function getCurrentVersion(): string {
     // fallback
   }
   return MACRO.VERSION
-}
-
-function isCommandAvailable(cmd: string): boolean {
-  try {
-    execSync(`which ${cmd} 2>/dev/null`, { stdio: 'pipe' })
-    return true
-  } catch {
-    return false
-  }
 }
 
 /**
@@ -55,34 +56,27 @@ function isBunInstallation(): boolean {
   return false
 }
 
-/**
- * Get the latest version from npm registry.
- */
-async function getLatestVersion(): Promise<string | null> {
+async function checkLatestVersion(): Promise<VersionCheckOutcome> {
+  const program = packageManagerProgramName('npm')
+  const programPath = await which(program)
+  if (!programPath) {
+    return { kind: 'program-not-found', program }
+  }
+  const timeoutSignal = AbortSignal.timeout(VERSION_CHECK_TIMEOUT_MS)
   const result = await execFileNoThrowWithCwd(
-    'npm',
+    programPath,
     ['view', `${PACKAGE_NAME}@latest`, 'version', '--prefer-online'],
-    { abortSignal: AbortSignal.timeout(10_000), cwd: homedir() },
+    { abortSignal: timeoutSignal, cwd: homedir() },
   )
-  if (result.code !== 0) {
-    logForDebugging(`npm view failed: ${result.stderr}`)
-    return null
+  const outcome = classifyNpmViewResult(result, {
+    program,
+    timedOut: timeoutSignal.aborted,
+    timeoutMs: VERSION_CHECK_TIMEOUT_MS,
+  })
+  if (outcome.kind !== 'found') {
+    logForDebugging(`npm view failed: ${result.error ?? ''} ${result.stderr}`)
   }
-  return result.stdout.trim()
-}
-
-/**
- * Compare two semver strings. Returns true if a >= b.
- */
-function gte(a: string, b: string): boolean {
-  const parseVer = (v: string) => v.replace(/^\D/, '').split('.').map(Number)
-  const pa = parseVer(a)
-  const pb = parseVer(b)
-  for (let i = 0; i < 3; i++) {
-    if ((pa[i] ?? 0) > (pb[i] ?? 0)) return true
-    if ((pa[i] ?? 0) < (pb[i] ?? 0)) return false
-  }
-  return true
+  return outcome
 }
 
 export async function updateCCB(): Promise<void> {
@@ -90,24 +84,24 @@ export async function updateCCB(): Promise<void> {
   writeToStdout(`Current version: ${currentVersion}\n`)
 
   // Determine package manager
-  const hasBun = isCommandAvailable('bun')
+  const hasBun = (await which(packageManagerProgramName('bun'))) !== null
   const useBun = isBunInstallation()
-  const pkgManager = useBun && hasBun ? 'bun' : 'npm'
+  const pkgManager: PackageManager = useBun && hasBun ? 'bun' : 'npm'
 
   writeToStdout(`Package manager: ${pkgManager}\n`)
   writeToStdout('Checking for updates...\n')
 
-  // Get latest version
-  const latestVersion = await getLatestVersion()
-  if (!latestVersion) {
+  const versionCheck = await checkLatestVersion()
+  if (versionCheck.kind !== 'found') {
     process.stderr.write(chalk.red('Failed to check for updates') + '\n')
-    process.stderr.write('Unable to fetch latest version from npm registry.\n')
+    process.stderr.write(`${describeVersionCheckFailure(versionCheck)}\n`)
     await gracefulShutdown(1)
     return
   }
+  const latestVersion = versionCheck.version
 
   // Already up to date?
-  if (latestVersion === currentVersion || gte(currentVersion, latestVersion)) {
+  if (isVersionAtLeast(currentVersion, latestVersion)) {
     writeToStdout(chalk.green(`ccz is up to date (${currentVersion})`) + '\n')
     await gracefulShutdown(0)
     return

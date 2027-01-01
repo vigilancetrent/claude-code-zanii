@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'fs'
+import { afterEach, describe, expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { TASK_NOTIFICATION_TAG } from 'src/constants/xml.js'
@@ -170,9 +170,29 @@ describe('formatSessionSearchResult', () => {
   })
 })
 
+const REMOVE_WITH_RETRIES = {
+  recursive: true,
+  force: true,
+  maxRetries: 10,
+  retryDelay: 100,
+}
+const tempFolders: string[] = []
+
+function createTempFolder(prefix: string): string {
+  const folder = mkdtempSync(join(tmpdir(), prefix))
+  tempFolders.push(folder)
+  return folder
+}
+
+afterEach(() => {
+  for (const folder of tempFolders.splice(0)) {
+    rmSync(folder, REMOVE_WITH_RETRIES)
+  }
+})
+
 describe('searchSessions', () => {
   const makeProject = () => {
-    const root = mkdtempSync(join(tmpdir(), 'session-search-'))
+    const root = createTempFolder('session-search-')
     const projectDir = join(root, 'project')
     mkdirSync(join(projectDir, 'nested'), { recursive: true })
     writeFileSync(
