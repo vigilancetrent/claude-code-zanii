@@ -1,4 +1,5 @@
 import type Anthropic from '@anthropic-ai/sdk'
+import { getHarnessMarkerRule } from './harnessMarker.js'
 import type {
   BetaTool,
   BetaToolUnion,
@@ -437,6 +438,7 @@ export function appendSystemContext(
     Object.entries(context)
       .map(([key, value]) => `${key}: ${value}`)
       .join('\n'),
+    getHarnessMarkerRule() ?? '',
   ].filter(Boolean)
 }
 

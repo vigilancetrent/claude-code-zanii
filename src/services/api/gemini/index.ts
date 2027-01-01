@@ -1,4 +1,5 @@
 import { contextOverflowErrorMessage } from '../errors.js'
+import { isHarnessMarkerEnabled } from 'src/utils/harnessMarker.js'
 import type {
   BetaToolUnion,
   BetaMessage,
@@ -70,7 +71,9 @@ export async function* queryModelGemini(
 > {
   try {
     const geminiModel = resolveGeminiModel(options.model)
-    const messagesForAPI = normalizeMessagesForAPI(messages, tools)
+    const messagesForAPI = normalizeMessagesForAPI(messages, tools, {
+      markHarnessText: isHarnessMarkerEnabled(),
+    })
 
     const toolSchemas = await Promise.all(
       tools.map(tool =>

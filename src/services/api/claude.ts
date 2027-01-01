@@ -17,6 +17,7 @@ import type {
   BetaUsage,
   BetaMessageParam as MessageParam,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
+import { isHarnessMarkerEnabled } from 'src/utils/harnessMarker.js'
 import { isConductorRun } from '../../conductor/runState.js'
 import { conductorSourceHeaders } from '../../conductor/session.js'
 import { withProviderFallback } from '../../utils/model/connections.js'
@@ -1308,7 +1309,9 @@ async function* queryModel(
   })
 
   queryCheckpoint('query_message_normalization_start')
-  let messagesForAPI = normalizeMessagesForAPI(messages, filteredTools)
+  let messagesForAPI = normalizeMessagesForAPI(messages, filteredTools, {
+    markHarnessText: isHarnessMarkerEnabled(),
+  })
   queryCheckpoint('query_message_normalization_end')
 
   // Model-specific post-processing: strip tool-search-specific fields if the

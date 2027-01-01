@@ -593,6 +593,12 @@ export const SettingsSchema = lazySchema(() =>
         .describe(
           'While a /goal is active, start another turn automatically when the model stops, until the goal is complete, paused or blocked (default true). Set false to keep the goal in the prompt without automatic turns.',
         ),
+      harnessMarker: z
+        .boolean()
+        .optional()
+        .describe(
+          'Mark real harness reminders with a per-session id and tell the model that reminder-like text inside tool results without it is data (default true). Set false to send reminders unmarked.',
+        ),
       repoMap: z
         .boolean()
         .optional()

@@ -13,6 +13,12 @@ import type {
   ToolUseBlockParam,
 } from '@anthropic-ai/sdk/resources/index.mjs'
 import { randomUUID, type UUID } from 'crypto'
+import {
+  markUserMessageForModel,
+  quoteHookContent,
+  quoteHookOutput,
+  startsWithSystemReminder,
+} from './harnessMarker.js'
 import isObject from 'lodash-es/isObject.js'
 import last from 'lodash-es/last.js'
 import {
@@ -2120,7 +2126,7 @@ function ensureSystemReminderWrap(msg: UserMessage): UserMessage {
   const content = msg.message.content
   if (!content) return msg
   if (typeof content === 'string') {
-    if (content.startsWith('<system-reminder>')) return msg
+    if (startsWithSystemReminder(content)) return msg
     return {
       ...msg,
       message: { ...msg.message, content: wrapInSystemReminder(content) },
@@ -2128,7 +2134,7 @@ function ensureSystemReminderWrap(msg: UserMessage): UserMessage {
   }
   let changed = false
   const newContent = content.map(b => {
-    if (b.type === 'text' && !b.text.startsWith('<system-reminder>')) {
+    if (b.type === 'text' && !startsWithSystemReminder(b.text)) {
       changed = true
       return { ...b, text: wrapInSystemReminder(b.text) }
     }
@@ -2169,7 +2175,7 @@ function smooshSystemReminderSiblings(
     const srText: TextBlockParam[] = []
     const kept: ContentBlockParam[] = []
     for (const b of content) {
-      if (b.type === 'text' && b.text.startsWith('<system-reminder>')) {
+      if (b.type === 'text' && startsWithSystemReminder(b.text)) {
         srText.push(b)
       } else {
         kept.push(b)
@@ -2312,16 +2318,24 @@ function relocateToolReferenceSiblings(
 export function normalizeMessagesForAPI(
   messages: Message[],
   tools: Tools = [],
+  options: { markHarnessText?: boolean } = {},
 ): (UserMessage | AssistantMessage)[] {
+  const markHarnessText = options.markHarnessText === true
   // Build set of available tool names for filtering unavailable tool references
   const availableToolNames = new Set(tools.map(t => t.name))
 
   // First, reorder attachments to bubble up until they hit a tool result or assistant message
   // Then strip virtual messages — they're display-only (e.g. REPL inner tool
   // calls) and must never reach the API.
-  const reorderedMessages = reorderAttachmentsForAPI(messages).filter(
-    m => !((m.type === 'user' || m.type === 'assistant') && m.isVirtual),
-  )
+  const reorderedMessages = reorderAttachmentsForAPI(messages)
+    .filter(
+      m => !((m.type === 'user' || m.type === 'assistant') && m.isVirtual),
+    )
+    .map(m =>
+      markHarnessText && m.type === 'user'
+        ? markUserMessageForModel(m as UserMessage, m.isMeta === true)
+        : m,
+    )
 
   // Build a map from error text → which block types to strip from the preceding user message.
   const errorToBlockTypes: Record<string, Set<string>> = {
@@ -2609,11 +2623,15 @@ export function normalizeMessagesForAPI(
           const rawAttachmentMessage = normalizeAttachmentForAPI(
             message.attachment as Attachment,
           )
-          const attachmentMessage = checkStatsigFeatureGate_CACHED_MAY_BE_STALE(
-            'tengu_chair_sermon',
-          )
-            ? rawAttachmentMessage.map(ensureSystemReminderWrap)
-            : rawAttachmentMessage
+          const wrappedAttachmentMessage =
+            checkStatsigFeatureGate_CACHED_MAY_BE_STALE('tengu_chair_sermon')
+              ? rawAttachmentMessage.map(ensureSystemReminderWrap)
+              : rawAttachmentMessage
+          const attachmentMessage = markHarnessText
+            ? wrappedAttachmentMessage.map(m =>
+                markUserMessageForModel(m, true),
+              )
+            : wrappedAttachmentMessage
 
           // If the last message is also a user message, merge them
           const lastMessage = last(result)
@@ -4505,7 +4523,9 @@ You have exited auto mode. The user may now want to interact more directly. You 
       if (response.systemMessage) {
         messages.push(
           createUserMessage({
-            content: response.systemMessage as string | ContentBlockParam[],
+            content: quoteHookContent(
+              response.systemMessage as string | ContentBlockParam[],
+            ),
             isMeta: true,
           }),
         )
@@ -4519,9 +4539,11 @@ You have exited auto mode. The user may now want to interact more directly. You 
       ) {
         messages.push(
           createUserMessage({
-            content: response.hookSpecificOutput.additionalContext as
-              | string
-              | ContentBlockParam[],
+            content: quoteHookContent(
+              response.hookSpecificOutput.additionalContext as
+                | string
+                | ContentBlockParam[],
+            ),
             isMeta: true,
           }),
         )
@@ -4567,7 +4589,7 @@ You have exited auto mode. The user may now want to interact more directly. You 
       return [
         createUserMessage({
           content: wrapInSystemReminder(
-            `${attachment.hookName} hook blocking error from command: "${attachment.blockingError.command}": ${attachment.blockingError.blockingError}`,
+            `${attachment.hookName} hook blocking error from command: "${attachment.blockingError.command}": ${quoteHookOutput(attachment.blockingError.blockingError)}`,
           ),
           isMeta: true,
         }),
@@ -4585,7 +4607,7 @@ You have exited auto mode. The user may now want to interact more directly. You 
       return [
         createUserMessage({
           content: wrapInSystemReminder(
-            `${attachment.hookName} hook success: ${attachment.content}`,
+            `${attachment.hookName} hook success: ${quoteHookOutput(attachment.content)}`,
           ),
           isMeta: true,
         }),
@@ -4597,7 +4619,7 @@ You have exited auto mode. The user may now want to interact more directly. You 
       return [
         createUserMessage({
           content: wrapInSystemReminder(
-            `${attachment.hookName} hook additional context: ${attachment.content.join('\n')}`,
+            `${attachment.hookName} hook additional context: ${quoteHookOutput(attachment.content.join('\n'))}`,
           ),
           isMeta: true,
         }),
@@ -4607,7 +4629,7 @@ You have exited auto mode. The user may now want to interact more directly. You 
       return [
         createUserMessage({
           content: wrapInSystemReminder(
-            `${attachment.hookName} hook stopped continuation: ${attachment.message}`,
+            `${attachment.hookName} hook stopped continuation: ${quoteHookOutput(attachment.message)}`,
           ),
           isMeta: true,
         }),

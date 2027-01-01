@@ -1,4 +1,5 @@
 import { contextOverflowErrorMessage } from '../errors.js'
+import { isHarnessMarkerEnabled } from 'src/utils/harnessMarker.js'
 import {
   continueFromThinking,
   createThinkingLimit,
@@ -456,7 +457,9 @@ async function* requestModelOpenAI(
         : resolveOpenAIModel(options.model)
 
     // 2. Normalize messages using shared preprocessing
-    const messagesForAPI = normalizeMessagesForAPI(messages, tools)
+    const messagesForAPI = normalizeMessagesForAPI(messages, tools, {
+      markHarnessText: isHarnessMarkerEnabled(),
+    })
 
     // 3. Check if tool search is enabled (similar to Anthropic path)
     const useSearchExtraTools = await isSearchExtraToolsEnabled(
