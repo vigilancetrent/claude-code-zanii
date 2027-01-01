@@ -1,3 +1,4 @@
+import { currentModelProfile } from './modelProfile.js'
 import { getAPIProvider } from './providers.js'
 import { activeServerProfile } from './serverProfile.js'
 
@@ -56,12 +57,14 @@ type LeanChoice = {
   signedIn?: boolean
   override?: string
   serverSetting?: 'lean' | 'full'
+  profileStyle?: 'lean' | 'full'
 }
 
 export function chooseLeanMode(choice: LeanChoice): boolean {
   if (choice.provider !== 'openai' || choice.signedIn) return false
   const wanted = choice.override ?? choice.serverSetting
   if (wanted === 'lean' || wanted === 'full') return wanted === 'lean'
+  if (choice.profileStyle) return choice.profileStyle === 'lean'
   return isOpenModel(choice.model ?? '')
 }
 
@@ -72,6 +75,7 @@ export function isLeanMode(): boolean {
     signedIn: Boolean(process.env.OPENAI_AUTH_MODE),
     override: process.env.CCZ_PROMPT,
     serverSetting: activeServerProfile()?.prompt,
+    profileStyle: currentModelProfile()?.chosen.promptStyle,
   })
 }
 

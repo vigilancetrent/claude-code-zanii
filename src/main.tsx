@@ -4695,6 +4695,44 @@ async function run(): Promise<CommanderCommand> {
     });
 
   program
+    .command('probe-model')
+    .description('Send a few short requests to the configured OpenAI-style server and save what the model can do')
+    .option('--model <model>', 'Probe this model instead of OPENAI_MODEL')
+    .option('--timeout <seconds>', 'Time limit for each request, in seconds')
+    .option('--json', 'Print the results as JSON', () => true)
+    .action(async (opts: { model?: string; timeout?: string; json?: boolean }) => {
+      const { probeModelHandler } = await import('./cli/handlers/modelProfile.js');
+      await probeModelHandler(opts);
+      process.exit(0);
+    });
+
+  const modelProfile = program
+    .command('model-profile')
+    .description('Show or set the saved profile of the current model');
+
+  modelProfile
+    .command('show')
+    .description('Show what is declared, observed, measured and chosen for the current model')
+    .option('--model <model>', 'Use this model instead of OPENAI_MODEL')
+    .option('--json', 'Print the profile as JSON', () => true)
+    .action(async (opts: { model?: string; json?: boolean }) => {
+      const { modelProfileShowHandler } = await import('./cli/handlers/modelProfile.js');
+      modelProfileShowHandler(opts);
+      process.exit(0);
+    });
+
+  modelProfile
+    .command('set <settings...>')
+    .description('Set prompt=lean|full|auto and checks=evidence,intentNudge,finalCheck|none for the current model')
+    .option('--model <model>', 'Use this model instead of OPENAI_MODEL')
+    .option('--json', 'Print the profile as JSON', () => true)
+    .action(async (settings: string[], opts: { model?: string; json?: boolean }) => {
+      const { modelProfileSetHandler } = await import('./cli/handlers/modelProfile.js');
+      modelProfileSetHandler(settings, opts);
+      process.exit(0);
+    });
+
+  program
     .command('provider-doctor [name]')
     .description('Check a saved OpenAI-compatible server (from /provider add) step by step')
     .option(

@@ -8,6 +8,7 @@ import {
   evidenceReminderFor,
   INTENT_NUDGE_REMINDER,
   readCompletionSwitches,
+  withProfileChecks,
   type TurnEnd,
 } from '../completionChecks.js'
 import { createTurnGuards, type FinishedCall } from '../turnGuards.js'
@@ -301,5 +302,38 @@ describe('readCompletionSwitches', () => {
   test('each environment variable turns its own switch on', () => {
     for (const name of NAMES) process.env[name] = '1'
     expect(readCompletionSwitches()).toEqual(ALL_ON)
+  })
+})
+
+describe('withProfileChecks', () => {
+  test('no chosen checks changes nothing', () => {
+    expect(withProfileChecks(ALL_OFF, undefined)).toEqual(ALL_OFF)
+    expect(withProfileChecks(ALL_OFF, undefined, [])).toEqual(ALL_OFF)
+    expect(withProfileChecks(ALL_ON, undefined, [])).toEqual(ALL_ON)
+  })
+
+  test('a chosen check counts as switched on', () => {
+    expect(
+      withProfileChecks(ALL_OFF, undefined, ['evidence', 'intentNudge']),
+    ).toEqual({ ...ALL_OFF, evidence: true, intentNudge: true })
+  })
+
+  test('a setting that switches a check off wins over the profile', () => {
+    expect(
+      withProfileChecks(ALL_OFF, { evidence: false }, [
+        'evidence',
+        'finalCheck',
+      ]),
+    ).toEqual({ ...ALL_OFF, finalCheck: true })
+  })
+
+  test('a switch that is already on stays on', () => {
+    expect(
+      withProfileChecks(
+        { ...ALL_OFF, evidence: true },
+        { evidence: false },
+        [],
+      ),
+    ).toEqual({ ...ALL_OFF, evidence: true })
   })
 })

@@ -165,3 +165,37 @@ describe('sources', () => {
     )
   })
 })
+
+describe('model profile section', () => {
+  test('one line when no profile exists', () => {
+    const text = formatSetupReport(buildSetupReport(input))
+    expect(text).toContain('Model profile: only kept for OpenAI-style servers')
+    const none = formatSetupReport(
+      buildSetupReport({ ...input, modelProfile: { path: '/p/x.json' } }),
+    )
+    expect(none).toContain('Model profile: none for this model.')
+  })
+
+  test('shows the chosen prompt style and names the profile as the reason', () => {
+    const report = buildSetupReport({
+      ...input,
+      lean: { provider: 'openai', model: 'muse', profileStyle: 'lean' },
+      modelProfile: {
+        path: '/p/x.json',
+        profile: {
+          server: 'http://gpu.example.com:8000/v1',
+          model: 'muse',
+          declared: {},
+          observed: {},
+          measured: [],
+          chosen: { promptStyle: 'lean' },
+        },
+      },
+    })
+    expect(report.promptStyle).toEqual({
+      style: 'lean',
+      reason: 'model profile chooses lean',
+    })
+    expect(formatSetupReport(report)).toContain('Chosen: prompt style lean')
+  })
+})

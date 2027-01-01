@@ -21,6 +21,13 @@ import {
 import { isLeanMode, toLeanTool } from '../../utils/model/leanMode.js'
 import { getMainLoopModel } from '../../utils/model/model.js'
 import { getModelCapability } from '../../utils/model/modelCapabilities.js'
+import {
+  currentModelProfile,
+  currentProfileTarget,
+  modelProfilePath,
+  modelProfilesDirectory,
+  readModelProfile,
+} from '../../utils/model/modelProfile.js'
 import { getAPIProvider } from '../../utils/model/providers.js'
 import { activeServerProfile } from '../../utils/model/serverProfile.js'
 import { isSearchExtraToolsEnabled } from '../../utils/searchExtraTools.js'
@@ -39,6 +46,22 @@ const SERVER_URL_ENV: Record<string, string> = {
   gemini: 'GEMINI_BASE_URL',
   grok: 'GROK_BASE_URL',
   firstParty: 'ANTHROPIC_BASE_URL',
+}
+
+function shownModelProfile(
+  provider: string,
+  flagModel: string | undefined,
+): SetupInput['modelProfile'] {
+  const target =
+    provider === 'openai'
+      ? currentProfileTarget(process.env, flagModel)
+      : undefined
+  if (!target) return undefined
+  const directory = modelProfilesDirectory()
+  return {
+    path: modelProfilePath(directory, target),
+    profile: readModelProfile(directory, target),
+  }
 }
 
 function contextWindowFor(model: string): Sourced<number> {
@@ -185,6 +208,7 @@ export async function collectSetupInput(
       signedIn: Boolean(process.env.OPENAI_AUTH_MODE),
       override: process.env.CCZ_PROMPT,
       serverSetting: activeServerProfile()?.prompt,
+      profileStyle: currentModelProfile()?.chosen.promptStyle,
     },
     systemPrompt: await getSystemPrompt(tools, model),
     loadedTools: await toToolDefinitions(loaded, tools, model),
@@ -193,5 +217,6 @@ export async function collectSetupInput(
     outputLimit: await outputLimitFor(model, provider),
     effort: effortFor(model, envSource),
     estimateTokens: roughTokenCountEstimation,
+    modelProfile: shownModelProfile(provider, flagModel),
   }
 }

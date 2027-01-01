@@ -1,4 +1,5 @@
 import { chooseLeanMode, isOpenModel } from '../../utils/model/leanMode.js'
+import { formatModelProfile, type ShownModelProfile } from './modelProfile.js'
 
 const SECTION_NAME_MAX_CHARS = 60
 const PROVIDER_MODEL_ENV: Record<string, string> = {
@@ -21,6 +22,7 @@ export type LeanInputs = {
   signedIn?: boolean
   override?: string
   serverSetting?: 'lean' | 'full'
+  profileStyle?: 'lean' | 'full'
 }
 
 export type Sourced<T> = { value: T; source: string }
@@ -43,6 +45,7 @@ export type SetupInput = {
   outputLimit: Sourced<number>
   effort: Sourced<string | number | null>
   estimateTokens: (text: string) => number
+  modelProfile?: ShownModelProfile
 }
 
 type Sized = { name: string; chars: number }
@@ -62,6 +65,7 @@ export type SetupReport = {
   contextWindow: Sourced<number>
   outputLimit: Sourced<number>
   effort: Sourced<string | number | null>
+  modelProfile: ShownModelProfile | null
 }
 
 export function hostOnly(url: string | undefined): string | null {
@@ -127,6 +131,11 @@ export function describePromptStyle(
     return {
       style,
       reason: `server profile sets prompt to ${lean.serverSetting}`,
+    }
+  if (lean.profileStyle)
+    return {
+      style,
+      reason: `model profile chooses ${lean.profileStyle}`,
     }
   const model = lean.model || 'none'
   return {
@@ -196,6 +205,7 @@ export function buildSetupReport(input: SetupInput): SetupReport {
     contextWindow: input.contextWindow,
     outputLimit: input.outputLimit,
     effort: input.effort,
+    modelProfile: input.modelProfile ?? null,
   }
 }
 
@@ -227,5 +237,7 @@ export function formatSetupReport(report: SetupReport): string {
     ...(report.deferredTools.count
       ? [`  ${report.deferredTools.names.join(', ')}`]
       : []),
+    '',
+    ...formatModelProfile(report.modelProfile),
   ].join('\n')
 }

@@ -19,6 +19,21 @@ type Lane = { running: number; waiting: Waiter[] }
 
 const lanes = new Map<string, Lane>()
 
+export function pickServerProfile(
+  profiles: Record<string, ServerProfile>,
+  url: string,
+  model: string | undefined,
+): ServerProfile | undefined {
+  const onAddress = Object.values(profiles).filter(
+    profile => profile.baseUrl === url,
+  )
+  if (!model) return onAddress[0]
+  return (
+    onAddress.find(profile => profile.model === model) ??
+    onAddress.find(profile => !profile.model)
+  )
+}
+
 export function activeServerProfile(): ServerProfile | undefined {
   if (process.env.OPENAI_AUTH_MODE) return undefined
   const url = process.env.OPENAI_BASE_URL
@@ -27,7 +42,7 @@ export function activeServerProfile(): ServerProfile | undefined {
     string,
     ServerProfile
   >
-  return Object.values(profiles).find(profile => profile.baseUrl === url)
+  return pickServerProfile(profiles, url, process.env.OPENAI_MODEL)
 }
 
 export function findProfileForModel(

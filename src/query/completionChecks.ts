@@ -1,6 +1,11 @@
 import type { Message } from '../types/message.js'
 import { isEnvTruthy } from '../utils/envUtils.js'
 import { isLeanMode } from '../utils/model/leanMode.js'
+import {
+  COMPLETION_CHECK_NAMES,
+  type CompletionCheckName,
+  currentModelProfile,
+} from '../utils/model/modelProfile.js'
 import { getSettings_DEPRECATED } from '../utils/settings/settings.js'
 import type { TurnRecord } from '../utils/turnRecord.js'
 
@@ -48,8 +53,28 @@ const VERBS_THAT_NEED_NO_TOOL = new Set([
 const SENTENCE_BREAK = /(?<=[.!?:;])\s+|\n+/
 const TRAILING_MARKUP = /[\s*_`)"']+$/
 
+export function withProfileChecks(
+  switches: CompletionSwitches,
+  settings: Partial<CompletionSwitches> | undefined,
+  chosen: readonly CompletionCheckName[] = [],
+): CompletionSwitches {
+  const merged = { ...switches }
+  for (const name of COMPLETION_CHECK_NAMES)
+    merged[name] =
+      switches[name] || (settings?.[name] !== false && chosen.includes(name))
+  return merged
+}
+
 export function readCompletionSwitches(): CompletionSwitches {
   const settings = getSettings_DEPRECATED()?.completionChecks
+  return withProfileChecks(readOwnSwitches(settings), settings, [
+    ...(currentModelProfile()?.chosen.completionChecks ?? []),
+  ])
+}
+
+function readOwnSwitches(
+  settings: Partial<CompletionSwitches> | undefined,
+): CompletionSwitches {
   return {
     evidence:
       settings?.evidence === true ||
