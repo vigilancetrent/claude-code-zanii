@@ -18,6 +18,12 @@ export type StatusLineCommandInput = {
     current_dir: string // 进程 cwd
     project_dir: string // 项目根（原始 cwd）
     added_dirs: string[] // 附加工作区目录列表
+    git_worktree?: string
+    repo?: {
+      host: string
+      owner: string
+      name: string
+    }
   }
   version: string // CLI 版本号（MACRO.VERSION）
   output_style: {
@@ -50,6 +56,22 @@ export type StatusLineCommandInput = {
   }
   effort?: {
     level: string
+  }
+  thinking?: {
+    enabled: boolean
+  }
+  fast_mode?: boolean
+  prompt_id?: string
+  prompt_cache?: {
+    warm: boolean
+    caching_observed: boolean
+    expires_at: number | null
+    hit_ratio: number | null
+  }
+  pr?: {
+    number: number
+    url: string
+    review_state: string
   }
   vim?: {
     mode: string // 当前 Vim 模式标签（如 INSERT）

@@ -9,6 +9,7 @@ import {
   getKairosActive,
   getMainThreadAgentType,
   getOriginalCwd,
+  getPromptId,
   getSessionId,
 } from '../bootstrap/state.js';
 import { DEFAULT_OUTPUT_STYLE_NAME } from '../constants/outputStyles.js';
@@ -45,6 +46,14 @@ import { type EffortValue, getDisplayedEffortLevel, modelSupportsEffort } from '
 import { isVimModeEnabled } from './PromptInput/utils.js';
 import { computeHitRate, tokenSignature } from '../utils/cacheStats.js';
 import { onResponse as cacheOnResponse, getCacheStatsState, initCacheStatsState } from '../utils/cacheStatsState.js';
+import { getFastModeState, isFastModeEnabled } from '../utils/fastMode.js';
+import { getLastFetchedPrStatus } from '../utils/ghPrStatus.js';
+import {
+  buildPromptCacheField,
+  delayUntilNextBoundaryMs,
+  PROMPT_CACHE_TTL_MS,
+} from '../utils/statusLine/inputFields.js';
+import { getWorkspaceGitFields, type WorkspaceGitFields } from '../utils/statusLine/workspaceGit.js';
 import { BuiltinStatusLine } from './BuiltinStatusLine.js';
 import { formatTokens } from 'src/utils/format.js';
 
@@ -52,7 +61,7 @@ import { formatTokens } from 'src/utils/format.js';
 // CachePill — cache hit-rate + 1-hour TTL countdown pill
 // ---------------------------------------------------------------------------
 
-const CACHE_TTL_MS = 60 * 60 * 1000; // 60 minutes
+const CACHE_TTL_MS = PROMPT_CACHE_TTL_MS;
 
 function padTwo(n: number): string {
   return String(Math.floor(n)).padStart(2, '0');
@@ -214,6 +223,19 @@ export function statusLineShouldDisplay(settings: ReadonlySettings): boolean {
   return settings?.statusLineEnabled === true || !!settings?.statusLine?.command;
 }
 
+type StatusLineSessionToggles = {
+  thinkingEnabled?: boolean;
+  fastMode?: boolean;
+};
+
+type BoundaryTimerRef = React.RefObject<ReturnType<typeof setTimeout> | undefined>;
+
+function clearBoundaryTimer(timerRef: BoundaryTimerRef): void {
+  if (timerRef.current === undefined) return;
+  clearTimeout(timerRef.current);
+  timerRef.current = undefined;
+}
+
 function buildStatusLineCommandInput(
   permissionMode: PermissionMode,
   exceeds200kTokens: boolean,
@@ -223,6 +245,8 @@ function buildStatusLineCommandInput(
   mainLoopModel: ModelName,
   vimMode?: VimMode,
   effortValue?: EffortValue,
+  sessionToggles: StatusLineSessionToggles = {},
+  workspaceGit: WorkspaceGitFields = {},
 ): StatusLineCommandInput {
   const agentType = getMainThreadAgentType();
   const worktreeSession = getCurrentWorktreeSession();
@@ -239,6 +263,9 @@ function buildStatusLineCommandInput(
 
   const sessionId = getSessionId();
   const sessionName = getCurrentSessionTitle(sessionId);
+  const promptId = getPromptId();
+  const promptCache = buildPromptCacheField(getCacheStatsState(), Date.now());
+  const pullRequest = getLastFetchedPrStatus();
   const rawUtil = getRawUtilization();
   const rateLimits: NonNullable<StatusLineCommandInput['rate_limits']> = {
     ...(rawUtil.five_hour && {
@@ -265,6 +292,7 @@ function buildStatusLineCommandInput(
       current_dir: getCwd(),
       project_dir: getOriginalCwd(),
       added_dirs: addedDirs,
+      ...workspaceGit,
     },
     version: MACRO.VERSION,
     output_style: {
@@ -288,6 +316,19 @@ function buildStatusLineCommandInput(
     exceeds_200k_tokens: exceeds200kTokens,
     ...(modelSupportsEffort(runtimeModel) && {
       effort: { level: getDisplayedEffortLevel(runtimeModel, effortValue) },
+    }),
+    thinking: { enabled: sessionToggles.thinkingEnabled !== false },
+    ...(isFastModeEnabled() && {
+      fast_mode: getFastModeState(mainLoopModel, sessionToggles.fastMode) === 'on',
+    }),
+    ...(promptId && { prompt_id: promptId }),
+    ...(promptCache && { prompt_cache: promptCache }),
+    ...(pullRequest && {
+      pr: {
+        number: pullRequest.number,
+        url: pullRequest.url,
+        review_state: pullRequest.reviewState,
+      },
     }),
     ...((rateLimits.five_hour || rateLimits.seven_day) && {
       rate_limits: rateLimits,
@@ -352,6 +393,13 @@ function StatusLineInner({ messagesRef, lastAssistantMessageId, vimMode }: Props
   const effortValue = useAppState(s => s.effortValue);
   const effortValueRef = useRef(effortValue);
   effortValueRef.current = effortValue;
+  const thinkingEnabled = useAppState(s => s.thinkingEnabled);
+  const fastMode = useAppState(s => s.fastMode);
+  const sessionTogglesRef = useRef<StatusLineSessionToggles>({});
+  sessionTogglesRef.current = { thinkingEnabled, fastMode };
+  const rateLimitResetTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cacheExpiryTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const doUpdateRef = useRef<() => Promise<void>>(async () => {});
   const permissionModeRef = useRef(permissionMode);
   permissionModeRef.current = permissionMode;
   const addedDirsRef = useRef(additionalWorkingDirectories);
@@ -379,6 +427,19 @@ function StatusLineInner({ messagesRef, lastAssistantMessageId, vimMode }: Props
 
   // True when the next invocation should log its result (first run or after settings reload)
   const logNextResultRef = useRef(true);
+
+  const refreshAtBoundary = useCallback(
+    (timerRef: BoundaryTimerRef, boundariesEpochSeconds: ReadonlyArray<number | null | undefined>) => {
+      clearBoundaryTimer(timerRef);
+      const delayMs = delayUntilNextBoundaryMs(boundariesEpochSeconds, Date.now());
+      if (delayMs === null) return;
+      timerRef.current = setTimeout(() => {
+        timerRef.current = undefined;
+        void doUpdateRef.current();
+      }, delayMs);
+    },
+    [],
+  );
 
   // Stable update function — reads latest values from refs
   const doUpdate = useCallback(async () => {
@@ -411,6 +472,13 @@ function StatusLineInner({ messagesRef, lastAssistantMessageId, vimMode }: Props
         previousStateRef.current.exceeds200kTokens = exceeds200kTokens;
       }
 
+      const latestUsage = getCurrentUsage(msgs);
+      if (latestUsage !== null) {
+        cacheOnResponse(latestUsage);
+      }
+      const workspaceGit = await getWorkspaceGitFields(getCwd());
+      if (controller.signal.aborted) return;
+
       const statusInput = buildStatusLineCommandInput(
         permissionModeRef.current,
         exceeds200kTokens,
@@ -420,7 +488,16 @@ function StatusLineInner({ messagesRef, lastAssistantMessageId, vimMode }: Props
         mainLoopModelRef.current,
         vimModeRef.current,
         effortValueRef.current,
+        sessionTogglesRef.current,
+        workspaceGit,
       );
+      refreshAtBoundary(rateLimitResetTimerRef, [
+        statusInput.rate_limits?.five_hour?.resets_at,
+        statusInput.rate_limits?.seven_day?.resets_at,
+      ]);
+      refreshAtBoundary(cacheExpiryTimerRef, [
+        statusInput.prompt_cache?.warm ? statusInput.prompt_cache.expires_at : null,
+      ]);
 
       const text = await executeStatusLineCommand(statusInput, controller.signal, undefined, logResult);
       if (!controller.signal.aborted) {
@@ -432,7 +509,8 @@ function StatusLineInner({ messagesRef, lastAssistantMessageId, vimMode }: Props
     } catch {
       // Silently ignore errors in status line updates
     }
-  }, [messagesRef, setAppState]);
+  }, [messagesRef, setAppState, refreshAtBoundary]);
+  doUpdateRef.current = doUpdate;
 
   // Stable debounced schedule function — no deps, uses refs
   const scheduleUpdate = useCallback(() => {
@@ -470,7 +548,7 @@ function StatusLineInner({ messagesRef, lastAssistantMessageId, vimMode }: Props
   // When the statusLine command changes (hot reload), log the next result
   useEffect(() => {
     scheduleUpdate();
-  }, [effortValue, scheduleUpdate]);
+  }, [effortValue, thinkingEnabled, fastMode, scheduleUpdate]);
 
   const refreshIntervalSeconds = settings?.statusLine?.refreshInterval;
   useEffect(() => {
@@ -527,6 +605,8 @@ function StatusLineInner({ messagesRef, lastAssistantMessageId, vimMode }: Props
       if (debounceTimerRef.current !== undefined) {
         clearTimeout(debounceTimerRef.current);
       }
+      clearBoundaryTimer(rateLimitResetTimerRef);
+      clearBoundaryTimer(cacheExpiryTimerRef);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Only run once on mount, not when doUpdate changes

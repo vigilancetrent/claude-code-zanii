@@ -18,6 +18,12 @@ export type PrStatus = {
 
 const GH_TIMEOUT_MS = 5000
 
+let lastFetchedPrStatus: PrStatus | null = null
+
+export function getLastFetchedPrStatus(): PrStatus | null {
+  return lastFetchedPrStatus
+}
+
 /**
  * Derive review state from GitHub API values.
  * Draft PRs always show as 'draft' regardless of reviewDecision.
@@ -44,6 +50,11 @@ export function deriveReviewState(
  * Also returns null if the PR's head branch is the default branch (e.g., main/master).
  */
 export async function fetchPrStatus(): Promise<PrStatus | null> {
+  lastFetchedPrStatus = await lookUpPrStatus()
+  return lastFetchedPrStatus
+}
+
+async function lookUpPrStatus(): Promise<PrStatus | null> {
   const isGit = await getIsGit()
   if (!isGit) return null
 

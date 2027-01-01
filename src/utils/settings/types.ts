@@ -843,9 +843,21 @@ export const SettingsSchema = lazySchema(() =>
           command: z.string(),
           padding: z.number().optional(),
           refreshInterval: z.number().optional(),
+          hideVimModeIndicator: z
+            .boolean()
+            .optional()
+            .describe(
+              'Hide the built-in "-- INSERT --" text, for a status line script that prints the vim mode itself',
+            ),
         })
         .optional()
         .describe('Custom status line display configuration'),
+      vimInsertModeRemaps: z
+        .record(z.string(), z.literal('escape'))
+        .optional()
+        .describe(
+          'Two-key sequences that act as Escape in vim INSERT mode, for example {"jj": "escape"}',
+        ),
       // Toggle for the fork's built-in status line (BuiltinStatusLine + CachePill).
       // Toggled by the /statusline command. Default false → no rendering.
       statusLineEnabled: z

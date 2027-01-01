@@ -24,8 +24,10 @@ import { jsonParse } from '../utils/slowOperations.js'
 import { DEFAULT_BINDINGS } from './defaultBindings.js'
 import { parseBindings } from './parser.js'
 import type { KeybindingBlock, ParsedBinding } from './types.js'
+import { toEffectiveUserBlocks } from './upstreamCompat.js'
 import {
   checkDuplicateKeysInJson,
+  formatWarning,
   type KeybindingWarning,
   validateBindings,
 } from './validate.js'
@@ -123,6 +125,30 @@ function getDefaultParsedBindings(): ParsedBinding[] {
   return parseBindings(DEFAULT_BINDINGS)
 }
 
+function mergeUserBlocks(
+  userBlocks: KeybindingBlock[],
+  fileContent: string,
+  userPath: string,
+  defaultBindings: ParsedBinding[],
+): KeybindingsLoadResult {
+  const userParsed = parseBindings(toEffectiveUserBlocks(userBlocks))
+  logForDebugging(
+    `[keybindings] Loaded ${userParsed.length} user bindings from ${userPath}`,
+  )
+  const bindings = [...defaultBindings, ...userParsed]
+
+  logCustomBindingsLoadedOncePerDay(userParsed.length)
+
+  const warnings = [
+    ...checkDuplicateKeysInJson(fileContent),
+    ...validateBindings(userBlocks, bindings),
+  ]
+  for (const warning of warnings) {
+    logForDebugging(`[keybindings] ${formatWarning(warning)}`)
+  }
+  return { bindings, warnings }
+}
+
 /**
  * Load and parse keybindings from user config file.
  * Returns merged default + user bindings along with validation warnings.
@@ -188,31 +214,7 @@ export async function loadKeybindings(): Promise<KeybindingsLoadResult> {
       }
     }
 
-    const userParsed = parseBindings(userBlocks)
-    logForDebugging(
-      `[keybindings] Loaded ${userParsed.length} user bindings from ${userPath}`,
-    )
-
-    // User bindings come after defaults, so they override
-    const mergedBindings = [...defaultBindings, ...userParsed]
-
-    logCustomBindingsLoadedOncePerDay(userParsed.length)
-
-    // Run validation on user config
-    // First check for duplicate keys in raw JSON (JSON.parse silently drops earlier values)
-    const duplicateKeyWarnings = checkDuplicateKeysInJson(content)
-    const warnings = [
-      ...duplicateKeyWarnings,
-      ...validateBindings(userBlocks, mergedBindings),
-    ]
-
-    if (warnings.length > 0) {
-      logForDebugging(
-        `[keybindings] Found ${warnings.length} validation issue(s)`,
-      )
-    }
-
-    return { bindings: mergedBindings, warnings }
+    return mergeUserBlocks(userBlocks, content, userPath, defaultBindings)
   } catch (error) {
     // File doesn't exist - use defaults (user can run /keybindings to create)
     if (isENOENT(error)) {
@@ -315,31 +317,31 @@ export function loadKeybindingsSyncWithWarnings(): KeybindingsLoadResult {
       return { bindings: cachedBindings, warnings: cachedWarnings }
     }
 
-    const userParsed = parseBindings(userBlocks)
-    logForDebugging(
-      `[keybindings] Loaded ${userParsed.length} user bindings from ${userPath}`,
+    const merged = mergeUserBlocks(
+      userBlocks,
+      content,
+      userPath,
+      defaultBindings,
     )
-    cachedBindings = [...defaultBindings, ...userParsed]
-
-    logCustomBindingsLoadedOncePerDay(userParsed.length)
-
-    // Run validation - check for duplicate keys in raw JSON first
-    const duplicateKeyWarnings = checkDuplicateKeysInJson(content)
-    cachedWarnings = [
-      ...duplicateKeyWarnings,
-      ...validateBindings(userBlocks, cachedBindings),
-    ]
-    if (cachedWarnings.length > 0) {
-      logForDebugging(
-        `[keybindings] Found ${cachedWarnings.length} validation issue(s)`,
-      )
-    }
-
-    return { bindings: cachedBindings, warnings: cachedWarnings }
-  } catch {
-    // File doesn't exist or error - use defaults (user can run /keybindings to create)
+    cachedBindings = merged.bindings
+    cachedWarnings = merged.warnings
+    return merged
+  } catch (error) {
     cachedBindings = defaultBindings
     cachedWarnings = []
+    if (isENOENT(error)) {
+      return { bindings: cachedBindings, warnings: cachedWarnings }
+    }
+    logForDebugging(
+      `[keybindings] Error loading ${userPath}: ${errorMessage(error)}`,
+    )
+    cachedWarnings = [
+      {
+        type: 'parse_error',
+        severity: 'error',
+        message: `Failed to parse keybindings.json: ${errorMessage(error)}`,
+      },
+    ]
     return { bindings: cachedBindings, warnings: cachedWarnings }
   }
 }

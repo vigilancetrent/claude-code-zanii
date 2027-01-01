@@ -15,6 +15,11 @@ import {
   executeX,
   type OperatorContext,
 } from '../vim/operators.js'
+import {
+  completesEscapeRemap,
+  INSERT_REMAP_WINDOW_MS,
+  type InsertModeRemaps,
+} from '../vim/insertModeRemaps.js'
 import { type TransitionContext, transition } from '../vim/transitions.js'
 import {
   createInitialPersistentState,
@@ -31,6 +36,7 @@ type UseVimInputProps = Omit<UseTextInputProps, 'inputFilter'> & {
   onRedo?: () => void
   onSearch?: () => void
   inputFilter?: UseTextInputProps['inputFilter']
+  insertModeRemaps?: InsertModeRemaps
 }
 
 export function useVimInput(props: UseVimInputProps): VimInputState {
@@ -39,6 +45,9 @@ export function useVimInput(props: UseVimInputProps): VimInputState {
 
   const persistentRef = React.useRef<PersistentState>(
     createInitialPersistentState(),
+  )
+  const lastInsertKeyRef = React.useRef<{ char: string; at: number } | null>(
+    null,
   )
 
   // inputFilter is applied once at the top of handleVimInput (not here) so
@@ -60,26 +69,36 @@ export function useVimInput(props: UseVimInputProps): VimInputState {
     [textInput, onModeChange],
   )
 
+  const enterNormalModeAt = useCallback(
+    (text: string, offset: number, insertedText: string): void => {
+      if (insertedText) {
+        persistentRef.current.lastChange = {
+          type: 'insert',
+          text: insertedText,
+        }
+      }
+
+      const canMoveLeft = offset > 0 && text[offset - 1] !== '\n'
+      const normalModeOffset = canMoveLeft ? offset - 1 : offset
+      if (normalModeOffset !== textInput.offset) {
+        textInput.setOffset(normalModeOffset)
+      }
+
+      vimStateRef.current = { mode: 'NORMAL', command: { type: 'idle' } }
+      setMode('NORMAL')
+      onModeChange?.('NORMAL')
+    },
+    [onModeChange, textInput],
+  )
+
   const switchToNormalMode = useCallback((): void => {
     const current = vimStateRef.current
-    if (current.mode === 'INSERT' && current.insertedText) {
-      persistentRef.current.lastChange = {
-        type: 'insert',
-        text: current.insertedText,
-      }
-    }
-
-    // Vim behavior: move cursor left by 1 when exiting insert mode
-    // (unless at beginning of line or at offset 0)
-    const offset = textInput.offset
-    if (offset > 0 && props.value[offset - 1] !== '\n') {
-      textInput.setOffset(offset - 1)
-    }
-
-    vimStateRef.current = { mode: 'NORMAL', command: { type: 'idle' } }
-    setMode('NORMAL')
-    onModeChange?.('NORMAL')
-  }, [onModeChange, textInput, props.value])
+    enterNormalModeAt(
+      props.value,
+      textInput.offset,
+      current.mode === 'INSERT' ? current.insertedText : '',
+    )
+  }, [enterNormalModeAt, textInput.offset, props.value])
 
   function createOperatorContext(
     cursor: Cursor,
@@ -214,6 +233,38 @@ export function useVimInput(props: UseVimInputProps): VimInputState {
     }
 
     if (state.mode === 'INSERT') {
+      const previousKey = lastInsertKeyRef.current
+      const typedChar =
+        input.length === 1 && !key.meta && !key.backspace && !key.delete
+          ? input
+          : null
+      lastInsertKeyRef.current =
+        typedChar === null ? null : { char: typedChar, at: Date.now() }
+      if (
+        typedChar !== null &&
+        previousKey !== null &&
+        Date.now() - previousKey.at <= INSERT_REMAP_WINDOW_MS &&
+        props.value[textInput.offset - 1] === previousKey.char &&
+        completesEscapeRemap(
+          props.insertModeRemaps,
+          previousKey.char,
+          typedChar,
+        )
+      ) {
+        lastInsertKeyRef.current = null
+        const offsetOfFirstKey = textInput.offset - 1
+        const textWithoutFirstKey =
+          props.value.slice(0, offsetOfFirstKey) +
+          props.value.slice(textInput.offset)
+        props.onChange(textWithoutFirstKey)
+        enterNormalModeAt(
+          textWithoutFirstKey,
+          offsetOfFirstKey,
+          state.insertedText.slice(0, -1),
+        )
+        return
+      }
+
       // Track inserted text for dot-repeat
       if (key.backspace || key.delete) {
         if (state.insertedText.length > 0) {

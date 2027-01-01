@@ -195,6 +195,7 @@ export function PromptInputFooterLeftSide({
   historyFailedMatch,
   onOpenTasksDialog,
 }: Props): React.ReactNode {
+  const hideVimModeIndicator = useAppState(s => s.settings.statusLine?.hideVimModeIndicator === true);
   if (exitMessage.show) {
     return (
       <Text dimColor key="exit-message">
@@ -210,7 +211,7 @@ export function PromptInputFooterLeftSide({
     );
   }
 
-  const showVim = isVimModeEnabled() && vimMode === 'INSERT' && !isSearching;
+  const showVim = isVimModeEnabled() && vimMode === 'INSERT' && !isSearching && !hideVimModeIndicator;
 
   return (
     <Box justifyContent="flex-start" gap={1}>

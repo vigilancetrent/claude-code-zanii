@@ -1,6 +1,7 @@
 import chalk from 'chalk';
 import React from 'react';
 import { useClipboardImageHint } from '../hooks/useClipboardImageHint.js';
+import { useSettings } from '../hooks/useSettings.js';
 import { useVimInput } from '../hooks/useVimInput.js';
 import { Box, color, useTerminalFocus, useTheme } from '@anthropic/ink';
 import type { VimTextInputProps } from '../types/textInputTypes.js';
@@ -18,7 +19,10 @@ export default function VimTextInput(props: Props): React.ReactNode {
   // Show hint when terminal regains focus and clipboard has an image
   useClipboardImageHint(isTerminalFocused, !!props.onImagePaste);
 
+  const insertModeRemaps = useSettings().vimInsertModeRemaps;
+
   const vimInputState = useVimInput({
+    insertModeRemaps,
     value: props.value,
     onChange: props.onChange,
     onSubmit: props.onSubmit,

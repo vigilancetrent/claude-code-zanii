@@ -15,6 +15,7 @@ An index of every page in this folder. Each line gives the page title and its fi
 - [CCZ Memory System Improvements](ccz-memory-improvements.md): Plan to close gaps between CCZ and TencentDB Agent Memory (TAM).
 - [CCZ Memory Improvement Plan](ccz-memory-plan.md): Derived from analysis of TencentDB Agent Memory
 - [Channels: 外部频道消息接入](channels.md): 启动参数：`--channels` / `--dangerously-load-development-channels`
+- [Keybindings file and status line input](keybindings-and-status-line-compat.md): A `keybindings.json` file or a status line script written for Claude Code also works in ccz.
 - [Use your ChatGPT plan in Zanii](chatgpt-subscription.md): Zanii can authorize eligible model requests with your own ChatGPT account.
 - [Chrome Use: 浏览器自动化快速指南](chrome-use-mcp.md): 让 Claude Code 直接控制你的 Chrome 浏览器，用自然语言完成网页操作。
 - [Claude in Chrome: 用户操作指南](claude-in-chrome-mcp.md): Claude in Chrome 让 Claude Code 直接控制你的 Chrome 浏览器。

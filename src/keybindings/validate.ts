@@ -9,6 +9,11 @@ import type {
   KeybindingContextName,
   ParsedBinding,
 } from './types.js'
+import {
+  CONTEXT_ALIASES,
+  findKeystrokeProblem,
+  isKnownAction,
+} from './upstreamCompat.js'
 
 /**
  * Types of validation issues that can occur with keybindings.
@@ -76,6 +81,7 @@ const VALID_CONTEXTS: KeybindingContextName[] = [
   'MessageSelector',
   'DiffDialog',
   'ModelPicker',
+  'EffortPanel',
   'Scroll',
   'Select',
   'Plugin',
@@ -85,13 +91,27 @@ const VALID_CONTEXTS: KeybindingContextName[] = [
  * Type guard to check if a string is a valid context name.
  */
 function isValidContext(value: string): value is KeybindingContextName {
-  return (VALID_CONTEXTS as readonly string[]).includes(value)
+  return (
+    (VALID_CONTEXTS as readonly string[]).includes(value) ||
+    value in CONTEXT_ALIASES
+  )
 }
 
 /**
  * Validate a single keystroke string and return any parse errors.
  */
 function validateKeystroke(keystroke: string): KeybindingWarning | null {
+  const problem = findKeystrokeProblem(keystroke)
+  if (problem) {
+    return {
+      type: 'parse_error',
+      severity: 'error',
+      message: problem.message,
+      key: keystroke,
+      suggestion: problem.suggestion,
+    }
+  }
+
   const parts = keystroke.toLowerCase().split('+')
 
   for (const part of parts) {
@@ -243,6 +263,15 @@ function validateBlock(
           action,
         })
       }
+    } else if (typeof action === 'string' && !isKnownAction(action)) {
+      warnings.push({
+        type: 'invalid_action',
+        severity: 'warning',
+        message: `Unknown action "${action}" for "${key}". The binding is skipped and the default stays.`,
+        key,
+        context: contextName,
+        action,
+      })
     }
   }
 
