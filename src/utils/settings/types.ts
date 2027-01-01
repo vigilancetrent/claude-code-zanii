@@ -532,6 +532,12 @@ export const SettingsSchema = lazySchema(() =>
         .describe(
           'USD per million tokens by model id (exact or prefix match) so /cost is right for OpenAI-compatible, Gemini and local models.',
         ),
+      resumeInterruptedSessions: z
+        .enum(['notify', 'off'])
+        .optional()
+        .describe(
+          'What to do at start when an earlier session in this folder stopped in the middle of a turn. "notify" (default) lists it with the command to continue it. "off" writes and reads no turn markers.',
+        ),
       planModel: z
         .string()
         .optional()

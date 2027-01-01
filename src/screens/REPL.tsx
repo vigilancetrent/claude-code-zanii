@@ -474,6 +474,8 @@ import { useRateLimitWarningNotification } from 'src/hooks/notifs/useRateLimitWa
 import { useDeprecationWarningNotification } from 'src/hooks/notifs/useDeprecationWarningNotification.js';
 import { useNpmDeprecationNotification } from 'src/hooks/notifs/useNpmDeprecationNotification.js';
 import { useHelperModelWarnings } from 'src/hooks/notifs/useHelperModelWarnings.js';
+import { useInterruptedSessionsNotice } from 'src/hooks/notifs/useInterruptedSessionsNotice.js';
+import { beginTurnMarker, endTurnMarker } from 'src/utils/interruptedSessions/sessionTurnMarker.js';
 import { useSessionOpenElsewhereNotification } from 'src/hooks/notifs/useSessionOpenElsewhereNotification.js';
 import { useIDEStatusIndicator } from 'src/hooks/notifs/useIDEStatusIndicator.js';
 import { useModelMigrationNotifications } from 'src/hooks/notifs/useModelMigrationNotifications.js';
@@ -1541,6 +1543,14 @@ export function REPL({
     }
     rawSetMessages(next);
   }, []);
+  useInterruptedSessionsNotice(notice => setMessages(prev => [...prev, createSystemMessage(notice, 'info')]));
+  useEffect(
+    () =>
+      queryGuard.subscribe(() => {
+        if (!queryGuard.isActive) endTurnMarker();
+      }),
+    [queryGuard],
+  );
   // Capture the baseline message count alongside the placeholder text so
   // the render can hide it once displayedMessages grows past the baseline.
   const setUserInputOnProcessing = useCallback((input: string | undefined) => {
@@ -3801,6 +3811,15 @@ export function REPL({
           });
         return false;
       }
+
+      const firstRequestMessage = newMessages.find(m => m.type === 'user' && !m.isMeta);
+      beginTurnMarker(
+        (firstRequestMessage?.type === 'user'
+          ? getContentText(firstRequestMessage.message!.content as string | ContentBlockParam[])
+          : null) ??
+          input ??
+          '',
+      );
 
       try {
         pipeReturnHadErrorRef.current = false;
