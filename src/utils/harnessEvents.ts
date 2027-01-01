@@ -23,6 +23,7 @@ export type HarnessEventName =
   | 'agent_idle_stop'
   | 'subagent_unfinished'
   | 'main_unfinished'
+  | 'tool_results_trimmed'
 
 export type HarnessEvent = {
   at: string

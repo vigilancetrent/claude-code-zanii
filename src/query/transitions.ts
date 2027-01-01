@@ -14,6 +14,7 @@ export type Terminal =
 export type Continue =
   | { reason: 'collapse_drain_retry'; committed: number }
   | { reason: 'reactive_compact_retry' }
+  | { reason: 'tool_result_trim_retry'; trimmedResults: number }
   | { reason: 'max_output_tokens_escalate' }
   | { reason: 'max_output_tokens_recovery'; attempt: number }
   | { reason: 'stop_hook_blocking' }

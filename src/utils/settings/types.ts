@@ -649,6 +649,12 @@ export const SettingsSchema = lazySchema(() =>
         .describe(
           'Context window (tokens) auto-compact should assume; smaller than the model window means earlier compaction. Set with /autocompact.',
         ),
+      trimToolResultsOnOverflow: z
+        .boolean()
+        .optional()
+        .describe(
+          'Experiment, off by default. When a request no longer fits the context window, shorten old oversized tool results and retry once before compacting the conversation. Same as CCZ_TRIM_TOOL_RESULTS=1.',
+        ),
       toolResultMaxChars: z
         .record(z.string(), z.number().int().positive())
         .optional()

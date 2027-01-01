@@ -1,5 +1,11 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
 import { recordHarnessEvent } from './utils/harnessEvents.js'
+import { isEnvTruthy } from './utils/envUtils.js'
+import { getInitialSettings } from './utils/settings/settings.js'
+import {
+  planOverflowRecovery,
+  TRIM_SWITCH_ENV_NAME,
+} from './services/compact/trimToolResults.js'
 import { wantsFinalCheck } from './query/completionChecks.js'
 import type {
   ToolResultBlockParam,
@@ -1503,6 +1509,38 @@ async function* queryLoop(
             state = next
             continue
           }
+        }
+      }
+      if (isWithheld413 && reactiveCompact) {
+        const recovery = planOverflowRecovery({
+          switchOn:
+            isEnvTruthy(process.env[TRIM_SWITCH_ENV_NAME]) ||
+            getInitialSettings().trimToolResultsOnOverflow === true,
+          alreadyRetried: state.transition?.reason === 'tool_result_trim_retry',
+          messages: messagesForQuery,
+        })
+        if (recovery.step === 'trim_and_retry') {
+          recordHarnessEvent(
+            'tool_results_trimmed',
+            `results=${recovery.trimmedResults} removed_chars=${recovery.removedChars}`,
+          )
+          const next: State = {
+            messages: recovery.messages,
+            toolUseContext,
+            autoCompactTracking: tracking,
+            maxOutputTokensRecoveryCount,
+            hasAttemptedReactiveCompact,
+            maxOutputTokensOverride: undefined,
+            pendingToolUseSummary: undefined,
+            stopHookActive: undefined,
+            turnCount,
+            transition: {
+              reason: 'tool_result_trim_retry',
+              trimmedResults: recovery.trimmedResults,
+            },
+          }
+          state = next
+          continue
         }
       }
       if ((isWithheld413 || isWithheldMedia) && reactiveCompact) {

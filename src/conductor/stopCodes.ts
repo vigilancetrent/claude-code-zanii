@@ -36,6 +36,7 @@ export const STOP_CODE_OF_TERMINAL: Record<Terminal['reason'], StopCode> = {
 export const CONTINUE_REASONS: Record<Continue['reason'], true> = {
   collapse_drain_retry: true,
   reactive_compact_retry: true,
+  tool_result_trim_retry: true,
   max_output_tokens_escalate: true,
   max_output_tokens_recovery: true,
   stop_hook_blocking: true,
