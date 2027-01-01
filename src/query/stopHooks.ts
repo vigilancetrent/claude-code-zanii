@@ -1,3 +1,4 @@
+import { wantsMainEvidenceCheck } from './completionChecks.js'
 import { unfinishedWorkReminder } from '../utils/agentEvidence.js'
 import { recordHarnessEvent } from '../utils/harnessEvents.js'
 import { feature } from 'bun:bundle'
@@ -184,10 +185,14 @@ export async function* handleStopHooks(
   }
 
   const isOwnTranscript = toolUseContext.agentType !== 'fork'
-  if (toolUseContext.agentId && isOwnTranscript && !stopHookActive) {
+  const checksEvidence = toolUseContext.agentId || wantsMainEvidenceCheck()
+  if (checksEvidence && isOwnTranscript && !stopHookActive) {
     const reminder = unfinishedWorkReminder(stopHookContext.messages)
     if (reminder) {
-      recordHarnessEvent('subagent_unfinished', toolUseContext.agentType ?? '')
+      recordHarnessEvent(
+        toolUseContext.agentId ? 'subagent_unfinished' : 'main_unfinished',
+        toolUseContext.agentType ?? '',
+      )
       const userMessage = createUserMessage({ content: reminder, isMeta: true })
       yield userMessage
       return { blockingErrors: [userMessage], preventContinuation: false }

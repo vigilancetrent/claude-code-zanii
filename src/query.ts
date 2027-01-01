@@ -1,6 +1,6 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
 import { recordHarnessEvent } from './utils/harnessEvents.js'
-import { isLeanMode } from './utils/model/leanMode.js'
+import { wantsFinalCheck } from './query/completionChecks.js'
 import type {
   ToolResultBlockParam,
   ToolUseBlock,
@@ -1669,7 +1669,7 @@ async function* queryLoop(
             )
           : undefined
       const finalCheck =
-        !emptyReply && !openTasks && isLeanMode()
+        !emptyReply && !openTasks && wantsFinalCheck()
           ? turnGuards?.finalCheckReminder(assistantMessages, request)
           : undefined
       const reminder = emptyReply ?? openTasks ?? finalCheck
