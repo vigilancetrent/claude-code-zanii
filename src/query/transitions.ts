@@ -10,6 +10,7 @@ export type Terminal =
   | { reason: 'hook_stopped' }
   | { reason: 'repeated_tool_call' }
   | { reason: 'max_turns'; turnCount: number }
+  | { reason: 'session_limit' }
 
 export type Continue =
   | { reason: 'collapse_drain_retry'; committed: number }

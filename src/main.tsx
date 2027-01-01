@@ -22,6 +22,8 @@ import { ensureKeychainPrefetchCompleted, startKeychainPrefetch } from './utils/
 startKeychainPrefetch();
 
 import { feature } from 'bun:bundle';
+import { setSessionLimitFlags } from './utils/sessionLimits/enforce.js';
+import { parsePositiveFlag, sessionLimitsFromFlags } from './utils/sessionLimits/limits.js';
 import { Command as CommanderCommand, InvalidArgumentError, Option } from '@commander-js/extra-typings';
 import chalk from 'chalk';
 import { readFileSync } from 'fs';
@@ -1240,7 +1242,7 @@ async function run(): Promise<CommanderCommand> {
     .addOption(
       new Option(
         '--max-turns <turns>',
-        'Maximum number of agentic turns in non-interactive mode. This will early exit the conversation after the specified number of turns. (only works with --print)',
+        'Maximum number of model requests. With --print it ends the run. In an interactive session it is the limit for one user turn and asks before going on.',
       )
         .argParser(Number)
         .hideHelp(),
@@ -1248,7 +1250,7 @@ async function run(): Promise<CommanderCommand> {
     .addOption(
       new Option(
         '--max-budget-usd <amount>',
-        'Maximum dollar amount to spend on API calls (only works with --print)',
+        'Maximum dollar amount to spend on API calls. With --print it ends the run. In an interactive session it asks before going on.',
       ).argParser(value => {
         const amount = Number(value);
         if (isNaN(amount) || amount <= 0) {
@@ -1256,6 +1258,17 @@ async function run(): Promise<CommanderCommand> {
         }
         return amount;
       }),
+    )
+    .addOption(
+      new Option(
+        '--max-session-tokens <tokens>',
+        'Maximum input plus output tokens for the session, helper agents included',
+      ).argParser(value => parsePositiveFlag('--max-session-tokens', value)),
+    )
+    .addOption(
+      new Option('--max-tool-calls <count>', 'Maximum tool calls in one user turn').argParser(value =>
+        parsePositiveFlag('--max-tool-calls', value),
+      ),
     )
     .addOption(
       new Option('--task-budget <tokens>', 'API-side task budget in tokens (output_config.task_budget)')
@@ -1758,6 +1771,7 @@ async function run(): Promise<CommanderCommand> {
 
       // Get isNonInteractiveSession from state (was set before init())
       const isNonInteractiveSession = getIsNonInteractiveSession();
+      setSessionLimitFlags(sessionLimitsFromFlags(options, isNonInteractiveSession));
 
       // Validate that fallback model is different from main model
       if (fallbackModel && options.model && fallbackModel === options.model) {
@@ -4658,6 +4672,21 @@ async function run(): Promise<CommanderCommand> {
       const { stopWork } = await import('./utils/workAutoStart.js');
       const result = stopWork();
       console.log(result.stopped ? `Worker stopped (pid ${result.pid}).` : 'Worker was not running.');
+      process.exit(0);
+    });
+
+  program
+    .command('model-price <model> <inputPerMillion> <outputPerMillion>')
+    .description('Set the price of a model in US dollars per million tokens, stored as modelPricing in user settings')
+    .action(async (model: string, inputPerMillion: string, outputPerMillion: string) => {
+      const { parseModelPriceArgs } = await import('./commands/model-price/parseModelPrice.js');
+      const { saveModelPrice } = await import('./commands/model-price/modelPrice.js');
+      const parsed = parseModelPriceArgs(`${inputPerMillion} ${outputPerMillion}`);
+      if ('error' in parsed) {
+        console.error(parsed.error);
+        process.exit(1);
+      }
+      console.log(saveModelPrice(model, parsed));
       process.exit(0);
     });
 

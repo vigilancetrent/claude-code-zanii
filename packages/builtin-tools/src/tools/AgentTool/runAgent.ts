@@ -1,4 +1,5 @@
 import { endAgentClaims, startAgentClaims } from 'src/utils/fileClaims.js'
+import { SessionLimitReachedError } from 'src/utils/sessionLimits/limits.js'
 import { zaniiRecordAgentRun } from 'src/utils/zaniiAgent.js'
 import { isSubagentThinkingOn } from './limits.js'
 import { loadAgentMemoryPrompt } from './agentMemory.js'
@@ -829,6 +830,15 @@ export async function* runAgent({
 
       // Yield attachment messages (e.g., structured_output) without recording them
       if (message.type === 'attachment') {
+        const attachment = (message as Message).attachment as {
+          type: string
+          message?: string
+        }
+        if (attachment.type === 'session_limit_reached') {
+          throw new SessionLimitReachedError(
+            `${attachment.message ?? 'A session limit was reached.'} This agent was stopped before it finished.`,
+          )
+        }
         // Handle max turns reached signal from query.ts
         if ((message as any).attachment.type === 'max_turns_reached') {
           logForDebugging(

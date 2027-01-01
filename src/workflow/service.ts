@@ -13,6 +13,8 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getProjectRoot } from '../bootstrap/state.js'
 import { logForDebugging } from '../utils/debug.js'
+import { getInitialSettings } from '../utils/settings/settings.js'
+import { resolveWorkflowBudgetTotal } from '@claude-code-best/workflow-engine'
 import { buildHostBundle, makeHostHandle } from './hostHandle.js'
 import { installWorkflowNotifications } from './notifications.js'
 import {
@@ -134,7 +136,10 @@ export function makeService(
     // entering a worktree/subdirectory will not desync named workflow resolution from journal persistence.
     // cwdOverride is for tests only: inject a temp directory (avoids inline persistence writing to the real project directory).
     cwd: cwdOverride ?? getProjectRoot(),
-    budgetTotal: null, // turn-level budget injection point (in future read from settings)
+    budgetTotal: resolveWorkflowBudgetTotal(
+      null,
+      getInitialSettings().workflowTokenBudget,
+    ),
     toolUseId: toolUseContext.toolUseId,
   })
 

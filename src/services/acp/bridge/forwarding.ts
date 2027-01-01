@@ -194,6 +194,7 @@ export async function forwardSessionUpdates(
               break
             }
             case 'error_max_budget_usd':
+            case 'error_session_limit':
             case 'error_max_turns':
             case 'error_max_structured_output_retries':
               if (isError) {

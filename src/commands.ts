@@ -209,6 +209,8 @@ import stickers from './commands/stickers/index.js'
 import advisor from './commands/advisor.js'
 import autonomy from './commands/autonomy.js'
 import provider from './commands/provider.js'
+import modelPrice from './commands/model-price/index.js'
+import stopAll from './commands/stop-all/index.js'
 import { logError } from './utils/log.js'
 import { toError } from './utils/errors.js'
 import { logForDebugging } from './utils/debug.js'
@@ -323,6 +325,8 @@ const COMMANDS = memoize((): Command[] => [
   localMemoryCommand,
   autonomy,
   provider,
+  modelPrice,
+  stopAll,
   artifacts,
   agents,
   branch,

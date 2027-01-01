@@ -271,6 +271,22 @@ const ZERO_COST: ModelCosts = {
   webSearchRequests: 0,
 }
 
+const PROVIDERS_WITHOUT_DEFAULT_PRICE: ReadonlySet<string> = new Set([
+  'openai',
+  'gemini',
+  'grok',
+])
+
+export function isModelPriced(
+  model: string,
+  pricing: Parameters<typeof getConfiguredModelCosts>[1],
+  provider: string,
+): boolean {
+  if (getConfiguredModelCosts(model, pricing)) return true
+  if (MODEL_COSTS[getCanonicalName(model)]) return true
+  return !PROVIDERS_WITHOUT_DEFAULT_PRICE.has(provider)
+}
+
 export function getModelCosts(model: string, usage: Usage): ModelCosts {
   const configured = getConfiguredModelCosts(
     model,
@@ -298,8 +314,7 @@ export function getModelCosts(model: string, usage: Usage): ModelCosts {
     trackUnknownModelCost(model, shortName)
     // A GPT/Qwen/GLM model priced at Anthropic's default rate is a lie;
     // report $0 and let the user set settings.modelPricing.
-    const provider = getAPIProvider()
-    if (provider === 'openai' || provider === 'gemini' || provider === 'grok') {
+    if (PROVIDERS_WITHOUT_DEFAULT_PRICE.has(getAPIProvider())) {
       return ZERO_COST
     }
     return (

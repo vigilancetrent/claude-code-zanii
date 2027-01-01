@@ -26,6 +26,7 @@ export const STOP_CODE_OF_TERMINAL: Record<Terminal['reason'], StopCode> = {
   prompt_too_long: 'context_full',
   repeated_tool_call: 'stuck',
   max_turns: 'stuck',
+  session_limit: 'out_of_budget',
   aborted_streaming: 'interrupted',
   aborted_tools: 'interrupted',
   hook_stopped: 'interrupted',
@@ -50,6 +51,7 @@ export const STOP_CODE_OF_RESULT_SUBTYPE: Record<string, StopCode> = {
   error_max_turns: 'stuck',
   error_max_structured_output_retries: 'stuck',
   error_max_budget_usd: 'out_of_budget',
+  error_session_limit: 'out_of_budget',
 }
 
 const OUTPUT_LIMIT_ERROR = 'max_output_tokens'

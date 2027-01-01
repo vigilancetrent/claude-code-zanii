@@ -136,6 +136,12 @@ import { recordContentReplacement } from './utils/sessionStorage.js'
 import { handleStopHooks } from './query/stopHooks.js'
 import { buildQueryConfig } from './query/config.js'
 import { productionDeps, type QueryDeps } from './query/deps.js'
+import {
+  beginUserTurnForSessionLimits,
+  passSessionLimitGate,
+  recordToolCallsForSessionLimits,
+} from './utils/sessionLimits/enforce.js'
+import { askUserAboutSessionLimit } from './utils/sessionLimits/SessionLimitDialog.js'
 import type { Terminal, Continue } from './query/transitions.js'
 import { feature } from 'bun:bundle'
 import {
@@ -500,12 +506,32 @@ async function* queryLoop(
     state.toolUseContext,
   )
 
+  if (
+    !state.toolUseContext.agentId &&
+    (querySource.startsWith('repl_main_thread') || querySource === 'sdk')
+  ) {
+    beginUserTurnForSessionLimits()
+  }
+
   // eslint-disable-next-line no-constant-condition
   while (true) {
     // Destructure state at the top of each iteration. toolUseContext alone
     // is reassigned within an iteration (queryTracking, messages updates);
     // the rest are read-only between continue sites.
     let { toolUseContext } = state
+
+    const sessionLimitStop = await passSessionLimitGate(
+      toolUseContext,
+      askUserAboutSessionLimit,
+    )
+    if (sessionLimitStop) {
+      yield createAttachmentMessage({
+        type: 'session_limit_reached',
+        limit: sessionLimitStop.hit.name,
+        message: sessionLimitStop.message,
+      })
+      return { reason: 'session_limit' }
+    }
     const {
       messages,
       autoCompactTracking,
@@ -1863,6 +1889,8 @@ async function* queryLoop(
         queryDepth: queryTracking.depth,
       })
     }
+
+    recordToolCallsForSessionLimits(toolUseBlocks.length)
 
     const toolUpdates = streamingToolExecutor
       ? streamingToolExecutor.getRemainingResults()

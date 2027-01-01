@@ -429,6 +429,7 @@ const UndercoverAutoCallout =
 /* eslint-enable custom-rules/no-process-env-top-level, @typescript-eslint/no-require-imports */
 import { activityManager } from '../utils/activityManager.js';
 import { createAbortController } from '../utils/abortController.js';
+import { registerInteractiveHost } from '../utils/sessionLimits/interactiveHost.js';
 import { MCPConnectionManager } from 'src/services/mcp/MCPConnectionManager.js';
 import { useFeedbackSurvey } from 'src/components/FeedbackSurvey/useFeedbackSurvey.js';
 import { useMemorySurvey } from 'src/components/FeedbackSurvey/useMemorySurvey.js';
@@ -2760,6 +2761,22 @@ export function REPL({
       });
     }
   }, [setInputValue, setInputMode, inputValue, setPastedContents]);
+
+  const cancelTurnRef = useRef(onCancel);
+  cancelTurnRef.current = onCancel;
+  useEffect(
+    () =>
+      registerInteractiveHost({
+        showNotice: text => setMessages(prev => [...prev, createSystemMessage(text, 'warning')]),
+        cancelCurrentTurn: () => {
+          if (!queryGuard.isActive) return false;
+          localJSXClosedAtRef.current = 0;
+          cancelTurnRef.current();
+          return true;
+        },
+      }),
+    [setMessages, queryGuard],
+  );
 
   // CancelRequestHandler props - rendered inside KeybindingSetup
   const cancelRequestProps = {
@@ -5313,8 +5330,8 @@ export function REPL({
     hasActiveLocalJsxUI: isShowingLocalJSXCommand,
     isInPlanMode: toolPermissionContext.mode === 'plan',
     isQueryActiveNow: queryGuard.getSnapshot,
-    onContinuationEnqueued: ({ turn, objective }) => {
-      const visibleGoalTurnInput = `Goal auto-continue (${turn}/1): continue advancing "${objective}".`;
+    onContinuationEnqueued: ({ turn, maxRounds, objective }) => {
+      const visibleGoalTurnInput = `Goal auto-continue (${turn}/${maxRounds}): continue advancing "${objective}".`;
       setMessages(oldMessages => [
         ...oldMessages,
         createUserMessage({
@@ -5323,10 +5340,10 @@ export function REPL({
         }),
       ]);
     },
-    onMaxTurnsReached: () => {
+    onMaxTurnsReached: (maxRounds: number) => {
       addNotification({
         key: 'goal-max-turns-reached',
-        text: 'Goal reached max continuation turns (1). Run /goal continue to reset turn counter and continue.',
+        text: `Goal reached max continuation turns (${maxRounds}). Run /goal continue to reset turn counter and continue.`,
         priority: 'immediate',
       });
     },

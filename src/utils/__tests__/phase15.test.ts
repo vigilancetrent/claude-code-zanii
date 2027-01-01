@@ -5,7 +5,9 @@ import { debugMock } from '../../../tests/mocks/debug'
 mock.module('src/utils/log.ts', logMock)
 mock.module('src/utils/debug.ts', debugMock)
 
-const { getConfiguredModelCosts } = await import('../modelCost.js')
+const { getConfiguredModelCosts, isModelPriced } = await import(
+  '../modelCost.js'
+)
 const { withPostEditChecks } = await import('../hooks/hooksConfigSnapshot.js')
 
 describe('modelPricing lookup', () => {
@@ -56,5 +58,23 @@ describe('postEditChecks → PostToolUse hook', () => {
     expect(withPostEditChecks(hooks, { postEditChecks: { lint: '  ' } })).toBe(
       hooks,
     )
+  })
+})
+
+describe('isModelPriced', () => {
+  test('a self-hosted model has no price until modelPricing names it', () => {
+    expect(isModelPriced('qwen3-coder', undefined, 'openai')).toBe(false)
+    expect(isModelPriced('glm-5', undefined, 'gemini')).toBe(false)
+    expect(
+      isModelPriced(
+        'qwen3-coder',
+        { qwen3: { input: 1, output: 2 } },
+        'openai',
+      ),
+    ).toBe(true)
+  })
+
+  test('first party models fall back to a default price', () => {
+    expect(isModelPriced('some-new-model', undefined, 'firstParty')).toBe(true)
   })
 })

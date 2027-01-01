@@ -4,6 +4,8 @@ import {
   type WorkflowPorts,
 } from '@claude-code-best/workflow-engine'
 import { logForDebugging } from '../utils/debug.js'
+import { getInitialSettings } from '../utils/settings/settings.js'
+import { resolveWorkflowBudgetTotal } from '@claude-code-best/workflow-engine'
 import { getProjectRoot } from '../bootstrap/state.js'
 import { getRunsDir } from './persistence.js'
 import {
@@ -58,7 +60,10 @@ function makeHostFactory(): WorkflowPorts['hostFactory'] {
       // resolution (scriptPath/name) and does not affect the agent's execution cwd
       // (the agent gets its own cwd via the toolUseContext inside the host bundle).
       cwd: getProjectRoot(),
-      budgetTotal: null, // turn-level budget injection point (read from settings in the future)
+      budgetTotal: resolveWorkflowBudgetTotal(
+        null,
+        getInitialSettings().workflowTokenBudget,
+      ),
       ...(ctx.toolUseId ? { toolUseId: ctx.toolUseId } : {}),
     }
   }

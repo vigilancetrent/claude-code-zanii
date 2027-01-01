@@ -1454,6 +1454,7 @@ export const SDKResultErrorSchema = lazySchema(() =>
       'error_during_execution',
       'error_max_turns',
       'error_max_budget_usd',
+      'error_session_limit',
       'error_max_structured_output_retries',
     ]),
     duration_ms: z.number(),

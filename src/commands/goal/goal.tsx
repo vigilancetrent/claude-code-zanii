@@ -25,11 +25,11 @@ import {
   formatGoalStatusLabel,
   getGoal,
   incrementGoalTurns,
-  MAX_GOAL_TURNS,
   pauseGoal,
   resumeGoal,
   setGoal,
 } from 'src/services/goal/goalState.js';
+import { getGoalMaxRounds } from 'src/services/goal/goalRoundLimit.js';
 import { persistCurrentGoal, persistGoalClear } from 'src/services/goal/goalStorage.js';
 import type { LocalJSXCommandOnDone } from 'src/types/command.js';
 import { removeByFilter } from 'src/utils/messageQueueManager.js';
@@ -64,7 +64,7 @@ function formatGoalStatus(): string {
 
   if (goal.status === 'max_turns') {
     lines.push(
-      `Hint: Max continuation turns reached (${MAX_GOAL_TURNS}). Run \`/goal continue\` to reset and continue.`,
+      `Hint: Max continuation turns reached (${getGoalMaxRounds()}). Run \`/goal continue\` to reset and continue.`,
     );
   }
 
@@ -120,7 +120,7 @@ export async function call(
     const current = getGoal();
     if (current?.status === 'max_turns') {
       onDone(
-        `Goal reached max continuation turns (${MAX_GOAL_TURNS}). Run \`/goal continue\` to reset turn counter and continue.`,
+        `Goal reached max continuation turns (${getGoalMaxRounds()}). Run \`/goal continue\` to reset turn counter and continue.`,
         { display: 'system' },
       );
       return null;
@@ -139,7 +139,7 @@ export async function call(
     if (g) persistCurrentGoal();
     onDone(
       g
-        ? `Goal continuation counter reset (0/${MAX_GOAL_TURNS}). Continuing...`
+        ? `Goal continuation counter reset (0/${getGoalMaxRounds()}). Continuing...`
         : 'Current goal is not in max-turns state.',
       {
         display: 'system',

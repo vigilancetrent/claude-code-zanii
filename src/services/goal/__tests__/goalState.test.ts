@@ -24,6 +24,8 @@ import {
   markUsageLimited,
   markGoalMaxTurnsReached,
   MAX_GOAL_TURNS,
+  DEFAULT_GOAL_MAX_ROUNDS,
+  resolveGoalMaxRounds,
   pauseGoal,
   recordBlockedAttempt,
   resumeGoal,
@@ -268,5 +270,26 @@ describe('formatGoalElapsed', () => {
   test('returns "0s" for brand-new goals', () => {
     const g = setGoal('x', { sessionId: SESSION })
     expect(formatGoalElapsed(g)).toBe('0s')
+  })
+})
+
+describe('goal round cap', () => {
+  test('defaults to 10 rounds and never goes above 150', () => {
+    expect(DEFAULT_GOAL_MAX_ROUNDS).toBe(10)
+    expect(resolveGoalMaxRounds(undefined)).toBe(10)
+    expect(resolveGoalMaxRounds(25)).toBe(25)
+    expect(resolveGoalMaxRounds(9000)).toBe(MAX_GOAL_TURNS)
+    expect(resolveGoalMaxRounds(0)).toBe(10)
+    expect(resolveGoalMaxRounds(2.5)).toBe(10)
+  })
+
+  test('markGoalMaxTurnsReached stops at the default and at a configured cap', () => {
+    setGoal('x', { sessionId: SESSION })
+    const goal = getGoal(SESSION)!
+    goal.turnsExecuted = DEFAULT_GOAL_MAX_ROUNDS - 1
+    expect(markGoalMaxTurnsReached(SESSION)).toBeNull()
+    goal.turnsExecuted = DEFAULT_GOAL_MAX_ROUNDS
+    expect(markGoalMaxTurnsReached(SESSION, 25)).toBeNull()
+    expect(markGoalMaxTurnsReached(SESSION)?.status).toBe('max_turns')
   })
 })

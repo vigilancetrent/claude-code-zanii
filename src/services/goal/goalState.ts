@@ -11,6 +11,15 @@ import { logForDebugging } from '../../utils/debug.js'
 
 export const BLOCKED_CONSECUTIVE_THRESHOLD = 3
 export const MAX_GOAL_TURNS = 150
+export const DEFAULT_GOAL_MAX_ROUNDS = 10
+
+export function resolveGoalMaxRounds(configured: number | undefined): number {
+  if (configured === undefined || !Number.isInteger(configured)) {
+    return DEFAULT_GOAL_MAX_ROUNDS
+  }
+  if (configured < 1) return DEFAULT_GOAL_MAX_ROUNDS
+  return Math.min(configured, MAX_GOAL_TURNS)
+}
 
 const goals = new Map<string, GoalState>()
 
@@ -109,13 +118,16 @@ export function resumeGoal(sessionId?: string): GoalState | null {
  * Transition an active goal into max_turns once continuation cap is hit.
  * Idempotent: repeated calls while already max_turns are no-ops.
  */
-export function markGoalMaxTurnsReached(sessionId?: string): GoalState | null {
+export function markGoalMaxTurnsReached(
+  sessionId?: string,
+  maxRounds: number = DEFAULT_GOAL_MAX_ROUNDS,
+): GoalState | null {
   const goal = getGoal(sessionId)
   if (!goal || goal.status !== 'active') return null
-  if (goal.turnsExecuted < MAX_GOAL_TURNS) return null
+  if (goal.turnsExecuted < maxRounds) return null
   goal.status = 'max_turns'
   goal.updatedAt = Date.now()
-  goalLog('MAX_TURNS', `reached ${MAX_GOAL_TURNS} turns`)
+  goalLog('MAX_TURNS', `reached ${maxRounds} turns`)
   return goal
 }
 
@@ -135,10 +147,7 @@ export function continueGoalFromMaxTurns(sessionId?: string): GoalState | null {
   goal.blockedAttempts = 0
   goal.lastBlockReason = null
   goal.updatedAt = now
-  goalLog(
-    'CONTINUE',
-    `turn counter reset, status active (max=${MAX_GOAL_TURNS})`,
-  )
+  goalLog('CONTINUE', 'turn counter reset, status active')
   return goal
 }
 
@@ -201,7 +210,7 @@ export function incrementGoalTurns(sessionId?: string): number {
   if (!goal) return 0
   goal.turnsExecuted += 1
   goal.updatedAt = Date.now()
-  goalLog('TURN', `#${goal.turnsExecuted}/${MAX_GOAL_TURNS}`, {
+  goalLog('TURN', `#${goal.turnsExecuted}`, {
     status: goal.status,
     tokensUsed: goal.tokensUsed,
   })

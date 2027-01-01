@@ -532,6 +532,34 @@ export const SettingsSchema = lazySchema(() =>
         .describe(
           'USD per million tokens by model id (exact or prefix match) so /cost is right for OpenAI-compatible, Gemini and local models.',
         ),
+      sessionLimits: z
+        .object({
+          maxCostUsd: z.number().positive().optional(),
+          maxTokens: z.number().int().positive().optional(),
+          maxTurns: z.number().int().positive().optional(),
+          maxToolCalls: z.number().int().positive().optional(),
+        })
+        .optional()
+        .describe(
+          'Optional limits for one session. maxCostUsd: US dollars spent. maxTokens: input plus output tokens, cache included, for all models and helper agents. maxTurns: model requests in one user turn. maxToolCalls: tool calls in one user turn. Unset by default. At a limit the session stops before the next model request and asks whether to raise it.',
+        ),
+      goalContinuationMaxRounds: z
+        .number()
+        .int()
+        .min(1)
+        .max(150)
+        .optional()
+        .describe(
+          'How many turns a /goal may start automatically before it stops and waits for /goal continue (default 10, maximum 150).',
+        ),
+      workflowTokenBudget: z
+        .number()
+        .int()
+        .positive()
+        .optional()
+        .describe(
+          'Output token ceiling for one workflow run when the caller passes no budget (default 5000000).',
+        ),
       resumeInterruptedSessions: z
         .enum(['notify', 'off'])
         .optional()

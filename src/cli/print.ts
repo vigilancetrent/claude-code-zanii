@@ -112,6 +112,10 @@ import {
   gracefulShutdownSync,
   isShuttingDown,
 } from 'src/utils/gracefulShutdown.js'
+import {
+  SESSION_LIMIT_EXIT_CODE,
+  SESSION_LIMIT_RESULT_SUBTYPE,
+} from 'src/utils/sessionLimits/limits.js'
 import { registerCleanup } from 'src/utils/cleanupRegistry.js'
 import { createIdleTimeoutManager } from 'src/utils/idleTimeout.js'
 import type {
@@ -982,6 +986,11 @@ export async function runHeadless(
             `Error: Exceeded USD budget ($${options.maxBudgetUsd}).\nTip: Increase the limit with --max-budget-usd or start a new session to continue.`,
           )
           break
+        case 'error_session_limit':
+          writeToStdout(
+            `Error: ${(lastMessage.errors as string[]).join(' ')}\nTip: Raise the limit in the sessionLimits setting or start a new session.`,
+          )
+          break
         case 'error_max_structured_output_retries':
           writeToStdout(
             `Error: Failed to provide valid structured output after maximum retries.\nTip: Simplify your schema or check if the output format matches the expected structure.`,
@@ -1008,8 +1017,12 @@ export async function runHeadless(
     }
   }
 
+  const endedOnSessionLimit =
+    lastMessage?.type === 'result' &&
+    lastMessage.subtype === SESSION_LIMIT_RESULT_SUBTYPE
+  const errorExitCode = endedOnSessionLimit ? SESSION_LIMIT_EXIT_CODE : 1
   gracefulShutdownSync(
-    lastMessage?.type === 'result' && lastMessage?.is_error ? 1 : 0,
+    lastMessage?.type === 'result' && lastMessage?.is_error ? errorExitCode : 0,
   )
 }
 

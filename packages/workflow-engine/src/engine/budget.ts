@@ -1,3 +1,5 @@
+import { DEFAULT_WORKFLOW_TOKEN_BUDGET } from '../constants.js'
+
 export class BudgetExhaustedError extends Error {
   constructor() {
     super('workflow token budget exhausted (budget.total reached the cap)')
@@ -33,4 +35,17 @@ export class Budget {
       throw new BudgetExhaustedError()
     }
   }
+}
+
+function isPositiveNumber(value: number | null | undefined): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
+}
+
+export function resolveWorkflowBudgetTotal(
+  callerBudget: number | null | undefined,
+  configuredBudget?: number,
+): number {
+  if (isPositiveNumber(callerBudget)) return callerBudget
+  if (isPositiveNumber(configuredBudget)) return configuredBudget
+  return DEFAULT_WORKFLOW_TOKEN_BUDGET
 }

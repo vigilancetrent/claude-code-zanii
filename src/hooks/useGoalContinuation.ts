@@ -11,7 +11,7 @@
  *   3. Query just finished (isLoading transitioned false)
  *   4. No active local-JSX UI (modal dialog)
  *   5. Not in plan mode
- *   6. turnsExecuted < MAX_GOAL_TURNS
+ *   6. turnsExecuted < goalContinuationMaxRounds (default 10)
  *   7. No user messages in the queue (user input always takes priority)
  *
  * When user messages are queued during a goal turn, the hook always
@@ -31,8 +31,8 @@ import {
   markGoalMaxTurnsReached,
   getGoal,
   incrementGoalTurns,
-  MAX_GOAL_TURNS,
 } from 'src/services/goal/goalState.js'
+import { getGoalMaxRounds } from 'src/services/goal/goalRoundLimit.js'
 import { persistCurrentGoal } from 'src/services/goal/goalStorage.js'
 import {
   buildBudgetLimitPrompt,
@@ -56,9 +56,10 @@ export type UseGoalContinuationOpts = {
   hasActiveLocalJsxUI: boolean
   isInPlanMode: boolean
   isQueryActiveNow?: () => boolean
-  onMaxTurnsReached?: () => void
+  onMaxTurnsReached?: (maxRounds: number) => void
   onContinuationEnqueued?: (payload: {
     turn: number
+    maxRounds: number
     objective: string
   }) => void
 }
@@ -154,14 +155,15 @@ export function useGoalContinuation(opts: UseGoalContinuationOpts): void {
       return
     }
 
-    if (goal.turnsExecuted >= MAX_GOAL_TURNS) {
-      const marked = markGoalMaxTurnsReached()
+    const maxRounds = getGoalMaxRounds()
+    if (goal.turnsExecuted >= maxRounds) {
+      const marked = markGoalMaxTurnsReached(undefined, maxRounds)
       if (marked) {
         persistCurrentGoal()
-        opts.onMaxTurnsReached?.()
+        opts.onMaxTurnsReached?.(maxRounds)
       }
       logForDebugging(
-        `[goal] hook: MAX_GOAL_TURNS (${MAX_GOAL_TURNS}) reached, stopping`,
+        `[goal] hook: round limit (${maxRounds}) reached, stopping`,
       )
       return
     }
@@ -188,6 +190,7 @@ export function useGoalContinuation(opts: UseGoalContinuationOpts): void {
     })
     opts.onContinuationEnqueued?.({
       turn: turns,
+      maxRounds,
       objective: goal.objective,
     })
   }, [
