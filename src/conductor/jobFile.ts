@@ -1,5 +1,6 @@
 import { readFileSync } from 'fs'
 import { z } from 'zod/v4'
+import { PROMPT_SECTIONS } from './promptSections.js'
 
 export const SUPPORTED_JOB_VERSION = 2
 
@@ -56,7 +57,9 @@ const permissionSchema = z.object({
 })
 
 const promptSchema = z.object({
-  sections: optionalTextList,
+  sections: z
+    .array(z.enum(PROMPT_SECTIONS, { error: 'unknown section name' }))
+    .nullish(),
 })
 
 function absentAsNull<T extends z.ZodType>(schema: T) {

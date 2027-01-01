@@ -267,6 +267,18 @@ function ruleIdToLabel(ruleId: string): string {
     .join(' ')
 }
 
+export function replaceSecrets(content: string, replacement: string): string {
+  return getCompiledRules().reduce(
+    (text, { re }) =>
+      text.replace(new RegExp(re.source, `${re.flags}g`), (match, secret) =>
+        typeof secret === 'string' && secret !== ''
+          ? match.replace(secret, () => replacement)
+          : replacement,
+      ),
+    content,
+  )
+}
+
 /**
  * Scan a string for potential secrets.
  *

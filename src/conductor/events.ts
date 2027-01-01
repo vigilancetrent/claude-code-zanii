@@ -3,6 +3,7 @@ import { appendFileSync, mkdirSync } from 'fs'
 import { dirname } from 'path'
 import { ndjsonSafeStringify } from '../cli/ndjsonSafeStringify.js'
 import { scrubText } from '../services/skillLearning/observationStore.js'
+import { replaceSecrets } from '../services/teamMemorySync/secretScanner.js'
 import { writeToStdout } from '../utils/process.js'
 import {
   type ConductorEventFields,
@@ -13,6 +14,10 @@ import {
 export const SUMMARY_MAX_CHARS = 2000
 export const ERROR_MAX_CHARS = 500
 const SCRUB_MAX_CHARS = 100_000
+const REDACTED = '[REDACTED]'
+const SIGN_IN_HEADER = /\b(Bearer|Basic)\s+[\w.~+/=-]{8,}/gi
+const MIN_SECRET_CHARS = 12
+const SECRET_ENV_NAME = /(?:API_?KEY|TOKEN|SECRET|PASSWORD|PRIVATE_KEY)$/i
 
 export type EventsWriter = {
   write: <T extends ConductorEventType>(
@@ -21,8 +26,24 @@ export type EventsWriter = {
   ) => void
 }
 
+function secretValuesFromEnv(): string[] {
+  return Object.entries(process.env).flatMap(([name, value]) =>
+    SECRET_ENV_NAME.test(name) && value && value.length >= MIN_SECRET_CHARS
+      ? [value]
+      : [],
+  )
+}
+
 export function redactForEvents(text: string, maxChars: number): string {
-  const scrubbed = scrubText(text, SCRUB_MAX_CHARS) ?? ''
+  let redacted = text.slice(0, SCRUB_MAX_CHARS)
+  for (const secret of secretValuesFromEnv()) {
+    redacted = redacted.replaceAll(secret, REDACTED)
+  }
+  redacted = replaceSecrets(redacted, REDACTED).replace(
+    SIGN_IN_HEADER,
+    `$1 ${REDACTED}`,
+  )
+  const scrubbed = scrubText(redacted, SCRUB_MAX_CHARS) ?? ''
   return scrubbed.slice(0, maxChars)
 }
 

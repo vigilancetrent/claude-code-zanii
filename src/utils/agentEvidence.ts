@@ -19,15 +19,20 @@ export type AgentEvidence = {
   commands: RanCommand[]
 }
 
-const EDIT_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit', 'MultiEdit'])
-const COMMAND_TOOLS = new Set(['Bash', 'PowerShell'])
+export const EDIT_TOOLS = new Set([
+  'Edit',
+  'Write',
+  'NotebookEdit',
+  'MultiEdit',
+])
+export const COMMAND_TOOLS = new Set(['Bash', 'PowerShell'])
 const MAX_COMMAND_CHARS = 120
 const MAX_LISTED_FILES = 10
 const MAX_LISTED_COMMANDS = 8
 
 const CHECKS_PASSED =
   /\b(tests?|checks?|lint(er|ing)?|build|type ?check(s|ing)?|suite)\b[^.\n]{0,80}\b(pass(ed|es|ing)?|green|succeed(ed|s)?|clean|no errors?)\b[^.\n]{0,30}/gi
-const CONDITION_WORDS =
+export const CONDITION_WORDS =
   /\b(only|unless|when|if|should|must|would|until|once)\b/i
 
 function claimsChecksPassed(report: string): boolean {

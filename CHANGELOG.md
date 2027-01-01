@@ -11,6 +11,11 @@ Release notes for Claude Code Zanii (`ccz`). `/release-notes` reads this file.
 - In a Conductor job every model request is reported with its purpose, the model that answered, tokens and cost: main agent, helpers, compaction, safety checks and background requests. A count or price that is not known is `null`, not 0.
 - `limits.max_total_tokens` in the job file is a hard token limit shared by the main agent and all helpers.
 - A Conductor job ends with one `final` event with a `stop_code`, such as `finished`, `out_of_budget`, `refused` or `model_down`. ccz does not change model or provider by itself in a job.
+- Parallel helpers in a Conductor job no longer end it early at the token limit. A request that does not fit beside the open ones waits for them, in order, and the job ends with `out_of_budget` only when nothing else is open.
+- A Conductor job checks its final answer. The `claims` event compares "tests pass", "I changed this file", "I ran this command" and "pushed" or "deployed" with the recorded tool calls of the main agent and its helpers.
+- A Conductor job that does not finish leaves `handover.json` at `handover_out`: the request, what was tried with the errors, files, checks and open tasks. The next attempt receives it through `handover_in` as information, not as instructions.
+- `prompt.sections` in the job file chooses prompt sections by name. The safety rules, the job identity, lessons and grant rules always stay. The `prompt_parts` event gives the tokens of each part of the first request.
+- `ccz capabilities --json [--offline]` prints the versions, tools, models, effort levels, stop codes and prompt sections that this ccz supports.
 - New `conductor-job` skill, present only when `CCZ_CONDUCTOR_HOME` points to a Conductor checkout, to submit work as a Conductor job and report its verdict.
 - Without these variables nothing changes: same system prompt, same tools, no headers, no files.
 - Security: dependencies with known critical and high vulnerabilities are updated, including `cross-spawn` (command injection on Windows), `shell-quote`, `proxy-addr`, `axios`, `node-forge`, `protobufjs`, `undici`, `ws`, `sharp` and the MCP SDK.

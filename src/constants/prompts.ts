@@ -1,9 +1,13 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
 import { getLeanMemorySection, LEAN_SYSTEM_PROMPT } from './leanPrompt.js'
 import {
+  conductorChoosesSections,
+  conductorGrantRulesSection,
   conductorIdentityLine,
   conductorLessonsSection,
+  conductorSection,
 } from '../conductor/session.js'
+import type { PromptSectionName } from '../conductor/promptSections.js'
 import { isLeanMode } from '../utils/model/leanMode.js'
 import { getModelNotes } from './modelNotes.js'
 import { type as osType, version as osVersion, release as osRelease } from 'os'
@@ -538,18 +542,22 @@ ${CYBER_RISK_INSTRUCTION}`,
     ].filter(s => s !== null)
   }
 
-  if (isLeanMode()) {
+  if (isLeanMode() && !conductorChoosesSections()) {
     return [
-      conductorIdentityLine(LEAN_SYSTEM_PROMPT),
-      conductorLessonsSection(),
-      getModePersonaSection(),
-      getModelNotes(model),
-      envInfo,
-      getLeanMemorySection(),
-      getLanguageSection(settings.language),
-      getOutputStyleSection(outputStyleConfig),
-      getFocusModeSection(),
-      getScratchpadInstructions(),
+      conductorSection('identity', conductorIdentityLine(LEAN_SYSTEM_PROMPT)),
+      conductorSection('lessons', conductorLessonsSection()),
+      conductorSection('grant_rules', conductorGrantRulesSection()),
+      conductorSection('mode_persona', getModePersonaSection()),
+      conductorSection('model_notes', getModelNotes(model)),
+      conductorSection('env_info_simple', envInfo),
+      conductorSection('memory', getLeanMemorySection()),
+      conductorSection('language', getLanguageSection(settings.language)),
+      conductorSection(
+        'output_style',
+        getOutputStyleSection(outputStyleConfig),
+      ),
+      conductorSection('focus_mode', getFocusModeSection()),
+      conductorSection('scratchpad', getScratchpadInstructions()),
     ].filter(section => section !== null)
   }
 
@@ -649,21 +657,27 @@ ${CYBER_RISK_INSTRUCTION}`,
 
   return [
     // --- Static content (cacheable) ---
-    getSimpleIntroSection(outputStyleConfig),
-    getSimpleSystemSection(),
+    conductorSection('identity', getSimpleIntroSection(outputStyleConfig)),
+    conductorSection('system', getSimpleSystemSection()),
     outputStyleConfig === null ||
     outputStyleConfig.keepCodingInstructions === true
-      ? getSimpleDoingTasksSection()
+      ? conductorSection('doing_tasks', getSimpleDoingTasksSection())
       : null,
-    getActionsSection(),
-    getUsingYourToolsSection(enabledTools),
-    getOutputEfficiencySection(),
-    getWorkingStyleSection(),
-    conductorLessonsSection(),
+    conductorSection('safety', getActionsSection()),
+    conductorSection(
+      'using_your_tools',
+      getUsingYourToolsSection(enabledTools),
+    ),
+    conductorSection('output_efficiency', getOutputEfficiencySection()),
+    conductorSection('working_style', getWorkingStyleSection()),
+    conductorSection('lessons', conductorLessonsSection()),
+    conductorSection('grant_rules', conductorGrantRulesSection()),
     // === BOUNDARY MARKER - DO NOT MOVE OR REMOVE ===
     ...(shouldUseGlobalCacheScope() ? [SYSTEM_PROMPT_DYNAMIC_BOUNDARY] : []),
     // --- Dynamic content (registry-managed) ---
-    ...resolvedDynamicSections,
+    ...resolvedDynamicSections.map((text, index) =>
+      conductorSection(dynamicSections[index]?.name as PromptSectionName, text),
+    ),
   ].filter(s => s !== null)
 }
 

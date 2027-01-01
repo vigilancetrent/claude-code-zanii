@@ -83,7 +83,11 @@ export function contextLengthFromModelEntry(
   return undefined
 }
 
-async function fetchOpenAICompatibleCapabilities(): Promise<ModelCapability[]> {
+export type ModelEntry = Record<string, unknown>
+
+export async function fetchOpenAICompatibleModelEntries(
+  signal: AbortSignal,
+): Promise<ModelEntry[] | null> {
   const baseUrl = (
     process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1'
   ).replace(/\/+$/, '')
@@ -93,12 +97,19 @@ async function fetchOpenAICompatibleCapabilities(): Promise<ModelCapability[]> {
       Accept: 'application/json',
       ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
     },
-    signal: AbortSignal.timeout(5000),
+    signal,
   })
-  if (!res.ok) return []
-  const body = (await res.json()) as { data?: Array<Record<string, unknown>> }
+  if (!res.ok) return null
+  const body = (await res.json()) as { data?: ModelEntry[] }
+  return body.data ?? []
+}
+
+async function fetchOpenAICompatibleCapabilities(): Promise<ModelCapability[]> {
+  const entries = await fetchOpenAICompatibleModelEntries(
+    AbortSignal.timeout(5000),
+  )
   const out: ModelCapability[] = []
-  for (const entry of body.data ?? []) {
+  for (const entry of entries ?? []) {
     if (typeof entry.id !== 'string') continue
     const max_input_tokens = contextLengthFromModelEntry(entry)
     if (max_input_tokens === undefined) continue

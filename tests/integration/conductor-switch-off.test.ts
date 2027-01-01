@@ -12,9 +12,23 @@ import {
 } from '../../src/bootstrap/state.ts'
 import { parseConductorJob } from '../../src/conductor/jobFile.ts'
 import {
+  conductorChoosesSections,
+  conductorFirstPrompt,
+  conductorGrantRulesSection,
+  conductorRecordMainText,
+  conductorRecordTool,
+  conductorSection,
   resetConductorSessionForTests,
   startConductorSession,
+  writeConductorFinal,
 } from '../../src/conductor/session.ts'
+import { collectEvidence, evidenceNote } from '../../src/utils/agentEvidence.ts'
+import { PROMPT_SECTIONS } from '../../src/conductor/promptSections.ts'
+import {
+  clearSystemPromptSections,
+  resolveSystemPromptSections,
+  systemPromptSection,
+} from '../../src/constants/systemPromptSections.ts'
 import { query } from '../../src/query.ts'
 import { clearOpenAIClientCache } from '../../src/services/api/openai/client.ts'
 import { queryModelOpenAI } from '../../src/services/api/openai/index.ts'
@@ -48,7 +62,7 @@ async function promptText(): Promise<string> {
 
 const conductorLines: string[] = []
 
-async function startJob(): Promise<void> {
+async function startJob(extra: Record<string, unknown> = {}): Promise<void> {
   const folder = mkdtempSync(join(tmpdir(), 'ccz-switch-'))
   folders.push(folder)
   const job = parseConductorJob(
@@ -62,6 +76,7 @@ async function startJob(): Promise<void> {
         lessons: ['Lesson one.'],
         tools: ['Read', 'Bash'],
       },
+      ...extra,
     }),
   )
   await startConductorSession(job, 'test', {
@@ -78,10 +93,16 @@ const CHUNKS = [
 
 function startChatServer() {
   const headerNames: string[][] = []
+  const otherPaths: string[] = []
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
     fetch(request) {
+      const { pathname } = new URL(request.url)
+      if (!pathname.endsWith('/chat/completions')) {
+        otherPaths.push(pathname)
+        return new Response('not found', { status: 404 })
+      }
       headerNames.push([...request.headers.keys()])
       const parts = CHUNKS.map(chunk =>
         JSON.stringify({ id: 'x', model: PRICED_MODEL, ...chunk }),
@@ -92,7 +113,7 @@ function startChatServer() {
       )
     },
   })
-  return { server, headerNames }
+  return { server, headerNames, otherPaths }
 }
 
 async function askOnce(): Promise<unknown[]> {
@@ -214,6 +235,86 @@ describe('Conductor switch off', () => {
     expect(await promptText()).toBe(promptBefore)
   }, 60_000)
 
+  test('naming every section gives the same prompt as naming none', async () => {
+    const tools = getTools(getEmptyToolPermissionContext())
+    const plain = { agent: null }
+    clearSystemPromptSections()
+    const normal = await getSystemPrompt(tools, 'qwen4')
+    await startJob(plain)
+    expect(await getSystemPrompt(tools, 'qwen4')).toEqual(normal)
+    resetConductorSessionForTests()
+
+    await startJob({ ...plain, prompt: { sections: [...PROMPT_SECTIONS] } })
+    expect(await getSystemPrompt(tools, 'qwen4')).toEqual(normal)
+    resetConductorSessionForTests()
+
+    await startJob({
+      ...plain,
+      prompt: { sections: ['env_info_simple'] },
+      grant: { gated: ['push'] },
+    })
+    const chosen = (await getSystemPrompt(tools, 'qwen4')).join('\n\n')
+    expect(chosen).toContain('You are an interactive agent')
+    expect(chosen).toContain('# Executing actions with care')
+    expect(chosen).toContain('# Grants in this job')
+    expect(chosen).toContain('need a grant in this job: push')
+    expect(chosen).toContain('# Environment')
+    expect(chosen).not.toContain('# Doing tasks')
+    expect(chosen.length).toBeLessThan(normal.join('\n\n').length)
+    resetConductorSessionForTests()
+    expect(await getSystemPrompt(tools, 'qwen4')).toEqual(normal)
+  }, 60_000)
+
+  test('the calls in shared code do nothing without a job', async () => {
+    const messages = [{ type: 'user', message: { content: 'hi' } }]
+    expect(conductorFirstPrompt('hi', messages)).toBe(messages)
+    expect(conductorChoosesSections()).toBe(false)
+    expect(conductorGrantRulesSection()).toBeNull()
+    expect(conductorSection('memory', 'text')).toBe('text')
+    expect(conductorSection('memory', null)).toBeNull()
+    expect(conductorSection('unattended_rules', undefined)).toBeUndefined()
+    conductorRecordMainText({ message: { content: 'hi' } })
+    conductorRecordTool({
+      callId: '1',
+      agentId: undefined,
+      name: 'Bash',
+      error: null,
+      durationMs: 1,
+      input: {},
+      output: '',
+    })
+    writeConductorFinal()
+    expect(conductorLines).toEqual([])
+    const section = systemPromptSection('conductor_probe', () => 'kept')
+    expect(await resolveSystemPromptSections([section])).toEqual(['kept'])
+  })
+
+  test('the reports of helpers look the same with and without a job', async () => {
+    const calls = [
+      {
+        type: 'assistant',
+        message: {
+          content: [
+            {
+              type: 'tool_use',
+              id: '1',
+              name: 'Bash',
+              input: { command: 'bun test' },
+            },
+          ],
+        },
+      },
+    ]
+    const note = () =>
+      evidenceNote(collectEvidence(calls), 'The tests pass and I fixed it.')
+    const normal = note()
+    expect(normal).toBe(
+      '\n\n<agent-evidence>\nRecorded by ccz from the tool calls this agent made. The agent did not write this part.\nCommands run (1): `bun test`\n</agent-evidence>\n',
+    )
+    await startJob()
+    expect(note()).toBe(normal)
+  })
+
   test('model fallback works as before without a job and never in a job', async () => {
     const previous = process.env.CLAUDE_CODE_DISABLE_ATTACHMENTS
     process.env.CLAUDE_CODE_DISABLE_ATTACHMENTS = '1'
@@ -235,7 +336,7 @@ describe('Conductor switch off', () => {
   })
 
   test('stream output, request headers and cost totals are unchanged', async () => {
-    const { server, headerNames } = startChatServer()
+    const { server, headerNames, otherPaths } = startChatServer()
     const previousUrl = process.env.OPENAI_BASE_URL
     const previousKey = process.env.OPENAI_API_KEY
     process.env.OPENAI_BASE_URL = `http://127.0.0.1:${server.port}/v1`
@@ -251,19 +352,21 @@ describe('Conductor switch off', () => {
       expect(normal.cost).toBeGreaterThan(0)
       expect(headerNames[0]!.join()).not.toMatch(/conductor|x-ccz/)
       expect(conductorLines).toEqual([])
+      expect(otherPaths).toEqual([])
       expect(globalThis.fetch).toBe(originalFetch)
 
       await startJob()
       expect(await measure()).toEqual(normal)
       expect(headerNames[1]!).toContain('x-conductor-job-id')
       expect(headerNames[1]!.join()).not.toContain('x-ccz')
-      expect(conductorLines).toHaveLength(2)
+      expect(conductorLines).toHaveLength(3)
       expect(readdirSync(folders[0]!)).toEqual(['events.jsonl'])
 
       resetConductorSessionForTests()
       expect(globalThis.fetch).toBe(originalFetch)
       expect(await measure()).toEqual(normal)
-      expect(conductorLines).toHaveLength(2)
+      expect(conductorLines).toHaveLength(3)
+      expect(otherPaths).toEqual(['/tokenize'])
     } finally {
       await server.stop(true)
       clearOpenAIClientCache()

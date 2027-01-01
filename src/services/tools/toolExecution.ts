@@ -1176,6 +1176,7 @@ async function checkPermissionsAndCallTool(
       durationMs: 0,
       input: processedInput,
       output: errorMessage ?? null,
+      wasRefused: true,
     })
     // Only use generic "Execution stopped" message if we don't have a detailed hook message
     if (shouldPreventContinuation && !errorMessage) {
@@ -1806,6 +1807,7 @@ async function checkPermissionsAndCallTool(
       durationMs,
       input: processedInput,
       output: errorMessage(error),
+      errorDetail: formatError(error),
     })
 
     endToolExecutionSpan({

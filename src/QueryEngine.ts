@@ -1,5 +1,10 @@
 import { getIsNonInteractiveSession } from './bootstrap/state.js'
-import { conductorRecordTurn } from './conductor/session.js'
+import {
+  conductorFirstPrompt,
+  conductorRecordMainText,
+  conductorRecordTurn,
+  conductorSection,
+} from './conductor/session.js'
 import { getUnattendedRulesSection } from './utils/permissions/unattendedRules.js'
 import { feature } from 'bun:bundle'
 import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/messages.mjs'
@@ -333,7 +338,10 @@ export class QueryEngine {
 
     const unattendedRules =
       customPrompt === undefined && getIsNonInteractiveSession()
-        ? getUnattendedRulesSection(initialAppState.toolPermissionContext)
+        ? conductorSection(
+            'unattended_rules',
+            getUnattendedRulesSection(initialAppState.toolPermissionContext),
+          )
         : undefined
 
     const systemPrompt = asSystemPrompt([
@@ -427,7 +435,7 @@ export class QueryEngine {
     }
 
     const {
-      messages: messagesFromUserInput,
+      messages: processedMessages,
       shouldQuery,
       allowedTools,
       model: modelFromUserInput,
@@ -445,6 +453,11 @@ export class QueryEngine {
       isMeta: options?.isMeta,
       querySource: 'sdk',
     })
+
+    const messagesFromUserInput = conductorFirstPrompt(
+      prompt,
+      processedMessages,
+    )
 
     // Push new messages, including user input and any attachments
     this.mutableMessages.push(...messagesFromUserInput)
@@ -795,6 +808,7 @@ export class QueryEngine {
             lastStopReason = stopReason
           }
           this.mutableMessages.push(msg)
+          conductorRecordMainText(msg)
           yield* normalizeMessage(msg)
           break
         }

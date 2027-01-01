@@ -2,6 +2,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -96,6 +97,7 @@ export type ConductorRun = {
   final: ConductorEvent
   requests: ConductorEvent[]
   report: ServerReport
+  handover: Record<string, unknown> | null
 }
 
 async function readFirstLine(stream: ReadableStream<Uint8Array>) {
@@ -164,6 +166,8 @@ export async function runCli(options: {
   env?: Record<string, string>
   settings?: Record<string, unknown>
   job?: Record<string, unknown> | null
+  projectFiles?: Record<string, string>
+  handoverIn?: string
 }): Promise<ConductorRun> {
   const root = mkdtempSync(join(tmpdir(), 'ccz-conductor-e2e-'))
   const folderOf = (name: string) => {
@@ -176,6 +180,14 @@ export async function runCli(options: {
   const projectFolder = folderOf('project')
   const eventsPath = join(root, 'state', 'events.jsonl')
   const jobPath = join(root, 'job.json')
+  const handoverInPath = join(root, 'handover-in.json')
+  const handoverOutPath = join(root, 'state', 'handover.json')
+  for (const [name, text] of Object.entries(options.projectFiles ?? {})) {
+    writeFileSync(join(projectFolder, name), text)
+  }
+  if (options.handoverIn !== undefined) {
+    writeFileSync(handoverInPath, options.handoverIn)
+  }
   writeFileSync(
     join(configFolder, 'settings.json'),
     JSON.stringify(options.settings ?? {}),
@@ -186,6 +198,8 @@ export async function runCli(options: {
       job_id: 'job-1',
       attempt: 3,
       events_path: eventsPath,
+      handover_out: handoverOutPath,
+      ...(options.handoverIn !== undefined && { handover_in: handoverInPath }),
       ...options.job,
     }
     writeFileSync(jobPath, JSON.stringify(job))
@@ -249,10 +263,52 @@ export async function runCli(options: {
       final: events.at(-1)!,
       requests: events.filter(event => event.type === 'request'),
       report: await model.readReport(),
+      handover: existsSync(handoverOutPath)
+        ? JSON.parse(readFileSync(handoverOutPath, 'utf8'))
+        : null,
     }
   } finally {
     child.kill()
     model.stop()
+    await removeFolder(root)
+  }
+}
+
+function listFiles(folder: string): string[] {
+  return readdirSync(folder, { recursive: true }).map(String).sort()
+}
+
+export async function runCapabilities(
+  flags: string[],
+  env: Record<string, string>,
+  settings: Record<string, unknown> = {},
+) {
+  const root = mkdtempSync(join(tmpdir(), 'ccz-capabilities-e2e-'))
+  const settingsPath = join(root, 'settings.json')
+  writeFileSync(settingsPath, JSON.stringify(settings))
+  const child = Bun.spawn(['node', CLI_PATH, 'capabilities', ...flags], {
+    cwd: root,
+    env: buildEnv({
+      HOME: root,
+      USERPROFILE: root,
+      CLAUDE_CONFIG_DIR: root,
+      CLAUDE_CODE_USE_OPENAI: '1',
+      OPENAI_API_KEY: 'test',
+      ...env,
+    }),
+    stdin: 'ignore',
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  try {
+    const [stdout, stderr, exitCode] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ])
+    return { stdout, stderr, exitCode, files: listFiles(root) }
+  } finally {
+    child.kill()
     await removeFolder(root)
   }
 }

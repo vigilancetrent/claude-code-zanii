@@ -6,13 +6,16 @@ import {
   type RequestOrigin,
 } from './requestSource.js'
 import {
+  createTokenBudget,
+  type Reservation,
+  type TokenBudget,
+} from './tokenBudget.js'
+import {
   type AnswerFacts,
   classifyHttpError,
   createAnswerReader,
   emptyAnswerFacts,
   estimateAnswerTokens,
-  estimateTokens,
-  lowerOutputCap,
   type ModelRequest,
   readModelRequest,
 } from './wireFormat.js'
@@ -39,6 +42,13 @@ export type MainAnswer = {
   isRefused: boolean
 }
 
+export type FirstMainRequest = {
+  request: ModelRequest
+  url: string
+  authorization: string | null
+  fetch: typeof fetch
+}
+
 export type RequestLedger = {
   wrapFetch: (base: typeof fetch) => typeof fetch
   refuseNewRequests: () => void
@@ -46,11 +56,10 @@ export type RequestLedger = {
   waitForOpenRequests: (timeoutMs?: number) => Promise<void>
   totals: () => RequestTotals
   lastMainAnswer: () => MainAnswer | null
+  lastMainModel: () => string | null
   isLimitReached: () => boolean
 }
 
-export const MIN_OUTPUT_TOKENS = 1_000
-export const DEFAULT_OUTPUT_RESERVE = 64_000
 export const REFUSED_REQUEST_MESSAGE =
   'This Conductor job sends no more model requests.'
 const REFUSED_REQUEST_STATUS = 400
@@ -62,8 +71,6 @@ type TokenField =
   | 'output_tokens'
   | 'cache_read_tokens'
   | 'cache_write_tokens'
-
-type Reservation = { inputTokens: number; total: number; body: string | null }
 
 type OpenRequest = {
   reader: ReturnType<typeof createAnswerReader> | null
@@ -131,6 +138,22 @@ function classifySendFailure(
   return ranOutOfTime || isTimeoutSignal ? 'timeout' : 'aborted'
 }
 
+function tokensToCharge(
+  facts: AnswerFacts,
+  reservation: Reservation,
+  ranOnServer: boolean,
+): number {
+  const promptTokens =
+    facts.inputTokens ?? (ranOnServer ? reservation.inputTokens : 0)
+  const answerTokens = facts.outputTokens ?? estimateAnswerTokens(facts)
+  return (
+    promptTokens +
+    answerTokens +
+    (facts.cacheReadTokens ?? 0) +
+    (facts.cacheWriteTokens ?? 0)
+  )
+}
+
 function neverRan(failure: RequestErrorKind | null, hasAnswer: boolean) {
   if (hasAnswer || failure === null) return false
   return failure !== 'aborted' && failure !== 'timeout'
@@ -142,49 +165,16 @@ export function createRequestLedger(options: {
   loadPriceLookup: () => Promise<PriceLookup>
   onRequest: (record: RequestFields) => void
   onLimitReached: () => void
+  beforeFirstMainRequest?: (sent: FirstMainRequest) => Promise<void>
 }): RequestLedger {
   const records: RequestFields[] = []
   const openRequests = new Map<OpenRequest, Promise<void>>()
-  const { limitTokens } = options
-  let usedTokens = 0
-  let reservedTokens = 0
-  let limitReached = false
-  let isClosed = false
+  const budget: TokenBudget = createTokenBudget({
+    limitTokens: options.limitTokens,
+    onLimitReached: options.onLimitReached,
+  })
   let mainAnswer: MainAnswer | null = null
-
-  function reserve(request: ModelRequest): Reservation | null {
-    if (limitTokens === null) return { inputTokens: 0, total: 0, body: null }
-    const inputTokens = Math.ceil(estimateTokens(request.body))
-    const outputLeft = limitTokens - usedTokens - reservedTokens - inputTokens
-    if (outputLeft < MIN_OUTPUT_TOKENS) return null
-    const wantedOutput = request.outputCap ?? DEFAULT_OUTPUT_RESERVE
-    const mustLower = wantedOutput > outputLeft
-    if (mustLower && request.isSigned) return null
-    const total = inputTokens + Math.min(wantedOutput, outputLeft)
-    reservedTokens += total
-    return {
-      inputTokens,
-      total,
-      body: mustLower ? lowerOutputCap(request, outputLeft) : null,
-    }
-  }
-
-  function chargeLimit(
-    facts: AnswerFacts,
-    reservation: Reservation,
-    ranOnServer: boolean,
-  ): void {
-    if (limitTokens === null) return
-    reservedTokens -= reservation.total
-    const promptTokens =
-      facts.inputTokens ?? (ranOnServer ? reservation.inputTokens : 0)
-    const answerTokens = facts.outputTokens ?? estimateAnswerTokens(facts)
-    usedTokens +=
-      promptTokens +
-      answerTokens +
-      (facts.cacheReadTokens ?? 0) +
-      (facts.cacheWriteTokens ?? 0)
-  }
+  let hasMainRequest = false
 
   function openRequest(
     request: ModelRequest,
@@ -206,11 +196,8 @@ export function createRequestLedger(options: {
           ? facts.errorKind
           : (facts.errorKind ?? failure)
         if (!facts.isFinished) facts.outputTokens = null
-        chargeLimit(
-          facts,
-          reservation,
-          !neverRan(failure, entry.reader !== null),
-        )
+        const ranOnServer = !neverRan(failure, entry.reader !== null)
+        const tokensUsed = tokensToCharge(facts, reservation, ranOnServer)
         const costMicros = priceOf(request.model, facts)
         const record: RequestFields = {
           request_id: randomUUID(),
@@ -239,6 +226,7 @@ export function createRequestLedger(options: {
           }
         }
         options.onRequest(record)
+        budget.settle(reservation, tokensUsed)
         markSettled()
       },
     }
@@ -313,12 +301,20 @@ export function createRequestLedger(options: {
       headers.set(name, value)
     }
     const priceOf = await options.loadPriceLookup()
-    if (isClosed) return refusedResponse()
-    const reservation = reserve(request)
-    if (!reservation) {
-      isClosed = true
-      limitReached = true
-      options.onLimitReached()
+    if (origin.purpose === 'main' && !hasMainRequest) {
+      hasMainRequest = true
+      const authorization = headers.get('authorization')
+      await options.beforeFirstMainRequest?.({
+        request,
+        url,
+        authorization,
+        fetch: base,
+      })
+    }
+    const reservation = await budget.reserve(request, init.signal)
+    if (!reservation) return refusedResponse()
+    if (budget.isClosed()) {
+      budget.settle(reservation, 0)
       return refusedResponse()
     }
     if (reservation.body) headers.delete('content-length')
@@ -364,9 +360,7 @@ export function createRequestLedger(options: {
       }
       return Object.assign(watchedFetch, { preconnect: base.preconnect })
     },
-    refuseNewRequests() {
-      isClosed = true
-    },
+    refuseNewRequests: budget.close,
     settleOpenRequests() {
       for (const entry of [...openRequests.keys()]) entry.settle('aborted')
     },
@@ -397,11 +391,13 @@ export function createRequestLedger(options: {
         ),
         cost_micros: costMicros,
         cost_status: statusOf(records, record => record.cost_micros !== null),
-        limit_overrun_tokens:
-          limitTokens === null ? 0 : Math.max(0, usedTokens - limitTokens),
+        limit_overrun_tokens: budget.overrunTokens(),
       }
     },
     lastMainAnswer: () => mainAnswer,
-    isLimitReached: () => limitReached,
+    lastMainModel: () =>
+      records.findLast(({ purpose }) => purpose === 'main')?.model_asked ??
+      null,
+    isLimitReached: budget.isLimitReached,
   }
 }

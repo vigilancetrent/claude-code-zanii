@@ -2,7 +2,7 @@ import { createHash } from 'crypto'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, existsSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { dirname, join } from 'path'
 import { conductorLineSchema } from '../eventSchema.js'
 import {
   ConductorJobError,
@@ -12,6 +12,7 @@ import {
 import {
   conductorCheckToolCall,
   conductorCheckToolResult,
+  conductorFirstPrompt,
   conductorIdentityLine,
   conductorLessonsSection,
   conductorRecordTool,
@@ -160,7 +161,7 @@ describe('parseConductorJob', () => {
       permission: { dir: '/q', public_key: 'k', wait_seconds: 120 },
       handover_in: '/in.json',
       handover_out: '/out.json',
-      prompt: { sections: ['a'] },
+      prompt: { sections: ['memory'] },
       mcp_servers: { docs: { command: 'x' } },
       state_dir: '/state',
     }
@@ -336,7 +337,7 @@ describe('conductor session', () => {
       expect(event.attempt).toBe(1)
       expect(typeof event.at).toBe('number')
     }
-    expect(events.map(event => event.seq)).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(events.map(event => event.seq)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
     const lines = standardOutput.map(line => JSON.parse(line))
     expect(lines.map(line => line.event)).toEqual(events)
     for (const line of lines) conductorLineSchema.parse(line)
@@ -348,6 +349,7 @@ describe('conductor session', () => {
       'sentinel',
       'turn',
       'tool',
+      'claims',
       'final',
     ])
     expect(events[0]).toMatchObject({
@@ -386,7 +388,8 @@ describe('conductor session', () => {
       output_hash: createHash('sha256').update('"out"').digest('hex'),
     })
     expect(String(events[5]!.error)).not.toContain('abcdefghijklmnop1234')
-    expect(events[6]).toMatchObject({
+    expect(events[6]).toMatchObject({ claims: [] })
+    expect(events[7]).toMatchObject({
       status: 'needs_you',
       stop_code: 'needs_person',
       turns: 1,
@@ -444,6 +447,73 @@ describe('conductor session', () => {
     expect(finals[0]).toMatchObject({
       status: 'failed',
       stop_code: 'internal_error',
+    })
+  })
+
+  test('claims come before final and the handover names what failed', async () => {
+    const eventsPath = makeEventsPath()
+    const handoverPath = join(dirname(eventsPath), 'handover.json')
+    const job = makeJob({
+      events_path: eventsPath,
+      grant: null,
+      sentinel: null,
+      handover_out: handoverPath,
+    })
+    await start(job)
+    const messages = [{ type: 'user', message: { content: 'Fix it.' } }]
+    expect(conductorFirstPrompt('Fix it.', messages)).toBe(messages)
+    conductorRecordTool({
+      ...callOf('Bash', 'Shell command failed'),
+      input: { command: 'bun test' },
+      errorDetail: 'Exit code 1',
+    })
+    await finish({
+      subtype: 'success',
+      is_error: false,
+      result: 'All tests pass.\nNEEDS YOU: review',
+    })
+    const events = readEvents(eventsPath)
+    expect(events.map(event => event.type).slice(-2)).toEqual([
+      'claims',
+      'final',
+    ])
+    expect(events.at(-2)!.claims).toEqual([
+      {
+        claim: 'tests passed: All tests pass.',
+        verdict: 'contradicted',
+        commands: ['bun test'],
+      },
+    ])
+    expect(events.at(-1)).toMatchObject({ handover_written: true })
+    expect(JSON.parse(readFileSync(handoverPath, 'utf8'))).toMatchObject({
+      stop_code: 'needs_person',
+      goal: 'Fix it.',
+      tried: [{ action: 'Bash: bun test', ok: false, error: 'Exit code 1' }],
+      checks: [{ command: 'bun test', ok: false }],
+    })
+  })
+
+  test('a finished run leaves no handover and a failed write is not fatal', async () => {
+    const eventsPath = makeEventsPath()
+    const folder = dirname(eventsPath)
+    const parts = { events_path: eventsPath, grant: null, sentinel: null }
+    await start(
+      makeJob({ ...parts, handover_out: join(folder, 'handover.json') }),
+    )
+    await finish({ subtype: 'success', is_error: false, result: 'Hello.' })
+    expect(existsSync(join(folder, 'handover.json'))).toBe(false)
+    expect(readEvents(eventsPath).at(-1)).toMatchObject({
+      stop_code: 'finished',
+      handover_written: false,
+    })
+
+    resetConductorSessionForTests()
+    await start(makeJob({ ...parts, handover_out: folder }))
+    await finish({ subtype: 'error_max_turns', is_error: true })
+    expect(readEvents(eventsPath).at(-1)).toMatchObject({
+      type: 'final',
+      stop_code: 'stuck',
+      handover_written: false,
     })
   })
 

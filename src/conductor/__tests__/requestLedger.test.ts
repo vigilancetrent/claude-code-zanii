@@ -421,29 +421,122 @@ describe('max_total_tokens', () => {
     expect(thinking.budget_tokens).toBeLessThan(max_tokens)
   })
 
-  test('parallel requests share the limit and the one that does not fit is not sent', async () => {
-    let release = () => {}
-    const gate = new Promise<void>(resolve => {
-      release = resolve
-    })
-    const setup = setUp(() => gate.then(() => chatAnswer()), 9_000)
-    const answers = [1, 2, 3].map(() => setup.post(CHAT_URL, cappedBody))
-    const refused = await answers[2]!
-    expect(refused.status).toBe(400)
-    expect(await refused.text()).toContain(REFUSED_REQUEST_MESSAGE)
-    expect(setup.sent).toHaveLength(2)
-    expect(setup.limitCalls()).toBe(1)
-    release()
-    for (const answer of answers.slice(0, 2)) await (await answer).text()
-    expect((await setup.post(CHAT_URL, cappedBody)).status).toBe(400)
-    expect(setup.limitCalls()).toBe(1)
-    expect(setup.ledger.isLimitReached()).toBe(true)
-    expect(setup.ledger.totals()).toMatchObject({
-      requests: 2,
-      input_tokens: 200,
-      output_tokens: 40,
-      limit_overrun_tokens: 0,
-    })
+  function gatedServer(limitTokens: number) {
+    const releases: (() => void)[] = []
+    const setup = setUp(
+      () =>
+        new Promise<Response>(resolve => {
+          releases.push(() => resolve(chatAnswer()))
+        }),
+      limitTokens,
+    )
+    const answerNext = async () => {
+      releases.shift()!()
+      await Bun.sleep(5)
+    }
+    return { ...setup, answerNext }
+  }
+
+  const readText = (response: Response) => response.text()
+
+  test('a request that does not fit beside open ones waits and is then sent', async () => {
+    const { post, sent, answerNext, ledger, limitCalls } = gatedServer(9_000)
+    const answers = [1, 2, 3].map(() =>
+      post(CHAT_URL, cappedBody).then(readText),
+    )
+    await Bun.sleep(5)
+    expect(sent).toHaveLength(2)
+    await answerNext()
+    expect(sent).toHaveLength(3)
+    await answerNext()
+    await answerNext()
+    for (const text of await Promise.all(answers)) {
+      expect(text).toContain('qwen4')
+    }
+    for (const { body } of sent) {
+      expect(body.max_tokens).toBe(cappedBody.max_tokens)
+    }
+    expect(limitCalls()).toBe(0)
+    expect(ledger.isLimitReached()).toBe(false)
+  })
+
+  test('waiting requests are served in the order they came', async () => {
+    const { post, sent, answerNext } = gatedServer(10_000)
+    const caps = { first: 4_000, large: 9_000, small: 1_000, smaller: 1_000 }
+    const names = Object.keys(caps)
+    const answers = Object.entries(caps).map(([name, cap]) =>
+      post(CHAT_URL, {
+        model: 'qwen4',
+        max_tokens: cap,
+        messages: [{ role: 'user', content: name }],
+      }).then(readText),
+    )
+    const sentNames = () =>
+      sent.map(
+        ({ body }) => (body.messages as { content: string }[])[0]!.content,
+      )
+    await Bun.sleep(5)
+    expect(sentNames()).toEqual(['first'])
+    await answerNext()
+    expect(sentNames()).toEqual(['first', 'large'])
+    await answerNext()
+    expect(sentNames()).toEqual(names)
+    await answerNext()
+    await answerNext()
+    await Promise.all(answers)
+  })
+
+  test('the run is out of tokens only when nothing else is open', async () => {
+    const { post, sent, answerNext, ledger, limitCalls } = gatedServer(5_000)
+    const tooLong = {
+      ...cappedBody,
+      messages: [{ role: 'user', content: 'word '.repeat(4_000) }],
+    }
+    const first = post(CHAT_URL, cappedBody).then(readText)
+    const refusals = [post(CHAT_URL, tooLong), post(CHAT_URL, cappedBody)]
+    await Bun.sleep(5)
+    expect(limitCalls()).toBe(0)
+    await answerNext()
+    await first
+    for (const refused of await Promise.all(refusals)) {
+      expect(refused.status).toBe(400)
+      expect(await refused.text()).toContain(REFUSED_REQUEST_MESSAGE)
+    }
+    expect((await post(CHAT_URL, cappedBody)).status).toBe(400)
+    expect(sent).toHaveLength(1)
+    expect(limitCalls()).toBe(1)
+    expect(ledger.isLimitReached()).toBe(true)
+  })
+
+  test('an abort ends the waiting at once and lets the next one through', async () => {
+    const { post, sent, answerNext, records } = gatedServer(9_000)
+    const stop = new AbortController()
+    const first = post(CHAT_URL, cappedBody).then(readText)
+    const large = { ...cappedBody, max_tokens: 8_500 }
+    const aborted = post(CHAT_URL, large, {}, stop.signal)
+    const last = post(CHAT_URL, cappedBody).then(readText)
+    await Bun.sleep(5)
+    expect(sent).toHaveLength(1)
+    stop.abort()
+    await expect(aborted).rejects.toThrow('aborted')
+    await Bun.sleep(5)
+    expect(sent).toHaveLength(2)
+    await answerNext()
+    await answerNext()
+    await Promise.all([first, last])
+    expect(records).toHaveLength(2)
+  })
+
+  test('the end of the run refuses the waiting requests', async () => {
+    const { post, ledger, answerNext } = gatedServer(6_000)
+    const first = post(CHAT_URL, cappedBody).then(readText)
+    const waiting = post(CHAT_URL, cappedBody)
+    await Bun.sleep(5)
+    ledger.refuseNewRequests()
+    expect((await waiting).status).toBe(400)
+    expect(ledger.isLimitReached()).toBe(false)
+    await answerNext()
+    await first
   })
 
   test('the real count replaces the reservation and an overrun is reported', async () => {

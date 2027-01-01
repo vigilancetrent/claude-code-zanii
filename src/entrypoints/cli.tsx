@@ -128,6 +128,14 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (args[0] === 'capabilities') {
+    const { isCapabilitiesCommand, printCapabilities } = await import('../conductor/capabilities.js');
+    if (isCapabilitiesCommand(args)) {
+      await printCapabilities(args, MACRO.VERSION);
+      process.exit(0);
+    }
+  }
+
   if (args[0] === 'chrome-extension') {
     const { distRoot } = await import('../utils/distRoot.js');
     const { basename, dirname, join } = await import('path');

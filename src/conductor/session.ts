@@ -14,14 +14,34 @@ import {
   SUMMARY_MAX_CHARS,
 } from './events.js'
 import type { GrantVerification } from './grantToken.js'
+import { checkClaims } from './claims.js'
+import { addToFirstUserMessage, textOfPrompt } from './firstPrompt.js'
+import {
+  buildHandover,
+  buildHandoverBlock,
+  type Handover,
+  readHandover,
+  writeHandover,
+} from './handover.js'
 import {
   buildAgentHeaders,
+  buildGrantRulesSection,
   buildLessonsSection,
   filterToolsForAgent,
   replaceIdentityLine,
 } from './identity.js'
 import { type ConductorJob, readConductorJobFile } from './jobFile.js'
-import { createRequestLedger, type RequestLedger } from './requestLedger.js'
+import {
+  measurePromptParts,
+  readPromptText,
+  splitPrompt,
+} from './promptParts.js'
+import { isSectionChosen, type PromptSectionName } from './promptSections.js'
+import {
+  createRequestLedger,
+  type FirstMainRequest,
+  type RequestLedger,
+} from './requestLedger.js'
 import { setConductorRun } from './runState.js'
 import { buildSourceHeaders, runAsSideRequest } from './requestSource.js'
 import {
@@ -36,6 +56,11 @@ import {
   findSentinelHits,
   type SentinelSurface,
 } from './sentinel.js'
+import {
+  createToolHistory,
+  projectPath,
+  type ToolHistory,
+} from './toolHistory.js'
 
 export const CONDUCTOR_CONFIG_EXIT_CODE = 78
 const MANAGED_FLAG = '--managed'
@@ -43,6 +68,7 @@ const REQUIRED_OUTPUT_FORMAT = 'stream-json'
 const LAST_REQUESTS_WAIT_MS = 10_000
 const SIGNAL_EXIT_WAIT_MS = 10_000
 const DETAIL_MAX_CHARS = 300
+const CLAIM_MAX_CHARS = 500
 const WINDOWS_THREAD_WAIT_MS = 250
 const EXIT_CODE_OF_SIGNAL = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 } as const
 
@@ -64,6 +90,11 @@ type ConductorSession = {
   crashMessage: string | null
   stopWork: (() => void) | null
   finalWritten: boolean
+  history: ToolHistory
+  promptSections: Map<string, string>
+  earlierAttempt: Handover | null
+  goal: string | null
+  lastMainText: string
 }
 
 let session: ConductorSession | null = null
@@ -100,6 +131,44 @@ async function stopAfterOpenRequests(): Promise<void> {
   session?.stopWork?.()
 }
 
+async function readMemoryFiles() {
+  const { getMemoryFiles } = await import('../utils/claudemd.js')
+  return (await getMemoryFiles()).map(({ path, content }) => ({
+    name: projectPath(path, process.cwd()),
+    text: content,
+  }))
+}
+
+async function writePromptParts(sent: FirstMainRequest): Promise<void> {
+  if (!session) return
+  const { events, promptSections } = session
+  try {
+    const { roughTokenCountEstimation } = await import(
+      '../services/tokenEstimation.js'
+    )
+    const sections = [...promptSections].map(([name, text]) => ({ name, text }))
+    const parts = splitPrompt(
+      readPromptText(sent.request.body),
+      sections,
+      await readMemoryFiles(),
+    )
+    const request = { ...sent, model: sent.request.model }
+    events.write(
+      'prompt_parts',
+      await measurePromptParts(parts, request, text =>
+        roughTokenCountEstimation(text),
+      ),
+    )
+  } catch (error) {
+    reportProblem('measure the prompt', error)
+  }
+}
+
+function reportProblem(task: string, error: unknown): void {
+  const reason = error instanceof Error ? error.message : String(error)
+  process.stderr.write(`ccz: cannot ${task}: ${reason}\n`)
+}
+
 function createSessionLedger(
   job: ConductorJob,
   events: EventsWriter,
@@ -113,6 +182,7 @@ function createSessionLedger(
     },
     onRequest: record => events.write('request', record),
     onLimitReached: () => void stopAfterOpenRequests(),
+    beforeFirstMainRequest: writePromptParts,
   })
 }
 
@@ -129,6 +199,7 @@ export async function startConductorSession(
   cczVersion: string,
   options: { managed?: boolean; writeLine?: (line: string) => void } = {},
 ): Promise<void> {
+  const earlierAttempt = job.handover_in ? readHandover(job.handover_in) : null
   applyModelAndEffort(job)
   const events = createEventsWriter({
     path: job.events_path,
@@ -157,6 +228,11 @@ export async function startConductorSession(
     crashMessage: null,
     stopWork: null,
     finalWritten: false,
+    history: createToolHistory(process.cwd()),
+    promptSections: new Map(),
+    earlierAttempt,
+    goal: null,
+    lastMainText: '',
   }
   setConductorRun(true)
   events.write('start', {
@@ -266,6 +342,34 @@ export function conductorIdentityLine(prompt: string): string {
 
 export function conductorLessonsSection(): string | null {
   return session ? buildLessonsSection(session.job) : null
+}
+
+export function conductorGrantRulesSection(): string | null {
+  return session ? buildGrantRulesSection(session.job) : null
+}
+
+export function conductorSection<T extends string | null | undefined>(
+  name: PromptSectionName,
+  text: T,
+): T | null {
+  if (!session || !text) return text
+  if (!isSectionChosen(name, session.job.prompt?.sections)) return null
+  session.promptSections.set(name, text)
+  return text
+}
+
+export function conductorChoosesSections(): boolean {
+  return Boolean(session?.job.prompt?.sections)
+}
+
+export function conductorFirstPrompt<
+  T extends Parameters<typeof addToFirstUserMessage>[0][number],
+>(prompt: unknown, messages: T[]): T[] {
+  if (!session || session.goal !== null) return messages
+  session.goal = textOfPrompt(prompt)
+  if (!session.earlierAttempt) return messages
+  const block = buildHandoverBlock(session.earlierAttempt)
+  return addToFirstUserMessage(messages, block)
 }
 
 export function conductorSourceHeaders(
@@ -440,10 +544,13 @@ export type ConductorToolCall = {
   durationMs: number
   input: unknown
   output: unknown
+  errorDetail?: string
+  wasRefused?: boolean
 }
 
 export function conductorRecordTool(call: ConductorToolCall): void {
   if (!session) return
+  session.history.add(call)
   const ok = call.error === null
   session.toolCalls += 1
   if (!ok) session.toolErrors += 1
@@ -464,6 +571,15 @@ export function conductorRecordTurn(): void {
   if (!session) return
   session.events.write('turn', { index: session.turns })
   session.turns += 1
+}
+
+export function conductorRecordMainText(message: {
+  isApiErrorMessage?: unknown
+  message?: { content?: unknown }
+}): void {
+  if (!session || message.isApiErrorMessage) return
+  const text = textOfPrompt(message.message?.content)
+  if (text.trim()) session.lastMainText = text
 }
 
 const MAIN_QUERY_SOURCE = 'sdk'
@@ -513,6 +629,46 @@ export async function conductorFinishRun(lastMessage: unknown): Promise<void> {
   await session.ledger.waitForOpenRequests(LAST_REQUESTS_WAIT_MS)
 }
 
+function writeClaims(current: ConductorSession): void {
+  if (current.finalText === '') return
+  try {
+    const claims = checkClaims(current.finalText, current.history.records())
+    current.events.write('claims', {
+      claims: claims.map(({ claim, verdict, commands }) => ({
+        claim: redactForEvents(claim, CLAIM_MAX_CHARS),
+        verdict,
+        commands: commands.map(command =>
+          redactForEvents(command, CLAIM_MAX_CHARS),
+        ),
+      })),
+    })
+  } catch (error) {
+    reportProblem('check the claims', error)
+  }
+}
+
+function leaveHandover(current: ConductorSession, stop: StopDecision): boolean {
+  const { job, history } = current
+  if (!job.handover_out || stop.stopCode === 'finished') return false
+  try {
+    const handover = buildHandover({
+      jobId: job.job_id,
+      attempt: job.attempt,
+      model: current.ledger.lastMainModel() ?? job.agent?.model ?? '',
+      stopCode: stop.stopCode,
+      goal: current.goal ?? '',
+      records: history.records(),
+      openTasks: history.openTasks(),
+      lastText: current.lastMainText || current.finalText,
+    })
+    writeHandover(job.handover_out, handover)
+    return true
+  } catch (error) {
+    reportProblem('write the handover', error)
+    return false
+  }
+}
+
 export function writeConductorFinal(): void {
   if (!session || session.finalWritten) return
   session.finalWritten = true
@@ -524,6 +680,8 @@ export function writeConductorFinal(): void {
     stop.stopCode === 'internal_error' && session.crashMessage
       ? session.crashMessage
       : stop.detail
+  writeClaims(session)
+  const handoverWritten = leaveHandover(session, stop)
   session.events.write('final', {
     status: STATUS_OF_STOP_CODE[stop.stopCode],
     stop_code: stop.stopCode,
@@ -534,7 +692,7 @@ export function writeConductorFinal(): void {
     tool_calls: session.toolCalls,
     tool_errors: session.toolErrors,
     blocked: session.blocked,
-    handover_written: false,
+    handover_written: handoverWritten,
     summary: redactForEvents(session.finalText, SUMMARY_MAX_CHARS),
   })
 }
